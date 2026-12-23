@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import test from 'node:test';
 import { startService } from '../apps/service/server.js';
 import pkg from '../package.json' with { type: 'json' };
-import { goodGame } from './helpers.js';
+import { goodGame, raw } from './helpers.js';
 
 async function start(t) {
   const service = await startService();
@@ -15,15 +14,6 @@ async function start(t) {
     check: body => fetch(`${service.url}/api/check`, { method: 'POST', headers, body })
   };
 }
-
-// fetch 会改写 Host 和路径，这里直接发原始请求
-const raw = (url, options) => new Promise((resolve, reject) => {
-  const { hostname, port } = new URL(url);
-  http.get({ hostname, port, ...options }, response => {
-    response.resume();
-    response.on('end', () => resolve(response.statusCode));
-  }).on('error', reject);
-});
 
 test('页面可以打开，并且只允许加载自己的文件', async t => {
   const { url, link, token } = await start(t);

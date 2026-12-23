@@ -38,6 +38,8 @@ Changes reach `main` through pull requests that a maintainer approves. Maintaine
 - `apps/site/`: the library's website, generated from library entries. It is not part of the package.
 - `packages/formats/`: the three data formats: game manifest, library entry and upstream registry.
 - `packages/checks/`: checks that run before a game is published.
+- `packages/projects/`: creates games from templates and serves them on this computer.
+- `templates/`: two game templates, each a complete small game.
 - `packages/registry/`: builds library entries, and verifies and merges the pull requests the library receives.
 - `packages/upstreams/` and `upstreams.yaml`: registered open-source tools and how to build them from locked source.
 - `distribution/`: build scripts.
@@ -65,6 +67,10 @@ If you change `upstreams.yaml` or the build scripts, rebuild the affected tool. 
 ```sh
 npm run build:upstream -- piskel
 ```
+
+If you change how a template plays, how it is controlled or how it looks, play it from start to finish with a keyboard and again with touch, and look at it on an upright phone and on its side. Both templates share `boot.js`, `controls.js`, `shell.js`, `style.css` and nipplejs, so change them together.
+
+When you upgrade Phaser or Three.js, replace the files in `templates/*/vendor/` with the official files of the same version. Then update the template's `game.json`, `credits.json` and docs, and the checksums in `test/templates.test.js`.
 
 ## Adding open-source projects
 

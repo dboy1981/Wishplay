@@ -8,6 +8,7 @@
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="#run-from-source">Run from source</a> ·
+  <a href="#make-a-new-game">Make a new game</a> ·
   <a href="#connect-an-agent">Connect an agent</a> ·
   <a href="#what-a-game-needs">What a game needs</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -15,7 +16,7 @@
 
 Wishplay has two parts: a workbench that runs on the creator's computer, and an open-source game library on GitHub. Agents make the games, and Wishplay provides the tools, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** The foundation works today: the data formats, nine local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Five of the checks run the game in an offline browser. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). Making and publishing games are not built yet.
+> **Early development.** The foundation works today: the data formats, nine local publishing checks, a local workbench page, two game templates, two MCP tools for agents, and source builds of five open-source tools. Five of the checks run the game in an offline browser. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). The art and sound tools in the workbench, and publishing, are not built yet.
 
 ## Run from source
 
@@ -33,6 +34,8 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | Command | What it does |
 | --- | --- |
 | `npm start` | Starts the workbench |
+| `npm start -- new ../my-game` | Creates a game from a template |
+| `npm start -- preview ../my-game` | Serves a game folder on this computer so you can play it |
 | `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample |
 | `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry |
 | `npm run site -- preview path/to/registry` | Generates the library's website and serves it on this computer. Clone the registry first |
@@ -40,11 +43,29 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm run build:upstream -- piskel` | Builds one of those tools from its locked source |
 | `npm test` | Runs the tests |
 
-The command line, the workbench and the library's website are in Chinese for now.
+The command line, the workbench, the templates and the library's website are in Chinese for now.
 
 Checks use the installed Chrome, or Edge if Chrome will not start. To use a browser in another location, set `WISHPLAY_BROWSER` to the full path of its executable. On Linux, also install fonts for the languages your game uses, such as `fonts-noto-cjk` for Chinese. Without them the text does not show, and a screen with only text counts as blank.
 
 `entry` and `site` only read public data from GitHub and never change a repository. GitHub allows 60 requests an hour without signing in, and many more once you sign in with the [GitHub CLI](https://cli.github.com/).
+
+## Make a new game
+
+Start from a small game that already works. The game itself needs no install or build step:
+
+```sh
+npm start -- new ../my-game --template 2d --title "My Game" --author your-github-username
+npm start -- preview ../my-game
+```
+
+Open the link printed in the terminal in a browser on the same computer. After changing the code, refresh the page to see it.
+
+| Template | Sample game | Engine |
+| --- | --- | --- |
+| `2d` | Lamp Keeper: pixel art. Light eight lamps at night and stay away from the shadows | Phaser 4.3.0 |
+| `3d` | Cloud Hopper: jump between platforms in the clouds, pick up coins and reach the flag | Three.js r188 |
+
+Both can be played from start to finish with a keyboard or a touch screen, with the phone upright or on its side. The engine, art and sounds are all in the game folder. Its `AGENTS.md` is written for agents: what each file does, how to make common changes, and what to do before publishing.
 
 ## Connect an agent
 
@@ -61,7 +82,10 @@ Wishplay offers its tools to agents over MCP (stdio). Add this to your MCP clien
 }
 ```
 
-There is one tool so far. `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths, requests to other sites, and pages that tell players to copy a command and run it. It also looks for secrets left in the files.
+There are two tools so far:
+
+- `project_create` creates a game from a template in the new folder you name. It never touches a folder that already has files in it.
+- `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths, requests to other sites, and pages that tell players to copy a command and run it. It also looks for secrets left in the files.
 
 ## What a game needs
 
@@ -103,8 +127,12 @@ These five tools are registered in [upstreams.yaml](upstreams.yaml), locked to e
 | [Blockbench](https://github.com/JannisX11/blockbench) | 3D models | GPL-3.0-or-later |
 | [jsfxr](https://github.com/chr15m/jsfxr) | Sound effects | Unlicense |
 
+The two templates also use the touch joystick from [nipplejs](https://github.com/yoannmoinet/nipplejs), and art, models and sounds by [Kenney](https://kenney.nl) (CC0).
+
 The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list), [secretlint](https://github.com/secretlint/secretlint), [yauzl](https://github.com/thejoshwolfe/yauzl) and [Playwright](https://github.com/microsoft/playwright). Search on the library's website uses [Fuse.js](https://github.com/krisk/Fuse).
 
 ## License
 
-[MIT](LICENSE). The tools above keep their own licenses, and their source code is not part of this repository.
+[MIT](LICENSE). The template code is [MIT-0](templates/LICENSE), so games made from it do not have to credit Wishplay.
+
+The projects above keep their own licenses. `templates/*/vendor/` holds official files from Phaser, Three.js and nipplejs. The source code of the other tools is not part of this repository.

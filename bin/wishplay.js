@@ -6,6 +6,12 @@ import { parseArgs } from 'node:util';
 const usage = `如意 Wishplay
 
 wishplay [--port 端口]               启动本机工作台，打印打开链接
+wishplay new <新目录>                用模板新建一个能直接玩的游戏，不用安装和构建
+    [--template 2d|3d]               2d 用 Phaser，3d 用 Three.js，默认 2d
+    [--title 标题]                   默认用目录的名字
+    [--author GitHub用户名]          写进许可证和游戏名片，不写就先空着
+wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，改了代码刷新就能看到
+    [--port 端口]
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
 wishplay entry <作者/仓库>           从 GitHub 上已经公开的版本生成登记条目
     [--tag 标签] [--asset 压缩包]    默认用最新发布里的压缩包，没有就用仓库里的文件
@@ -15,13 +21,31 @@ wishplay upstreams                   列出已登记的开源工具和锁定的�
 wishplay mcp                         供智能体接入的 MCP 入口（stdio）
 wishplay --version                   查看版本`;
 
+// 不写端口就是 0，由系统分配一个空闲的
+function portNumber(port = 0) {
+  const number = Number(port);
+  if (!Number.isInteger(number) || number < 0 || number > 65535) throw Error('端口要写 0 到 65535 之间的整数');
+  return number;
+}
+
 const commands = {
   async serve({ port }) {
-    const number = Number(port ?? 0);
-    if (!Number.isInteger(number) || number < 0 || number > 65535) throw Error('端口要写 0 到 65535 之间的整数');
     const { startService } = await import('../apps/service/server.js');
-    const { link } = await startService({ port: number });
+    const { link } = await startService({ port: portNumber(port) });
     console.log(`如意 Wishplay 已启动。在这台电脑的浏览器里打开：\n${link}\n按 Ctrl+C 停止，停止后链接失效。`);
+  },
+  async new({ template, title, author }, dir) {
+    if (!dir) throw Error(usage);
+    const { createGame } = await import('../packages/projects/index.js');
+    title ??= path.basename(path.resolve(dir));
+    const self = process.env.npm_lifecycle_event === 'start' ? 'npm start --' : 'wishplay'; // 从源码运行时没有 wishplay 这个命令
+    console.log(`《${title}》建好了：${createGame(dir, { template, title, author })}\n打开试玩：${self} preview "${dir}"\n怎么改，看目录里的 AGENTS.md。`);
+  },
+  async preview({ port }, dir) {
+    if (!dir) throw Error(usage);
+    const { previewGame } = await import('../packages/projects/index.js');
+    const { url } = await previewGame(dir, { port: portNumber(port) });
+    console.log(`在这台电脑的浏览器里打开：\n${url}\n改了代码，刷新就能看到。按 Ctrl+C 停止。`);
   },
   async check({ json }, dir) {
     if (!dir) throw Error(usage);
@@ -73,6 +97,9 @@ try {
       tag: { type: 'string' },
       asset: { type: 'string' },
       out: { type: 'string' },
+      template: { type: 'string' },
+      title: { type: 'string' },
+      author: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
     }

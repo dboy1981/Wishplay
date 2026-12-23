@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# 引擎和插件的官方文件，一个字节都不改
+templates/*/vendor/** -text

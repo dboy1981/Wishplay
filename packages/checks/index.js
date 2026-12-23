@@ -1,7 +1,7 @@
 // 发布前检查。游戏目录当成陌生人的东西：只读取里面的文件，要运行的网页交给断网的浏览器，不在本机执行里面的代码。
 import fs from 'node:fs';
 import path from 'node:path';
-import { gameProblems } from '../formats/index.js';
+import { gameProblems, placeholderAuthor } from '../formats/index.js';
 import { allowsRemix, isOpenSource } from '../formats/licenses.js';
 import { findCommands } from './commands.js';
 import { NotChecked, playGame } from './play.js';
@@ -17,6 +17,9 @@ function listFiles(dir, skip, prefix = '', files = new Map()) {
   }
   return files;
 }
+
+// 会发布的文件：node_modules 和点开头的不算
+export const publicFiles = dir => listFiles(dir, name => name.startsWith('.') || name === 'node_modules');
 
 function whyMissing(files, name) {
   const twin = [...files.keys()].find(other => other.toLowerCase() === name.toLowerCase());
@@ -53,7 +56,12 @@ function license({ dir, game }) {
   if (!allowsRemix(assets)) problems.push(`素材许可证 ${assets} 不允许别人修改后再发布，或不在 SPDX 清单里`);
   const file = fs.readdirSync(dir, { withFileTypes: true })
     .find(item => item.isFile() && /^((un)?licen[cs]e|copying)(\.(md|txt))?$/i.test(item.name));
-  if (!file || !fs.readFileSync(path.join(dir, file.name), 'utf8').trim()) problems.push('缺少许可证全文，请放一个 LICENSE 文件');
+  const text = file && fs.readFileSync(path.join(dir, file.name), 'utf8').trim();
+  if (!text) problems.push('缺少许可证全文，请放一个 LICENSE 文件');
+  const unsigned = [];
+  if (game.publishers.includes(placeholderAuthor)) unsigned.push('game.json 的 publishers');
+  if (text?.includes(placeholderAuthor)) unsigned.push(file.name);
+  if (unsigned.length) problems.push(`还没有写作者：把 ${unsigned.join(' 和 ')} 里的 ${placeholderAuthor} 换成作者的 GitHub 用户名`);
   return problems;
 }
 
@@ -140,11 +148,11 @@ async function runChecks(context, skip = []) {
   };
 }
 
-// 检查本机的游戏目录。node_modules 和点开头的文件不会发布，不算进来
+// 检查本机的游戏目录，只看会发布的文件
 export async function checkGame(directory) {
   const dir = path.resolve(directory);
   if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${dir}`);
-  return runChecks({ dir, files: listFiles(dir, name => name.startsWith('.') || name === 'node_modules') });
+  return runChecks({ dir, files: publicFiles(dir) });
 }
 
 // 检查已经发布的包，里面的文件全部算进来。平台收录的游戏没有 game.json，入口页面写在 game 里，名片和许可证另外查。

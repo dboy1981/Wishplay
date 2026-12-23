@@ -8,6 +8,7 @@
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="#从源码运行">从源码运行</a> ·
+  <a href="#做一个新游戏">做一个新游戏</a> ·
   <a href="#接入智能体">接入智能体</a> ·
   <a href="#游戏要满足什么">游戏要满足什么</a> ·
   <a href="CONTRIBUTING.zh-CN.md">参与贡献</a>
@@ -15,7 +16,7 @@
 
 如意由两部分组成：跑在创作者电脑上的工作台，和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供工具、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
 
-> **目前处于早期开发阶段。** 已经能用的是基础部分：数据格式、九项本机检查、本机工作台页面、给智能体用的一个 MCP 工具，以及五个开源工具的源码编译。其中五项检查会在断网的浏览器里运行游戏。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。制作和发布游戏的功能还没有做。
+> **目前处于早期开发阶段。** 已经能用的是基础部分：数据格式、九项本机检查、本机工作台页面、两个可以直接改的游戏模板、给智能体用的两个 MCP 工具，以及五个开源工具的源码编译。其中五项检查会在断网的浏览器里运行游戏。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。工作台里的画图、做音效这些工具，还有发布功能，都还没有做。
 
 ## 从源码运行
 
@@ -33,6 +34,8 @@ npm start
 | 命令 | 作用 |
 | --- | --- |
 | `npm start` | 启动工作台 |
+| `npm start -- new ../my-game` | 用模板新建一个游戏 |
+| `npm start -- preview ../my-game` | 在本机试玩一个游戏目录 |
 | `npm start -- check test/fixtures/game-ok` | 检查一个游戏目录，这里用的是自带样本 |
 | `npm start -- entry 作者/仓库` | 下载 GitHub 上已经公开的游戏，检查后生成登记条目 |
 | `npm run site -- preview 登记库目录` | 生成展示资源库的网站，在本机打开看。登记库要先克隆到电脑上 |
@@ -43,6 +46,24 @@ npm start
 检查时用电脑上已装的 Chrome，打不开就换 Edge。浏览器装在别的位置时，把 `WISHPLAY_BROWSER` 设成它的可执行文件的完整路径。Linux 上还要有中文字体，例如 `fonts-noto-cjk`。没有字体时中文不会显示，只有文字的画面会被当成一片空白。
 
 `entry` 和 `site` 只读取 GitHub 上的公开数据，不会改动任何仓库。没有登录时，GitHub 每小时只让查 60 次，登录 [GitHub CLI](https://cli.github.com/) 后会多很多。
+
+## 做一个新游戏
+
+从一个能玩的小游戏改起。游戏本身不用安装，也不用构建：
+
+```sh
+npm start -- new ../my-game --template 2d --title "我的游戏" --author 你的GitHub用户名
+npm start -- preview ../my-game
+```
+
+在同一台电脑的浏览器里打开终端打印的链接。改了代码，刷新就能看到。
+
+| 模板 | 样本游戏 | 引擎 |
+| --- | --- | --- |
+| `2d` | 《拾灯》：像素画，在夜里点亮八盏灯，躲开影子 | Phaser 4.3.0 |
+| `3d` | 《踏云》：在云上的浮台之间跳，捡金币，摸到终点的旗子 | Three.js r188 |
+
+两个都能用键盘或触屏从头玩到尾，手机横着、竖着拿都行。引擎、图片和声音都在游戏目录里。目录里的 `AGENTS.md` 写给智能体看：每个文件管什么、常见的改法、发布前要做什么。
 
 ## 接入智能体
 
@@ -59,7 +80,10 @@ npm start
 }
 ```
 
-目前有一个工具：`publish_check`，检查一个游戏目录。它在断网、开着沙箱的浏览器里打开游戏，点一下、按几个键，然后报告有没有黑屏、报错、缺失的文件、绝对路径和外部请求，页面有没有让人复制命令去运行，还会找出夹带的密钥。
+目前有两个工具：
+
+- `project_create`：用模板在指定的新目录里建一个游戏。目录里已经有东西时不会动它。
+- `publish_check`：检查一个游戏目录。它在断网、开着沙箱的浏览器里打开游戏，点一下、按几个键，然后报告有没有黑屏、报错、缺失的文件、绝对路径和外部请求，页面有没有让人复制命令去运行，还会找出夹带的密钥。
 
 ## 游戏要满足什么
 
@@ -101,8 +125,12 @@ npm start
 | [Blockbench](https://github.com/JannisX11/blockbench) | 三维模型 | GPL-3.0-or-later |
 | [jsfxr](https://github.com/chr15m/jsfxr) | 音效 | Unlicense |
 
+两个模板还用了 [nipplejs](https://github.com/yoannmoinet/nipplejs) 的触屏摇杆，和 [Kenney](https://kenney.nl) 的图片、模型和声音（CC0）。
+
 平台自身使用 [Hono](https://github.com/honojs/hono)、[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)、[Ajv](https://github.com/ajv-validator/ajv)、[yaml](https://github.com/eemeli/yaml)、[Zod](https://github.com/colinhacks/zod)、[spdx-license-list](https://github.com/sindresorhus/spdx-license-list)、[secretlint](https://github.com/secretlint/secretlint)、[yauzl](https://github.com/thejoshwolfe/yauzl) 和 [Playwright](https://github.com/microsoft/playwright)，展示网站的搜索使用 [Fuse.js](https://github.com/krisk/Fuse)。
 
 ## 许可证
 
-[MIT](LICENSE)。上面的工具各自沿用原来的许可证，源码不包含在本仓库里。
+[MIT](LICENSE)。模板的代码是 [MIT-0](templates/LICENSE)，用它做游戏不用保留如意的署名。
+
+上面的开源项目各自沿用原来的许可证。`templates/*/vendor/` 里放的是 Phaser、Three.js 和 nipplejs 的官方文件，其他工具的源码不包含在本仓库里。

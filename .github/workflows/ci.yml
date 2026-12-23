@@ -64,7 +64,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/package" "$RUNNER_TEMP/trial"
           npm pack --pack-destination "$RUNNER_TEMP/package"
           npm install --prefix "$RUNNER_TEMP/trial" --ignore-scripts "$RUNNER_TEMP"/package/*.tgz
-          "$RUNNER_TEMP/trial/node_modules/.bin/wishplay" check test/fixtures/game-ok
+          wishplay="$RUNNER_TEMP/trial/node_modules/.bin/wishplay"
+          "$wishplay" new "$RUNNER_TEMP/trial/game" --template 3d --author octocat
+          "$wishplay" check "$RUNNER_TEMP/trial/game"
       - name: Upload tested package
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

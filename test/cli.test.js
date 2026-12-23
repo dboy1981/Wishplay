@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/client';
@@ -10,12 +11,22 @@ import { copyGame, goodGame, root, tempDir } from './helpers.js';
 const bin = path.join(root, 'bin', 'wishplay.js');
 const run = (args, options) => spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', ...options });
 
+// 启动一个要一直开着的命令，返回它打印的内容。测试结束时关掉
+async function start(t, ...args) {
+  const child = spawn(process.execPath, [bin, ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => child.kill());
+  let output = '';
+  for await (const chunk of child.stdout.setEncoding('utf8')) if ((output += chunk).includes('Ctrl+C')) break;
+  return output;
+}
+
 test('命令行：说明、版本、上游列表和错误提示', t => {
   const cwd = tempDir(t);
   assert.match(run(['--help'], { cwd }).stdout, /wishplay check <游戏目录>/);
   assert.equal(run(['--version'], { cwd }).stdout.trim(), pkg.version);
   assert.match(run(['upstreams'], { cwd }).stdout, /Piskel（像素画）master @ 514a02fa4d，Apache-2\.0/);
-  for (const [args, expected] of [[['nope'], /没有这个命令：nope/], [['--nope'], /参数不对/], [['check'], /wishplay check/], [['--port', '99999'], /端口要写/]]) {
+  for (const [args, expected] of [[['nope'], /没有这个命令：nope/], [['--nope'], /参数不对/], [['check'], /wishplay check/], [['new'], /wishplay new/], [['preview'], /wishplay preview/],
+    [['--port', '99999'], /端口要写/], [['preview', '.', '--port', 'x'], /端口要写/]]) {
     const result = run(args, { cwd });
     assert.equal(result.status, 1, args.join(' '));
     assert.match(result.stderr, expected);
@@ -40,23 +51,46 @@ test('命令行：打不开浏览器时，要试玩的几项标为没检查，�
 });
 
 test('命令行：启动工作台后，打印的链接能用', { timeout: 20_000 }, async t => {
-  const child = spawn(process.execPath, [bin], { stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(() => child.kill());
-  let output = '';
-  for await (const chunk of child.stdout.setEncoding('utf8')) if ((output += chunk).includes('Ctrl+C')) break;
-  const [, origin, token] = output.match(/(http:\/\/127\.0\.0\.1:\d+)\/#token=(\S+)/);
+  const [, origin, token] = (await start(t)).match(/(http:\/\/127\.0\.0\.1:\d+)\/#token=(\S+)/);
   const response = await fetch(`${origin}/api/status`, { headers: { authorization: `Bearer ${token}` } });
   assert.equal((await response.json()).version, pkg.version);
 });
 
-test('智能体通过 MCP 能找到并使用发布前检查', { timeout: 60_000 }, async t => {
+test('命令行：用模板新建游戏，再打开试玩', { timeout: 20_000 }, async t => {
+  const cwd = tempDir(t);
+  const dir = path.join(cwd, '守夜人');
+  const { status, stdout, stderr } = run(['new', '守夜人', '--template', '3d', '--author', 'octocat'], { cwd });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^《守夜人》建好了：.*守夜人\n打开试玩：wishplay preview "守夜人"\n怎么改，看目录里的 AGENTS\.md。\n$/);
+  const { title, engine, publishers } = JSON.parse(fs.readFileSync(path.join(dir, 'game.json'), 'utf8'));
+  assert.deepEqual([title, engine, publishers], [{ zh: '守夜人' }, 'three@0.188.0', ['octocat']]);
+
+  const again = run(['new', dir, '--title', '别的']);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /^目录里已经有东西了/);
+
+  const [url] = (await start(t, 'preview', dir)).match(/http:\/\/127\.0\.0\.1:\d+\//);
+  assert.match(await (await fetch(url)).text(), /<title>守夜人<\/title>/);
+});
+
+test('智能体通过 MCP 新建游戏、做发布前检查', { timeout: 60_000 }, async t => {
   const client = new Client({ name: 'wishplay-test', version: '1.0.0' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'] }));
   t.after(() => client.close());
 
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name }) => name), ['publish_check']);
-  assert.equal(tools[0].annotations.readOnlyHint, true);
+  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations.readOnlyHint]), [['project_create', false], ['publish_check', true]]);
+
+  const dir = path.join(tempDir(t), 'game');
+  const create = options => client.callTool({ name: 'project_create', arguments: { dir, template: '2d', title: '新游戏', ...options } });
+  const made = await create();
+  assert.match(made.content[0].text, /^建好了：.*game\n先读里面的 AGENTS\.md，再开始改。\n还没有写作者/);
+  assert.match(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), /《新游戏》/);
+  for (const [options, expected] of [[{}, /目录里已经有东西了/], [{ dir: 'relative' }, /请传完整路径/], [{ dir: `${dir}2`, template: '4d' }, /template/], [{ dir: `${dir}2`, author: 'a b' }, /要写 GitHub 用户名/]]) {
+    const bad = await create(options);
+    assert.equal(bad.isError, true, String(expected));
+    assert.match(bad.content[0].text, expected);
+  }
 
   const call = dir => client.callTool({ name: 'publish_check', arguments: { dir } });
   const good = await call(goodGame);

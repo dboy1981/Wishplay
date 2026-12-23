@@ -27,6 +27,9 @@ function schemaProblems(name, data) {
 
 export const gameProblems = game => schemaProblems('game', game);
 
+// 说明和模板里，作者的 GitHub 用户名先写成这个。发布前必须换掉
+export const placeholderAuthor = 'your-github-name';
+
 // 条目在登记库里的位置。GitHub 的名称不区分大小写，统一转成小写，避免同一个仓库登记两次。
 export function entryPath(id) {
   const [owner, name] = id.toLowerCase().split('/');

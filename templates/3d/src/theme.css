@@ -1,0 +1,17 @@
+/* 这个游戏的颜色 */
+:root {
+  --ink: #22335a;
+  --back: linear-gradient(#8cc6f0, #cfe8f6 45%, #e3f1f8); /* 天空 */
+  --panel: #fffaf0;
+  --glass: rgb(255 255 255 / .84);
+  --shade: rgb(52 84 140 / .45);
+  --cover: linear-gradient(rgb(92 160 220 / .75), rgb(140 198 240 / 0) 42% 58%, rgb(92 160 220 / .75));
+  --button: #ffcf4a;
+  --button-ink: #22335a;
+  --round: 12px;
+}
+
+h1 { color: #fff; text-shadow: 0 4px #3f6fb4, 0 8px 28px rgb(34 51 90 / .35); }
+#hud p, #hud button, #say { box-shadow: 0 1px 8px rgb(34 51 90 / .2); }
+#start p { color: #fff; font-weight: 600; text-shadow: 0 1px 4px rgb(34 51 90 / .8); }
+.quiet { background: #dde7f5; }

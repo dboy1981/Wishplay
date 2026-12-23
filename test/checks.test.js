@@ -71,6 +71,13 @@ test('许可证不合格时逐条说明', async t => {
   ]);
 });
 
+test('作者还没有写时，提醒换掉模板里的占位名', async t => {
+  const dir = copyGame(t, game => Object.assign(game, { publishers: ['your-github-name'], entry: 'nope.html' })); // 找不到入口页面就不用打开浏览器
+  assert.deepEqual(problemsOf(await checkGame(dir), 'license'), ['还没有写作者：把 game.json 的 publishers 里的 your-github-name 换成作者的 GitHub 用户名']);
+  fs.writeFileSync(path.join(dir, 'LICENSE'), 'MIT License\n\nCopyright (c) 2026 your-github-name\n');
+  assert.deepEqual(problemsOf(await checkGame(dir), 'license'), ['还没有写作者：把 game.json 的 publishers 和 LICENSE 里的 your-github-name 换成作者的 GitHub 用户名']);
+});
+
 test('名片或许可证是目录时，说明原因而不是中断', async t => {
   const dir = copyGame(t);
   fs.rmSync(path.join(dir, 'LICENSE'));
