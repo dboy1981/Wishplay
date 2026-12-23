@@ -15,7 +15,7 @@
 
 如意由两部分组成：跑在创作者电脑上的工作台，和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供工具、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
 
-> **目前处于早期开发阶段。** 已经能用的是基础部分：数据格式、九项本机检查、本机工作台页面、给智能体用的一个 MCP 工具，以及五个开源工具的源码编译。其中五项检查会在断网的浏览器里运行游戏。为资源库生成和核对条目的程序也做好了，资源库本身还没有开放。制作和发布游戏的功能还没有做。
+> **目前处于早期开发阶段。** 已经能用的是基础部分：数据格式、九项本机检查、本机工作台页面、给智能体用的一个 MCP 工具，以及五个开源工具的源码编译。其中五项检查会在断网的浏览器里运行游戏。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，展示游戏的网站可以在自己电脑上生成和预览。制作和发布游戏的功能还没有做。
 
 ## 从源码运行
 
@@ -35,13 +35,14 @@ npm start
 | `npm start` | 启动工作台 |
 | `npm start -- check test/fixtures/game-ok` | 检查一个游戏目录，这里用的是自带样本 |
 | `npm start -- entry 作者/仓库` | 下载 GitHub 上已经公开的游戏，检查后生成登记条目 |
+| `npm run site -- preview 登记库目录` | 生成展示资源库的网站，在本机打开看。登记库要先克隆到电脑上 |
 | `npm start -- upstreams` | 列出已登记的开源工具 |
 | `npm run build:upstream -- piskel` | 从锁定的源码编译其中一个工具 |
 | `npm test` | 运行测试 |
 
 检查时用电脑上已装的 Chrome，打不开就换 Edge。浏览器装在别的位置时，把 `WISHPLAY_BROWSER` 设成它的可执行文件的完整路径。
 
-`entry` 只读取 GitHub 上的公开数据，不会改动任何仓库。没有登录时，GitHub 每小时只让查 60 次，登录 [GitHub CLI](https://cli.github.com/) 后会多很多。
+`entry` 和 `site` 只读取 GitHub 上的公开数据，不会改动任何仓库。没有登录时，GitHub 每小时只让查 60 次，登录 [GitHub CLI](https://cli.github.com/) 后会多很多。
 
 ## 接入智能体
 
@@ -78,6 +79,7 @@ npm start
   "title": { "zh": "拾灯", "en": "Lamp Keeper" },
   "summary": { "zh": "在夜里收集八盏灯火" },
   "tags": ["休闲", "像素"],
+  "devices": ["phone", "computer"],
   "entry": "index.html",
   "engine": "phaser@4.3.0",
   "license": { "code": "MIT", "assets": "CC-BY-4.0" },
@@ -85,7 +87,7 @@ npm start
 }
 ```
 
-`publishers` 写允许登记这个游戏的 GitHub 用户名。游戏需要联网时，用 `network` 列出会访问的网址，例如 `["https://example.com"]`。检查全程断网，所以连不上这些网址时，游戏也要能正常打开。完整字段见 [game.schema.json](packages/formats/game.schema.json)。
+`publishers` 写允许登记这个游戏的 GitHub 用户名。`devices` 写适合在手机（`phone`）还是电脑（`computer`）上玩，可以不写，那样就看游戏支不支持触屏。游戏需要联网时，用 `network` 列出会访问的网址，例如 `["https://example.com"]`。检查全程断网，所以连不上这些网址时，游戏也要能正常打开。完整字段见 [game.schema.json](packages/formats/game.schema.json)。
 
 ## 用到的开源项目
 
@@ -99,7 +101,7 @@ npm start
 | [Blockbench](https://github.com/JannisX11/blockbench) | 三维模型 | GPL-3.0-or-later |
 | [jsfxr](https://github.com/chr15m/jsfxr) | 音效 | Unlicense |
 
-平台自身使用 [Hono](https://github.com/honojs/hono)、[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)、[Ajv](https://github.com/ajv-validator/ajv)、[yaml](https://github.com/eemeli/yaml)、[Zod](https://github.com/colinhacks/zod)、[spdx-license-list](https://github.com/sindresorhus/spdx-license-list)、[secretlint](https://github.com/secretlint/secretlint)、[yauzl](https://github.com/thejoshwolfe/yauzl) 和 [Playwright](https://github.com/microsoft/playwright)。
+平台自身使用 [Hono](https://github.com/honojs/hono)、[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)、[Ajv](https://github.com/ajv-validator/ajv)、[yaml](https://github.com/eemeli/yaml)、[Zod](https://github.com/colinhacks/zod)、[spdx-license-list](https://github.com/sindresorhus/spdx-license-list)、[secretlint](https://github.com/secretlint/secretlint)、[yauzl](https://github.com/thejoshwolfe/yauzl) 和 [Playwright](https://github.com/microsoft/playwright)，展示网站的搜索使用 [Fuse.js](https://github.com/krisk/Fuse)。
 
 ## 许可证
 

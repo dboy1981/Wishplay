@@ -116,6 +116,7 @@
         "title": { "$ref": "common.schema.json#/definitions/localizedText" },
         "summary": { "$ref": "common.schema.json#/definitions/localizedText" },
         "tags": { "$ref": "common.schema.json#/definitions/tags" },
+        "devices": { "$ref": "common.schema.json#/definitions/devices" },
         "assetsLicense": { "type": "string", "description": "素材许可证的 SPDX 编号；不清楚就不写" },
         "confirmedByAuthor": { "type": "boolean", "description": "作者是否确认过，true 或 false" }
       }

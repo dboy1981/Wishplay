@@ -35,6 +35,7 @@ Changes reach `main` through pull requests that a maintainer approves. Maintaine
 
 - `bin/`: command line entry point.
 - `apps/service/` and `apps/workbench/`: local service, MCP entry point and browser workbench.
+- `apps/site/`: the library's website, generated from library entries. It is not part of the package.
 - `packages/formats/`: the three data formats: game manifest, library entry and upstream registry.
 - `packages/checks/`: checks that run before a game is published.
 - `packages/registry/`: builds library entries, and verifies and merges the pull requests the library receives.

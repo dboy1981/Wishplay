@@ -58,7 +58,7 @@ function license({ dir, game }) {
 }
 
 // 下面五项共用一次试玩
-const play = context => context.play ??= playGame(context.files, context.game.entry);
+const play = context => context.play ??= playGame(context.files, context.game.entry, context.options);
 
 async function portable(context) {
   const { outside } = await play(context);
@@ -148,17 +148,18 @@ export async function checkGame(directory) {
 }
 
 // 检查已经发布的包，里面的文件全部算进来。平台收录的游戏没有 game.json，入口页面写在 game 里，名片和许可证另外查。
-// 除了检查结果，还带回游戏名片、实测结果和试玩时用到的文件（相对路径对应本机路径）
-export async function checkPackage(dir, game) {
-  const context = { dir, files: listFiles(dir, () => false), game };
+// 除了检查结果，还带回游戏名片、实测结果和试玩时用到的文件（相对路径对应本机路径）。options 交给试玩程序
+export async function checkPackage(dir, game, options) {
+  const context = { dir, files: listFiles(dir, () => false), game, options };
   const report = await runChecks(context, game && ['manifest', 'license']);
-  const { traits, used, errors, missing, external } = await context.play ?? {};
+  const { traits, used, errors, missing, external, cover } = await context.play ?? {};
   if (!traits) return { report, game: context.game };
   const { firstFrameMs, ...rest } = traits;
   const unpackedBytes = [...context.files.values()].reduce((sum, file) => sum + fs.statSync(file).size, 0);
   return {
     report,
     game: context.game,
+    cover,
     used: new Map(used.map(name => [name, context.files.get(name)])),
     measured: { ...rest, unpackedBytes, firstFrameMs, externalRequests: external, errors: errors.length + missing.length }
   };

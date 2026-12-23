@@ -30,12 +30,12 @@ async function patiently(fetch, url, options) {
   }
 }
 
-async function explain(response) {
-  if (response.headers.get('x-ratelimit-remaining') === '0') {
-    const reset = new Date(response.headers.get('x-ratelimit-reset') * 1_000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+function explain({ headers, status, statusText }, message) {
+  if (headers.get('x-ratelimit-remaining') === '0') {
+    const reset = new Date(headers.get('x-ratelimit-reset') * 1_000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
     return `GitHub 的查询次数用完了，${reset} 以后再试。登录 GitHub CLI（gh auth login）或设置 GITHUB_TOKEN 后，次数会多很多`;
   }
-  return `GitHub 返回 ${response.status}：${(await response.json().catch(() => null))?.message ?? response.statusText}`;
+  return `GitHub 返回 ${status}：${message ?? statusText}`;
 }
 
 export function createGitHub({ token, fetch = globalThis.fetch } = {}) {
@@ -53,20 +53,23 @@ export function createGitHub({ token, fetch = globalThis.fetch } = {}) {
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(60_000)
     });
-    if (method === 'GET' && (response.status === 404 || response.status === 422)) return null; // 查不到
-    if (!response.ok) throw Error(await explain(response));
-    return response.json();
+    if (response.ok) return response.json();
+    const message = (await response.json().catch(() => null))?.message;
+    // 查不到，或者仓库被 GitHub 封掉了
+    if (method === 'GET' && ([404, 422].includes(response.status) || message === 'Repository access blocked')) return null;
+    throw Error(explain(response, message));
   }
 
   return {
     get: path => call('GET', path),
     put: (path, body) => call('PUT', path, body),
 
-    // 下载公开文件，边下边算校验值。不写 file 就只算不存。跳转到别处或打不开时返回 null
+    // 下载公开文件，边下边算校验值。不写 file 就只算不存。跳转到别处或没有这个文件时返回 null
     async download(url, { file, limit, redirect = 'follow' }) {
       const response = await patiently(fetch, url, { method: 'GET', redirect, signal: AbortSignal.timeout(600_000) });
       if (!response.ok) {
         await response.body?.cancel();
+        if (response.status >= 500) throw Error(`${new URL(url).host} 暂时出错了，返回 ${response.status}`);
         return null;
       }
       const hash = createHash('sha256');

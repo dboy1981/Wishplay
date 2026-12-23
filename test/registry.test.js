@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { entryPath, entryProblems } from '../packages/formats/index.js';
-import { buildEntry, formatEntry, whyNotOnline } from '../packages/registry/entry.js';
+import { buildEntry, formatEntry, playsOnPhone, whyNotOnline } from '../packages/registry/entry.js';
 import { createGitHub } from '../packages/registry/github.js';
 import { checkPull, mergePull } from '../packages/registry/review.js';
 import { unpack } from '../packages/registry/unpack.js';
@@ -18,7 +18,7 @@ const inFolder = (folder, files) => Object.fromEntries(Object.entries(files).map
 const sizeOf = files => Object.values(files).reduce((sum, data) => sum + data.length, 0);
 
 // lamp 做的点灯游戏，名片里只允许 Lamp 自己登记
-const lampFiles = { ...goodFiles, 'game.json': Buffer.from(JSON.stringify(change(readJson('game-ok/game.json'), game => { game.publishers = ['Lamp']; }))) };
+const lampFiles = { ...goodFiles, 'game.json': Buffer.from(JSON.stringify(change(readJson('game-ok/game.json'), game => { game.publishers = ['Lamp']; game.devices = ['phone', 'computer']; }))) };
 
 // 一个已经发布 v1.0 的游戏，和一个空的登记库
 function setup(t, { files = lampFiles, zip = pack(inFolder('lamp-game', files)) } = {}) {
@@ -47,7 +47,7 @@ const lampEntry = ({ game, zip }, edit = () => {}) => change({
     unpackedBytes: sizeOf(lampFiles), firstFrameMs: 100, externalRequests: [], errors: 0
   },
   authored: {
-    title: { zh: '点灯', en: 'Light the Lamp' }, summary: { zh: '点一下画面，把灯点亮' }, tags: ['示例'],
+    title: { zh: '点灯', en: 'Light the Lamp' }, summary: { zh: '点一下画面，把灯点亮' }, tags: ['示例'], devices: ['phone', 'computer'],
     assetsLicense: 'CC0-1.0', confirmedByAuthor: true
   }
 }, edit);
@@ -103,6 +103,9 @@ describe('生成登记条目', { concurrency: 3 }, () => {
     assert.deepEqual(entry.authored, { title: { zh: '点灯' }, summary: { zh: '点亮一盏灯' }, tags: [], confirmedByAuthor: false });
     assert.match(whyNotOnline(entry), /不一样/);
     assert.match(whyNotOnline(change(entry, ({ web }) => { web.sameAsRelease = true; })), /ads\.example/);
+    // 没写适合在哪玩的，看实测；写了就按写的
+    assert.equal(playsOnPhone(entry), true);
+    assert.equal(playsOnPhone(change(entry, ({ authored }) => { authored.devices = ['computer']; })), false);
   });
 
   test('不能登记时说明原因', async t => {
@@ -365,6 +368,7 @@ test('GitHub 偶尔出错时重试，查询次数用完时说明怎么办', asyn
   const github = replies => createGitHub({ fetch: async () => (calls++, replies.shift()) });
   assert.deepEqual(await github([new Response('', { status: 502 }), Response.json({ id: 1 })]).get('/repos/a/b'), { id: 1 });
   assert.equal(calls, 2);
+  assert.equal(await github([Response.json({ message: 'Repository access blocked' }, { status: 451 })]).get('/repos/a/b'), null);
   await assert.rejects(github([Response.json({}, { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1' } })]).get('/x'), /查询次数用完了.*gh auth login/);
   await assert.rejects(github([Response.json({ message: 'Not mergeable' }, { status: 405 })]).put('/x', {}), /GitHub 返回 405：Not mergeable/);
   await assert.rejects(github([Response.json({}, { status: 500 })]).put('/x', {}), /GitHub 返回 500/);

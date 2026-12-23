@@ -15,7 +15,8 @@
     "wishplay": "bin/wishplay.js"
   },
   "files": [
-    "apps/",
+    "apps/service/",
+    "apps/workbench/",
     "bin/",
     "packages/",
     "upstreams.yaml"
@@ -26,6 +27,7 @@
   "scripts": {
     "start": "node bin/wishplay.js",
     "test": "node --test \"test/*.test.js\"",
+    "site": "node apps/site/cli.js",
     "build:upstream": "node distribution/build-upstream.mjs",
     "check:distribution": "node .github/scripts/check-distribution.mjs"
   },
@@ -43,6 +45,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.5.0",
-    "fflate": "0.8.4"
+    "fflate": "0.8.4",
+    "fuse.js": "7.5.0"
   }
 }

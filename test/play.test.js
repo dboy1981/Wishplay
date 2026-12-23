@@ -7,7 +7,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { checkGame, checkPackage } from '../packages/checks/index.js';
-import { copyGame } from './helpers.js';
+import { playGame } from '../packages/checks/play.js';
+import { copyGame, tempDir } from './helpers.js';
 
 // 好样本后面接上一段脚本，得到要试的游戏
 function gameWith(t, script, edit) {
@@ -21,6 +22,19 @@ const passed = { status: 'passed', problems: [] };
 
 // 同时跑 3 条，慢的排在前面。一起打开太多浏览器，容易遇到没有反应的
 describe('要运行游戏的检查', { concurrency: 3 }, () => {
+  test('一打开就没有反应时，换个新的浏览器再试一次', async t => {
+    const dir = tempDir(t);
+    const pages = ['<script>while (true);</script>', '<h1>正常的游戏</h1>'].map((html, index) => {
+      fs.writeFileSync(path.join(dir, `${index}.html`), html);
+      return path.join(dir, `${index}.html`);
+    });
+    const files = new Map([['index.html', '']]);
+    files.get = () => pages.shift(); // 第一次给卡死的页面，第二次给正常的
+    const { picture, texts } = await playGame(files, 'index.html');
+    assert.equal(picture, true);
+    assert.match(texts[0].join(), /正常的游戏/);
+  });
+
   test('中途卡死', async t => {
     const { runtime, commands, ...rest } = await checked(gameWith(t, "canvas.addEventListener('pointerdown', () => { for (;;); });"));
     assert.deepEqual(runtime, { status: 'failed', problems: ['报错：页面卡住了，点击和按键都没有反应'] });
@@ -96,7 +110,8 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
       localStorage.getItem('best');
       addEventListener('keydown', () => new OscillatorNode(new AudioContext()).start());
     `);
-    const { measured: { firstFrameMs, ...full }, report } = await checkPackage(dir);
+    const { measured: { firstFrameMs, ...full }, report, cover } = await checkPackage(dir);
+    assert.equal(cover, null); // 平时检查不用截封面
     assert.equal(report.ok, true, report.summary);
     assert.ok(firstFrameMs > 0 && firstFrameMs < 10_000);
     assert.deepEqual({ ...full, unpackedBytes: 0 }, {
@@ -115,6 +130,25 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
       engine: null, render: 'canvas', input: ['mouse', 'touch'], audio: false, saves: false,
       unpackedBytes: 0, firstFrameMs: 0, externalRequests: ['stats.example'], errors: 0
     });
+  });
+
+  test('封面从页面顶部截，几张里留画面最丰富的', async t => {
+    const file = path.join(tempDir(t), 'index.html');
+    // 按方向键会滚到下面的空白处，过几秒画面才丰富起来
+    fs.writeFileSync(file, `<!doctype html><canvas width="1200" height="600"></canvas><div style="height: 5000px"></div><script>
+      const pen = document.querySelector('canvas').getContext('2d');
+      const paint = size => {
+        for (let i = 0; i < 720000 / size ** 2; i++) {
+          pen.fillStyle = 'hsl(' + i * 47 + ' 90% 50%)';
+          pen.fillRect(i * size % 1200, Math.floor(i * size / 1200) * size, size, size);
+        }
+      };
+      paint(200);
+      setTimeout(paint, 6000, 10);
+    </script>`);
+    const { cover } = await playGame(new Map([['index.html', file]]), 'index.html', { cover: true });
+    assert.equal(cover.toString('latin1', 8, 12), 'WEBP');
+    assert.ok(cover.length > 50_000, `只有 ${cover.length} 字节，截到的是空白或者还没画完的画面`);
   });
 
   test('没接住的报错和缺失的文件', async t => {

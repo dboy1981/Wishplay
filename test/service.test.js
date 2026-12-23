@@ -33,7 +33,7 @@ test('页面可以打开，并且只允许加载自己的文件', async t => {
   assert.equal(page.status, 200);
   assert.match(await page.text(), /<title>如意 Wishplay<\/title>/);
   assert.match(page.headers.get('content-security-policy'), /default-src 'none'.*connect-src 'self'/);
-  for (const file of ['app.js', 'style.css', 'favicon.svg']) assert.equal((await fetch(`${url}/${file}`)).status, 200, file);
+  for (const file of ['app.js', 'theme.css', 'style.css', 'favicon.svg']) assert.equal((await fetch(`${url}/${file}`)).status, 200, file);
 });
 
 test('接口必须带本次启动的口令', async t => {

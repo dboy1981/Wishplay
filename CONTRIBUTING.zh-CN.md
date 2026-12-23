@@ -35,6 +35,7 @@
 
 - `bin/`：命令行入口。
 - `apps/service/` 与 `apps/workbench/`：本机服务、MCP 入口与浏览器工作台。
+- `apps/site/`：资源库的展示网站，由登记条目生成，不放进安装包。
 - `packages/formats/`：游戏名片、登记条目、上游登记三种数据格式。
 - `packages/checks/`：发布前检查。
 - `packages/registry/`：生成登记条目，核对和合并资源库收到的 PR。

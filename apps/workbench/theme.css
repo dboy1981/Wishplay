@@ -1,0 +1,26 @@
+/* 工作台和展示站共用的颜色和文字 */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f2f0eb, #15131d);
+  --panel: light-dark(#fff, #201d2b);
+  --line: light-dark(#dcd8cf, #3a3650);
+  --text: light-dark(#1f1c18, #efedf6);
+  --muted: light-dark(#6f6859, #aca6bf);
+  --accent: light-dark(#322b63, #b9adf5);
+  --on-accent: light-dark(#fff, #1b1730);
+  --good: light-dark(#23683f, #7fd6a0);
+  --bad: light-dark(#a3341f, #ff9d88);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 16px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  overflow-wrap: anywhere; /* 长路径在手机上也要能换行 */
+}
+
+a { color: var(--accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

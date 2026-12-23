@@ -91,23 +91,26 @@ export function whyNotOnline({ web, measured }) {
   if (measured.externalRequests.length) return `会访问 ${measured.externalRequests.join('、')}`;
 }
 
+// 能不能用手机玩。没写适合在哪玩的，看试玩时点一下有没有反应，不一定准
+export const playsOnPhone = ({ authored, measured }) => authored.devices?.includes('phone') ?? measured.input.includes('touch');
+
 // GitHub 不区分 GPL-3.0-only 和 GPL-3.0-or-later，都认成 GPL-3.0
 const family = license => license?.replace(/-(only|or-later)$/, '');
 
-const introduce = ({ title, summary, tags = [], assetsLicense }, confirmedByAuthor) =>
-  ({ title, summary, tags, ...assetsLicense && { assetsLicense }, confirmedByAuthor });
+const introduce = ({ title, summary, tags = [], devices, assetsLicense }, confirmedByAuthor) =>
+  ({ title, summary, tags, ...devices && { devices }, ...assetsLicense && { assetsLicense }, confirmedByAuthor });
 
-// 不能登记时 entry 是 null，原因在 problems 里
-export async function buildEntry(draft, github) {
+// 不能登记时 entry 是 null，原因在 problems 里。options 写 { cover: true }，会顺便截一张封面
+export async function buildEntry(draft, github, options) {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-'));
   try {
-    return await build(draft, github, workDir);
+    return await build(draft, github, workDir, options);
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 3 });
   }
 }
 
-async function build(draft, github, workDir) {
+async function build(draft, github, workDir, options) {
   const { status } = draft;
   if (status !== 'listed' && status !== 'indexed') throw Error(`状态是 ${status} 的条目不能重新生成`);
   const repo = await github.get(`/repos/${draft.id}`);
@@ -122,7 +125,8 @@ async function build(draft, github, workDir) {
 
   const listed = status === 'listed';
   const folder = listed && !fs.existsSync(path.join(root, 'game.json')) ? onlyFolder(root) : '';
-  const { report, game, used, measured } = await checkPackage(path.join(root, folder), listed ? undefined : { entry: draft.release?.entry ?? 'index.html' });
+  const fixed = listed ? undefined : { entry: draft.release?.entry ?? 'index.html' };
+  const { report, game, used, measured, cover } = await checkPackage(path.join(root, folder), fixed, options);
 
   // 有没声明的外部请求也能登记，只是不能在网页上直接玩。没检查的项目多半是被前面没通过的挡住了，先只说没通过的
   const blocking = report.results.filter(({ id, status }) => status !== 'passed' && id !== 'network');
@@ -148,5 +152,5 @@ async function build(draft, github, workDir) {
     authored: introduce(listed ? { ...game, assetsLicense: game.license.assets } : draft.authored ?? {}, listed)
   };
   problems.push(...entryProblems(entry));
-  return { entry: problems.length ? null : entry, report, problems };
+  return { entry: problems.length ? null : entry, report, problems, cover };
 }

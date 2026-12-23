@@ -17,6 +17,8 @@ class Repo {
   releases = [];
   pulls = [];
   pages = null; // 网页版的文件，null 表示没开
+  private = false;
+  stars = 0;
 
   constructor(dir, id, name, parent) {
     Object.assign(this, { dir, id, name, parent });
@@ -69,12 +71,13 @@ class Repo {
 export function fakeGitHub(t) {
   const root = tempDir(t);
   const repos = new Map();
+  let created = 0;
   const calls = [];
   const find = name => repos.get(name.toLowerCase());
 
   function describe(repo) {
     return {
-      id: repo.id, full_name: repo.name, private: false, fork: Boolean(repo.parent), has_pages: Boolean(repo.pages), default_branch: 'main',
+      id: repo.id, full_name: repo.name, private: repo.private, stargazers_count: repo.stars, fork: Boolean(repo.parent), has_pages: Boolean(repo.pages), default_branch: 'main',
       owner: { login: repo.name.split('/')[0] }, ...repo.parent && { parent: { full_name: repo.parent.name } }
     };
   }
@@ -103,6 +106,11 @@ export function fakeGitHub(t) {
   }
 
   function answer(method, url, body) {
+    const [, id] = url.pathname.match(/^\/repositories\/(\d+)$/) ?? [];
+    if (id) {
+      const repo = [...repos.values()].find(repo => repo.id === Number(id));
+      return repo && describe(repo);
+    }
     const [, owner, name, rest] = url.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/?(.*)$/);
     const repo = find(`${owner}/${name}`);
     if (!repo) return null;
@@ -168,9 +176,11 @@ export function fakeGitHub(t) {
       return { ...process.env, GITHUB_TOKEN: 'secret-token', NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` };
     },
 
+    remove: name => repos.delete(name.toLowerCase()),
+
     repo(name, files, { fork } = {}) {
       const parent = fork && find(fork);
-      const repo = new Repo(path.join(root, String(repos.size + 1)), repos.size + 1001, name, parent);
+      const repo = new Repo(path.join(root, String(++created)), 1000 + created, name, parent);
       repos.set(name.toLowerCase(), repo);
       if (files) repo.commit(files);
       return repo;

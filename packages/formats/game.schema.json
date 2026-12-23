@@ -10,6 +10,7 @@
     "title": { "$ref": "common.schema.json#/definitions/localizedText" },
     "summary": { "$ref": "common.schema.json#/definitions/localizedText" },
     "tags": { "$ref": "common.schema.json#/definitions/tags" },
+    "devices": { "$ref": "common.schema.json#/definitions/devices" },
     "entry": { "$ref": "common.schema.json#/definitions/htmlPath" },
     "engine": {
       "type": "string",

@@ -14,7 +14,7 @@ function assertOneProblem(problems, expected) {
 
 test('游戏名片：好样本通过，写错时说得出是哪一项', () => {
   assert.deepEqual(gameProblems(game), []);
-  assert.deepEqual(gameProblems(change(game, g => { delete g.network; delete g.tags; })), []);
+  assert.deepEqual(gameProblems(change(game, g => { delete g.network; delete g.tags; g.devices = ['phone', 'computer']; })), []);
   for (const [edit, expected] of [
     [g => { delete g.license; }, /^license：缺少这一项$/],
     [g => { delete g.license.assets; }, /^license\.assets：缺少这一项$/],
@@ -23,6 +23,8 @@ test('游戏名片：好样本通过，写错时说得出是哪一项', () => {
     [g => { g.title = {}; }, /^title：按语言填写/],
     [g => { g.title = { 中文: '灯' }; }, /^title：语言代码/],
     [g => { g.summary.zh = ' '; }, /^summary\.zh：不能为空/],
+    [g => { g.devices = []; }, /^devices：适合在哪里玩/],
+    [g => { g.devices = ['tv']; }, /^devices\.0：只能是 phone/],
     [g => { g.engine = 'phaser@^4.3.0'; }, /^engine：引擎和写死的版本号/],
     [g => { g.network = ['http://example.com']; }, /^network\.0：外部网址/],
     [g => { g.publishers = []; }, /^publishers：.*至少写一个/],

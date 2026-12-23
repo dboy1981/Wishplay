@@ -15,7 +15,7 @@
 
 Wishplay has two parts: a workbench that runs on the creator's computer, and an open-source game library on GitHub. Agents make the games, and Wishplay provides the tools, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** The foundation works today: the data formats, nine local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Five of the checks run the game in an offline browser. The program that builds and verifies library entries is ready too, but the library itself is not open yet. Making and publishing games are not built yet.
+> **Early development.** The foundation works today: the data formats, nine local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Five of the checks run the game in an offline browser. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. You can generate and preview its website on your own computer. Making and publishing games are not built yet.
 
 ## Run from source
 
@@ -35,15 +35,16 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm start` | Starts the workbench |
 | `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample |
 | `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry |
+| `npm run site -- preview path/to/registry` | Generates the library's website and serves it on this computer. Clone the registry first |
 | `npm start -- upstreams` | Lists the registered open-source tools |
 | `npm run build:upstream -- piskel` | Builds one of those tools from its locked source |
 | `npm test` | Runs the tests |
 
-The command line and the workbench are in Chinese for now.
+The command line, the workbench and the library's website are in Chinese for now.
 
 Checks use the installed Chrome, or Edge if Chrome will not start. To use a browser in another location, set `WISHPLAY_BROWSER` to the full path of its executable.
 
-`entry` only reads public data from GitHub and never changes a repository. GitHub allows 60 requests an hour without signing in, and many more once you sign in with the [GitHub CLI](https://cli.github.com/).
+`entry` and `site` only read public data from GitHub and never change a repository. GitHub allows 60 requests an hour without signing in, and many more once you sign in with the [GitHub CLI](https://cli.github.com/).
 
 ## Connect an agent
 
@@ -80,6 +81,7 @@ The game folder needs an entry page, the full license text and a `game.json`:
   "title": { "zh": "拾灯", "en": "Lamp Keeper" },
   "summary": { "en": "Collect eight lamps in the dark" },
   "tags": ["casual", "pixel"],
+  "devices": ["phone", "computer"],
   "entry": "index.html",
   "engine": "phaser@4.3.0",
   "license": { "code": "MIT", "assets": "CC-BY-4.0" },
@@ -87,7 +89,7 @@ The game folder needs an entry page, the full license text and a `game.json`:
 }
 ```
 
-`publishers` lists the GitHub users who may register the game. If the game needs the network, list the sites it contacts in `network`, for example `["https://example.com"]`. Checks run offline, so the game must still start without those sites. See [game.schema.json](packages/formats/game.schema.json) for every field.
+`publishers` lists the GitHub users who may register the game. `devices` says whether the game suits a phone, a computer or both. Without it, a game that responds to touch counts as playable on a phone. If the game needs the network, list the sites it contacts in `network`, for example `["https://example.com"]`. Checks run offline, so the game must still start without those sites. See [game.schema.json](packages/formats/game.schema.json) for every field.
 
 ## Built on open source
 
@@ -101,7 +103,7 @@ These five tools are registered in [upstreams.yaml](upstreams.yaml), locked to e
 | [Blockbench](https://github.com/JannisX11/blockbench) | 3D models | GPL-3.0-or-later |
 | [jsfxr](https://github.com/chr15m/jsfxr) | Sound effects | Unlicense |
 
-The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list), [secretlint](https://github.com/secretlint/secretlint), [yauzl](https://github.com/thejoshwolfe/yauzl) and [Playwright](https://github.com/microsoft/playwright).
+The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list), [secretlint](https://github.com/secretlint/secretlint), [yauzl](https://github.com/thejoshwolfe/yauzl) and [Playwright](https://github.com/microsoft/playwright). Search on the library's website uses [Fuse.js](https://github.com/krisk/Fuse).
 
 ## License
 

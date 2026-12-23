@@ -85,7 +85,8 @@ async function openPages(browser, proxy) {
   return { browser, judge, context, page, ...await inspectPage(context, page) };
 }
 
-async function openBrowser(proxy) {
+// 打开电脑上已装的 Chrome 或 Edge。open 用它打开需要的页面，结果原样返回
+export async function openBrowser(open) {
   const { chromium } = await import('playwright-core');
   const { WISHPLAY_BROWSER: custom } = process.env;
   const targets = custom ? [{ executablePath: custom }] : [{ channel: 'chrome' }, { channel: 'msedge' }];
@@ -105,7 +106,7 @@ async function openBrowser(proxy) {
           '--autoplay-policy=no-user-gesture-required' // 否则没点画面就放声音会报错，那不是游戏的问题
         ]
       });
-      const opened = await atMost(15_000, openPages(browser, proxy));
+      const opened = await atMost(15_000, open(browser));
       if (opened) return opened;
       throw Error('浏览器启动后没有反应');
     } catch (error) {
@@ -119,6 +120,8 @@ async function openBrowser(proxy) {
 // 在游戏页面里运行：找出游戏画面的位置，取最大的画布，太小的只是装饰，不算。没有画布的游戏取整个窗口，
 // 但要等页面加载完 2 秒，免得把画布出现之前的标题、链接当成游戏画面。还不能判断时返回 null。
 function findStage() {
+  // 第一帧还没画出来就截图，Chrome 可能会卡住。一直没画的，过 1 秒也去看看
+  if (!performance.getEntriesByType('paint').length && performance.now() < 1_000) return null;
   const { innerWidth, innerHeight } = window;
   const [canvas] = [...document.querySelectorAll('canvas')].map((canvas, index) => {
     const { left, top, right, bottom } = canvas.getBoundingClientRect();
@@ -182,7 +185,19 @@ async function readTraits({ look, measure }, stage, waited) {
   return { ...traits, firstFrameMs: Math.min(Math.round(painted || waited), frameLimit) };
 }
 
-async function tryGame(pages, address) {
+// 封面：隔几秒截一张，留内容最丰富的，也就是压缩后最大的。按方向键可能让页面滚下去了，先滚回顶部
+async function takeCover({ page, look }) {
+  let best = null;
+  for (const wait of [0, 3_000, 3_000]) {
+    await sleep(wait);
+    await look(() => scrollTo({ top: 0, behavior: 'instant' }));
+    const shot = await page.screenshot({ type: 'webp', quality: 80, timeout: 5_000 }).catch(() => null);
+    if (shot && shot.length > (best?.length ?? 0)) best = shot;
+  }
+  return best;
+}
+
+async function tryGame(pages, address, wantCover) {
   const { context, page, read } = pages;
   const errors = new Set();
   context.on('weberror', error => errors.add(String(error.error()?.message ?? error.error())));
@@ -195,21 +210,23 @@ async function tryGame(pages, address) {
   // 打开时和玩过以后各读一次页面上的字，没读到就是 null
   const texts = [await atMost(5_000, read().catch(() => null))];
   let traits = null;
+  let cover = null;
   if (stage) {
     const finished = await atMost(15_000, tryControls(pages, stage).then(() => true, () => true));
     if (!finished) errors.add('页面卡住了，点击和按键都没有反应');
     else traits = await atMost(5_000, readTraits(pages, stage, waited).catch(() => null));
     texts.push(finished ? await atMost(5_000, read().catch(() => null)) : null);
+    if (wantCover && finished) cover = await atMost(30_000, takeCover(pages).catch(() => null));
   }
-  return { picture: Boolean(stage), errors: [...errors], traits, texts };
+  return { picture: Boolean(stage), errors: [...errors], traits, texts, cover };
 }
 
-export async function playGame(files, entry) {
+async function playOnce(files, entry, cover) {
   const site = await serveGame(files);
   try {
-    const { browser, ...pages } = await openBrowser(site.origin);
+    const { browser, ...pages } = await openBrowser(browser => openPages(browser, site.origin));
     try {
-      const played = await tryGame(pages, site.home + entry.split('/').map(encodeURIComponent).join('/'));
+      const played = await tryGame(pages, site.home + entry.split('/').map(encodeURIComponent).join('/'), cover);
       const seen = site.seen();
       // 声音可能还没放出来，读过声音文件也算有
       if (seen.used.some(name => getMimeType(name)?.startsWith('audio/')) && played.traits) played.traits.audio = true;
@@ -220,4 +237,11 @@ export async function playGame(files, entry) {
   } finally {
     site.close();
   }
+}
+
+// cover 为 true 时多玩几秒，截一张封面
+export async function playGame(files, entry, { cover = false } = {}) {
+  const played = await playOnce(files, entry, cover);
+  // 页面从头到尾没有反应，可能是游戏卡死，也可能是浏览器自己卡住了。换个新的再试一次，还这样就是游戏的问题
+  return played.picture || played.texts[0] !== null ? played : playOnce(files, entry, cover);
 }

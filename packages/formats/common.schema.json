@@ -29,6 +29,13 @@
       },
       "description": "标签列表，最多 10 个，不能重复"
     },
+    "devices": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["phone", "computer"], "description": "只能是 phone（手机和平板）或 computer（电脑）" },
+      "description": "适合在哪里玩：phone（手机和平板）、computer（电脑），至少写一个；不确定就不写"
+    },
     "htmlPath": {
       "type": "string",
       "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))[^\\\\:*?\"<>|#%\\u0000-\\u001f]+\\.html?$",
