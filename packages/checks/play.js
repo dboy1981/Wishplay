@@ -91,7 +91,7 @@ async function openBrowser(proxy) {
       browser = await chromium.launch({
         ...target,
         chromiumSandbox: true,
-        timeout: 15_000,
+        timeout: 30_000, // 刚开机的电脑第一次打开浏览器，可能要十几秒
         args: [
           '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', // 浏览器自己也不联网
           '--webrtc-ip-handling-policy=disable_non_proxied_udp', // WebRTC 会绕过代理，单独关掉
