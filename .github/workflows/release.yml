@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # This job only handles the package from the preceding read-only build.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          merge-multiple: true
+          path: package
+          digest-mismatch: error
+      - name: Create release
+        working-directory: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          package="wishplay-$version.tgz"
+          test -s "$package"
+          sha256sum "$package" > SHA256SUMS
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          if [[ "$commit" != "$GITHUB_SHA" ]]; then
+            echo "The release tag moved after verification." >&2
+            exit 1
+          fi
+          cat > notes.md <<EOF
+          ## Run Wishplay
+
+          You need Node.js 22.13+.
+
+          \`\`\`sh
+          npx https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$package
+          \`\`\`
+
+          [English guide](https://github.com/$GITHUB_REPOSITORY/blob/$tag/README.md) · [中文说明](https://github.com/$GITHUB_REPOSITORY/blob/$tag/README.zh-CN.md)
+          EOF
+          flags=(--verify-tag --generate-notes --notes-file notes.md --title "$tag")
+          if [[ "$version" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" "$package" SHA256SUMS

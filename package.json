@@ -1,0 +1,44 @@
+{
+  "name": "wishplay",
+  "version": "0.1.0",
+  "description": "Open-source HTML game platform: agents make the games, GitHub hosts them.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dboy1981/Wishplay.git"
+  },
+  "bugs": "https://github.com/dboy1981/Wishplay/issues",
+  "homepage": "https://github.com/dboy1981/Wishplay#readme",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "wishplay": "bin/wishplay.js"
+  },
+  "files": [
+    "apps/",
+    "bin/",
+    "packages/",
+    "upstreams.yaml"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node bin/wishplay.js",
+    "test": "node --test \"test/*.test.js\"",
+    "build:upstream": "node distribution/build-upstream.mjs",
+    "check:distribution": "node .github/scripts/check-distribution.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "@modelcontextprotocol/server": "2.5.0",
+    "ajv": "8.20.0",
+    "hono": "4.13.28",
+    "spdx-license-list": "6.12.0",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0"
+  }
+}

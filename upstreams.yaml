@@ -1,0 +1,96 @@
+# 上游开源项目登记。要嵌进平台的工具都写在这里，按提交号锁定。
+# 从源码编译：npm run build:upstream -- <编号>
+# Renovate 读取这份文件找新版本，设置见 renovate.json。
+upstreams:
+  - id: phaser
+    name: Phaser
+    use: 2D 引擎
+    mode: source
+    repo: phaserjs/phaser
+    license: MIT
+    datasource: git-tags
+    version: v4.3.0
+    commit: 8ae5a21b1791f766c4778fe3b664603a4658a566
+    build:
+      install: npm ci --ignore-scripts
+      run: npm run dist
+      output: [dist, skills, types]
+
+  - id: three
+    name: Three.js
+    use: 3D 引擎、场景编辑
+    mode: source
+    repo: mrdoob/three.js
+    license: MIT
+    datasource: git-tags
+    version: r188
+    commit: ef8cc6431ec0caea30aa9326dcf5d55d83f77391
+    build:
+      install: npm ci --ignore-scripts
+      run: npm run build
+      # 编辑器会引用自己目录以外的插件、字体和图标
+      output:
+        - build
+        - editor
+        - examples/jsm
+        - examples/fonts/helvetiker_bold.typeface.json
+        - files/favicon.ico
+        - files/favicon_white.ico
+
+  - id: piskel
+    name: Piskel
+    use: 像素画
+    mode: source
+    repo: piskelapp/piskel
+    license: Apache-2.0
+    datasource: git-refs # 2018 年后没有发版，跟主分支，按提交号锁定
+    version: master
+    commit: 514a02fa4d31f72a1053880c1009697583c28c5b
+    build:
+      install: npm ci --ignore-scripts
+      run: npm run build
+      output: [dest/prod]
+
+  - id: blockbench
+    name: Blockbench
+    use: 三维模型
+    mode: source
+    repo: JannisX11/blockbench
+    license: GPL-3.0-or-later # 只能作为独立页面运行，不能并进平台代码
+    datasource: git-tags
+    version: v5.2.4
+    commit: a9603c8f144de07ef2fad03102fe0ef648ff014e
+    build:
+      install: npm ci --ignore-scripts
+      run: npm run build-web
+      output:
+        - index.html
+        - manifest.webmanifest
+        - favicon.png
+        - icon_full.png
+        - icon_maskable.png
+        - assets
+        - css
+        - dist/bundle.js
+        - font
+        - lib
+
+  - id: jsfxr
+    name: jsfxr
+    use: 音效
+    mode: source
+    repo: chr15m/jsfxr
+    license: Unlicense
+    datasource: git-refs # 没有发布标签，跟主分支，按提交号锁定
+    version: master
+    commit: b7b6aa27d62f8f356db267276bf54b451555c49d
+    build:
+      output:
+        - index.html
+        - icon.png
+        - logo.svg
+        - riffwave.js
+        - riffwave.mjs
+        - sfxr.js
+        - sfxr.mjs
+        - sfxr-to-wav

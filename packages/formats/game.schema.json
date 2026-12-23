@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "游戏名片 game.json",
+  "type": "object",
+  "required": ["schema", "title", "summary", "entry", "license", "publishers"],
+  "additionalProperties": false,
+  "description": "游戏名片必须是一个 JSON 对象",
+  "properties": {
+    "schema": { "const": 1, "description": "格式版本，目前固定写 1" },
+    "title": { "$ref": "common.schema.json#/definitions/localizedText" },
+    "summary": { "$ref": "common.schema.json#/definitions/localizedText" },
+    "tags": { "$ref": "common.schema.json#/definitions/tags" },
+    "entry": { "$ref": "common.schema.json#/definitions/htmlPath" },
+    "engine": {
+      "type": "string",
+      "pattern": "^(?:@[a-z0-9._-]+/)?[a-z0-9._-]+@\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$",
+      "description": "引擎和写死的版本号，例如 phaser@4.3.0；没有用引擎就不写"
+    },
+    "license": {
+      "type": "object",
+      "required": ["code", "assets"],
+      "additionalProperties": false,
+      "description": "分别写明代码和素材的许可证",
+      "properties": {
+        "code": { "type": "string", "description": "代码许可证的 SPDX 编号，例如 MIT" },
+        "assets": { "type": "string", "description": "素材许可证的 SPDX 编号，例如 CC-BY-4.0" }
+      }
+    },
+    "network": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "游戏运行时会访问的外部网址；不联网就不写",
+      "items": {
+        "type": "string",
+        "pattern": "^https://[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?::\\d+)?$",
+        "description": "外部网址只写到域名，例如 https://example.com"
+      }
+    },
+    "publishers": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "允许登记这个游戏的 GitHub 用户名，至少写一个",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$",
+        "description": "要写 GitHub 用户名"
+      }
+    }
+  }
+}

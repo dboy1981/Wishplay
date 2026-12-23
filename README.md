@@ -1,0 +1,102 @@
+<h1 align="center">
+  <img src="apps/workbench/favicon.svg" width="64" height="64" alt=""><br>
+  Wishplay · 如意
+</h1>
+
+<p align="center"><strong>An open-source HTML game platform: agents make the games, GitHub hosts them</strong></p>
+
+<p align="center">
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="#run-from-source">Run from source</a> ·
+  <a href="#connect-an-agent">Connect an agent</a> ·
+  <a href="#what-a-game-needs">What a game needs</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+Wishplay has two parts: a workbench that runs on the creator's computer, and an open-source game library on GitHub. Agents make the games, and Wishplay provides the tools, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
+
+> **Early development.** The foundation works today: the data formats, the first three publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Making, playtesting and publishing games are not built yet, and neither is the library.
+
+## Run from source
+
+You need Node.js 22.13+ and git.
+
+```sh
+git clone https://github.com/dboy1981/Wishplay.git
+cd Wishplay
+npm ci --ignore-scripts
+npm start
+```
+
+Open the link printed in the terminal in a browser on the same computer. The link stops working when you stop the service.
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Starts the workbench |
+| `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample |
+| `npm start -- upstreams` | Lists the registered open-source tools |
+| `npm run build:upstream -- piskel` | Builds one of those tools from its locked source |
+| `npm test` | Runs the tests |
+
+The command line and the workbench are in Chinese for now.
+
+## Connect an agent
+
+Wishplay offers its tools to agents over MCP (stdio). Add this to your MCP client, using the full path on your computer:
+
+```json
+{
+  "mcpServers": {
+    "wishplay": {
+      "command": "node",
+      "args": ["/full/path/to/Wishplay/bin/wishplay.js", "mcp"]
+    }
+  }
+}
+```
+
+There is one tool so far. `publish_check` checks a game folder. It only reads files and does not run the game.
+
+## What a game needs
+
+Use any tool you like to make a game, as long as the game also runs without Wishplay:
+
+- Use the official build of the engine, with an exact version.
+- Ship the engine and assets inside the game package. Do not load them from other sites.
+- Use relative paths only, so the game runs under any URL path.
+- Give the code a recognized open-source license, and use assets that others may modify and share.
+
+The game folder needs an entry page, the full license text and a `game.json`:
+
+```json
+{
+  "schema": 1,
+  "title": { "zh": "拾灯", "en": "Lamp Keeper" },
+  "summary": { "en": "Collect eight lamps in the dark" },
+  "tags": ["casual", "pixel"],
+  "entry": "index.html",
+  "engine": "phaser@4.3.0",
+  "license": { "code": "MIT", "assets": "CC-BY-4.0" },
+  "publishers": ["your-github-name"]
+}
+```
+
+`publishers` lists the GitHub users who may register the game. If the game needs the network, list the sites it contacts in `network`, for example `["https://example.com"]`. See [game.schema.json](packages/formats/game.schema.json) for every field.
+
+## Built on open source
+
+These five tools are registered in [upstreams.yaml](upstreams.yaml), locked to exact commits, and can be built from source. They will be added to the workbench later.
+
+| Project | Used for | License |
+| --- | --- | --- |
+| [Phaser](https://github.com/phaserjs/phaser) | 2D engine | MIT |
+| [Three.js](https://github.com/mrdoob/three.js) | 3D engine and scene editor | MIT |
+| [Piskel](https://github.com/piskelapp/piskel) | Pixel art | Apache-2.0 |
+| [Blockbench](https://github.com/JannisX11/blockbench) | 3D models | GPL-3.0-or-later |
+| [jsfxr](https://github.com/chr15m/jsfxr) | Sound effects | Unlicense |
+
+The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod) and [spdx-license-list](https://github.com/sindresorhus/spdx-license-list).
+
+## License
+
+[MIT](LICENSE). The tools above keep their own licenses, and their source code is not part of this repository.

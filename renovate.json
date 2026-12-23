@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "schedule:weekly"],
+  "enabledManagers": ["custom.jsonata", "github-actions", "npm"],
+  "customManagers": [
+    {
+      "customType": "jsonata",
+      "fileFormat": "yaml",
+      "managerFilePatterns": ["/^upstreams\\.yaml$/"],
+      "matchStrings": [
+        "upstreams.{ \"depName\": id, \"packageName\": \"https://github.com/\" & repo, \"datasource\": datasource, \"currentValue\": version, \"currentDigest\": commit }"
+      ]
+    }
+  ],
+  "packageRules": [
+    { "matchManagers": ["npm", "github-actions"], "minimumReleaseAge": "7 days" },
+    { "matchManagers": ["custom.jsonata"], "matchDepNames": ["three"], "versioning": "regex:^r(?<major>\\d+)$" }
+  ]
+}

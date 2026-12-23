@@ -1,0 +1,30 @@
+# Private project material
+/doc/
+/docs/
+/交付/
+
+# Generated files, packages and caches
+/dist/
+node_modules/
+coverage/
+*.tgz
+*.log
+
+# Local credentials, project state and developer settings
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.token
+.wishplay/
+.agents/
+.claude/
+.codex/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>如意 Wishplay</title>
+  <link rel="icon" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <img src="favicon.svg" width="28" height="28" alt="">
+    <h1>如意 Wishplay</h1>
+    <span id="version"></span>
+  </header>
+  <main>
+    <p id="notice" role="alert" hidden></p>
+    <section>
+      <h2>检查一个游戏</h2>
+      <p>目录里要有 <code>game.json</code>、入口页面和许可证文件。检查时只读取文件，不运行游戏。</p>
+      <form id="check">
+        <label for="dir">游戏目录的完整路径</label>
+        <div class="row">
+          <input id="dir" required autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button>开始检查</button>
+        </div>
+      </form>
+      <div id="report" aria-live="polite"></div>
+    </section>
+    <section>
+      <h2>已登记的开源工具</h2>
+      <p>都锁定了版本，可以从源码编译。还没有接进工作台。</p>
+      <ul id="tools"></ul>
+    </section>
+  </main>
+</body>
+</html>

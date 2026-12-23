@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "几种数据格式共用的字段",
+  "definitions": {
+    "localizedText": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$",
+        "description": "语言代码，例如 zh 或 en"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 200,
+        "description": "不能为空，最多 200 字"
+      },
+      "description": "按语言填写，例如 { \"zh\": \"拾灯\", \"en\": \"Lamp Keeper\" }"
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 20,
+        "description": "单个标签不能为空，最多 20 字"
+      },
+      "description": "标签列表，最多 10 个，不能重复"
+    },
+    "htmlPath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))[^\\\\:*?\"<>|#%\\u0000-\\u001f]+\\.html?$",
+      "description": "入口页面写相对路径，例如 index.html"
+    },
+    "repoId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$",
+      "description": "GitHub 仓库，写成 作者/仓库名"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "完整的 40 位提交号"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "64 位小写 SHA-256 校验值"
+    }
+  }
+}

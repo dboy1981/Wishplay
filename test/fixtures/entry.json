@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "ganlvtech/phaser-catch-the-cat",
+  "status": "indexed",
+  "repo": {
+    "url": "https://github.com/ganlvtech/phaser-catch-the-cat",
+    "repositoryId": 167024556,
+    "license": "MIT",
+    "forkOf": null
+  },
+  "release": {
+    "tag": "v1.2",
+    "commit": "3aa0212e8e71126d886d0a90d08fc66032e69389",
+    "immutable": false,
+    "asset": "dist.zip",
+    "bytes": 248980,
+    "sha256": "e92d5df27aa447cf5a78b27fe314f14b1241c0e385636bdfb059953fb8aecf6f",
+    "entry": "dist/index.html"
+  },
+  "web": {
+    "url": "https://ganlvtech.github.io/phaser-catch-the-cat/",
+    "entrySha256": "061722873f73e0adefa1b2bbad17c880195826a108701358f74457fae207ee66",
+    "sameAsRelease": false
+  },
+  "measured": {
+    "checkedAt": "2026-12-22",
+    "engine": { "name": "phaser", "version": "3.16.1" },
+    "render": "webgl",
+    "input": ["keyboard", "mouse", "touch"],
+    "audio": true,
+    "saves": false,
+    "unpackedBytes": 964015,
+    "firstFrameMs": 705,
+    "externalRequests": [],
+    "errors": 0
+  },
+  "authored": {
+    "title": { "zh": "捉住那只猫", "en": "Catch The Cat" },
+    "summary": { "zh": "点击圆点围住小猫，别让它跑出边界" },
+    "tags": ["益智"],
+    "confirmedByAuthor": false
+  }
+}

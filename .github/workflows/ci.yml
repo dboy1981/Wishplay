@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+    outputs:
+      artifact_id:
+        description: Tested package for this build
+        value: ${{ jobs.package.outputs.artifact_id }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+        node: ['22.13.0']
+        include:
+          - os: ubuntu-24.04
+            node: '26.x'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm test
+
+  package:
+    name: Test and package
+    needs: test
+    # GitHub treats a skipped required check as passed, so always run and fail here instead.
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Require every platform to pass
+        if: ${{ needs.test.result != 'success' }}
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Check tracked files, version and package contents
+        run: npm run check:distribution
+      - name: Pack and try the package outside the repository
+        run: |
+          mkdir -p "$RUNNER_TEMP/package" "$RUNNER_TEMP/trial"
+          npm pack --pack-destination "$RUNNER_TEMP/package"
+          npm install --prefix "$RUNNER_TEMP/trial" --ignore-scripts "$RUNNER_TEMP"/package/*.tgz
+          "$RUNNER_TEMP/trial/node_modules/.bin/wishplay" check test/fixtures/game-ok
+      - name: Upload tested package
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wishplay-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/package/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

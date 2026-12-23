@@ -1,0 +1,88 @@
+# Contributing to Wishplay
+
+[简体中文](CONTRIBUTING.zh-CN.md)
+
+Thank you for your interest in Wishplay. This guide covers how to collaborate, how the repository is laid out, how to check your work locally, and what a pull request needs.
+
+## Collaboration workflow
+
+Changes reach `main` through pull requests that a maintainer approves. Maintainers handle version bumps and `vX.Y.Z` release tags.
+
+### External contributors (Fork + PR)
+
+1. Fork `dboy1981/Wishplay` to your own GitHub account and clone your fork.
+2. Add the upstream repository and branch off the latest `main`:
+   ```sh
+   git remote add upstream https://github.com/dboy1981/Wishplay.git
+   git fetch upstream main
+   git checkout -b feat/your-topic upstream/main
+   ```
+3. Make your changes and run the local checks below.
+4. Push the branch to your fork and open a Pull Request against `dboy1981/Wishplay:main`.
+
+### Internal collaborators (Branch + PR)
+
+1. Sync with the latest `origin/main` and create a task branch:
+   ```sh
+   git fetch origin main
+   git checkout -b feat/your-topic origin/main
+   ```
+2. Make your changes and run the local checks below.
+3. Push your branch to `origin` and open a Pull Request against `main`.
+4. Before merging, sync your branch with the latest `origin/main`, resolve any conflicts, and wait for CI and approval. Delete the branch after merging.
+
+## Repository layout
+
+- `bin/`: command line entry point.
+- `apps/service/` and `apps/workbench/`: local service, MCP entry point and browser workbench.
+- `packages/formats/`: the three data formats: game manifest, library entry and upstream registry.
+- `packages/checks/`: checks that run before a game is published.
+- `packages/upstreams/` and `upstreams.yaml`: registered open-source tools and how to build them from locked source.
+- `distribution/`: build scripts.
+- `test/`: tests and samples.
+- `README.md` and `README.zh-CN.md`: keep both updated when behavior or commands change.
+
+## Local setup, build and test
+
+You need Node.js 22.13+ and git.
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run check:distribution
+```
+
+`check:distribution` looks at the files git tracks and the contents of the package, so `git add` new files first. For quick iteration, run a single test file:
+
+```sh
+node --test test/service.test.js
+```
+
+If you change `upstreams.yaml` or the build scripts, rebuild the affected tool. The result goes to `dist/upstreams/`:
+
+```sh
+npm run build:upstream -- piskel
+```
+
+## Adding open-source projects
+
+Wishplay uses existing open-source projects where it can. When you propose one, tell us its license, how actively it is maintained, and how an agent or a script can operate it.
+
+- Register tools that will be embedded in `upstreams.yaml`, locked to a commit. Put ordinary libraries in `package.json` with an exact version.
+- Solve problems with adapter code on our side first. Send general fixes to the upstream project.
+- GPL projects may only run as separate pages. Their code must not be merged into this repository.
+
+## Pull request guidelines
+
+- Fill out the [Pull Request template](.github/PULL_REQUEST_TEMPLATE.md), including what changed, how you verified it, and any skipped checks.
+- Keep pull requests focused. Add tests when you change a data format, an MCP tool or a check.
+- **Privacy and safety**:
+  - Never commit credentials, `.env` files, personal paths, internal docs (`doc/`, `docs/`) or assets you may not share.
+  - Tests must run offline in temporary directories and must not depend on your personal machine state.
+- **Review and CI**:
+  - CI runs with read-only repository permissions and keeps the package for 7 days.
+  - Automated review comments may highlight potential bugs. Human maintainers make final approval, merge and release decisions.
+
+## License
+
+By contributing to Wishplay, you agree that your contributions will be licensed under the [MIT License](LICENSE).

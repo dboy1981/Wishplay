@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a reproducible Wishplay problem.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Remove credentials, workbench links, account names and personal file paths. Report security vulnerabilities privately to the maintainers.
+  - type: input
+    id: version
+    attributes:
+      label: Wishplay version or commit
+      placeholder: e.g. 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did you encounter the problem?
+      options:
+        - Workbench page
+        - Command line
+        - MCP client
+        - Building an open-source tool from source
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and Node.js version
+      description: Include the browser or MCP client name and version if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the smallest game or command that shows the problem.
+      placeholder: |
+        1. Start the workbench.
+        2. Check a game folder that contains ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include the exact error and any sanitized logs or screenshots that help explain the issue.
+    validations:
+      required: true

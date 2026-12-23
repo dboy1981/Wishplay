@@ -1,0 +1,108 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "资源库的登记条目，一个游戏一份",
+  "type": "object",
+  "required": ["schema", "id", "status", "repo", "release", "measured", "authored"],
+  "additionalProperties": false,
+  "description": "登记条目必须是一个 JSON 对象",
+  "properties": {
+    "schema": { "const": 1, "description": "格式版本，目前固定写 1" },
+    "id": { "$ref": "common.schema.json#/definitions/repoId" },
+    "status": {
+      "enum": ["listed", "indexed", "unavailable", "blocked"],
+      "description": "只能是 listed（作者登记）、indexed（平台收录）、unavailable（仓库失效）或 blocked（已下架）"
+    },
+    "repo": {
+      "type": "object",
+      "required": ["url", "repositoryId", "license", "forkOf"],
+      "additionalProperties": false,
+      "description": "从 GitHub 读取的仓库信息",
+      "properties": {
+        "url": { "type": "string", "description": "GitHub 仓库网址" },
+        "repositoryId": { "type": "integer", "minimum": 1, "description": "GitHub 的仓库数字编号" },
+        "license": { "type": "string", "description": "代码许可证的 SPDX 编号" },
+        "forkOf": {
+          "description": "fork 来源，写成 作者/仓库名；不是 fork 就写 null",
+          "anyOf": [{ "type": "null" }, { "$ref": "common.schema.json#/definitions/repoId" }]
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "required": ["tag", "commit", "immutable", "asset", "bytes", "sha256", "entry"],
+      "additionalProperties": false,
+      "description": "锁定的发布版本",
+      "properties": {
+        "tag": { "type": "string", "pattern": "\\S", "description": "发布标签" },
+        "commit": { "$ref": "common.schema.json#/definitions/commit" },
+        "immutable": { "type": "boolean", "description": "是否为不可变发布，true 或 false" },
+        "asset": { "type": "string", "pattern": "^[^/\\\\]+$", "description": "发布包文件名" },
+        "bytes": { "type": "integer", "minimum": 1, "description": "发布包字节数" },
+        "sha256": { "$ref": "common.schema.json#/definitions/sha256" },
+        "entry": { "$ref": "common.schema.json#/definitions/htmlPath" }
+      }
+    },
+    "web": {
+      "type": "object",
+      "required": ["url", "entrySha256", "sameAsRelease"],
+      "additionalProperties": false,
+      "description": "作者自己的网页版；没有就不写",
+      "properties": {
+        "url": { "type": "string", "pattern": "^https://\\S+$", "description": "https 开头的网页地址" },
+        "entrySha256": { "$ref": "common.schema.json#/definitions/sha256" },
+        "sameAsRelease": { "type": "boolean", "description": "内容是否和发布包一致，true 或 false" }
+      }
+    },
+    "measured": {
+      "type": "object",
+      "required": ["checkedAt", "engine", "render", "input", "audio", "saves", "unpackedBytes", "firstFrameMs", "externalRequests", "errors"],
+      "additionalProperties": false,
+      "description": "机器实测的结果，作者不能手改",
+      "properties": {
+        "checkedAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "检查日期，例如 2026-12-22" },
+        "engine": {
+          "description": "识别出的引擎；没有识别到就写 null",
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["name", "version"],
+              "additionalProperties": false,
+              "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+            }
+          ]
+        },
+        "render": { "enum": ["webgl", "webgpu", "canvas", "dom"], "description": "只能是 webgl、webgpu、canvas 或 dom" },
+        "input": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "支持的操作方式",
+          "items": { "enum": ["keyboard", "mouse", "touch", "gamepad"], "description": "只能是 keyboard、mouse、touch 或 gamepad" }
+        },
+        "audio": { "type": "boolean", "description": "有没有声音，true 或 false" },
+        "saves": { "type": "boolean", "description": "有没有存档，true 或 false" },
+        "unpackedBytes": { "type": "integer", "minimum": 1, "description": "解压后的字节数" },
+        "firstFrameMs": { "type": "integer", "minimum": 0, "description": "出画面用的毫秒数" },
+        "externalRequests": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "试玩时访问过的外部网址",
+          "items": { "type": "string" }
+        },
+        "errors": { "type": "integer", "minimum": 0, "description": "试玩时的报错数量" }
+      }
+    },
+    "authored": {
+      "type": "object",
+      "required": ["title", "summary", "tags", "confirmedByAuthor"],
+      "additionalProperties": false,
+      "description": "智能体起草、作者确认的介绍",
+      "properties": {
+        "title": { "$ref": "common.schema.json#/definitions/localizedText" },
+        "summary": { "$ref": "common.schema.json#/definitions/localizedText" },
+        "tags": { "$ref": "common.schema.json#/definitions/tags" },
+        "confirmedByAuthor": { "type": "boolean", "description": "作者是否确认过，true 或 false" }
+      }
+    }
+  }
+}

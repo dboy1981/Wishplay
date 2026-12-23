@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest an improvement to making, checking or sharing games.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Tell us which agent you use, what you want to make, and where the current workflow falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should happen?
+      description: Give an example prompt or action and the result you would expect.
+    validations:
+      required: true
+  - type: textarea
+    id: existing
+    attributes:
+      label: Existing open-source projects
+      description: Wishplay builds on existing projects where it can. Link any that already do this, with their licenses.

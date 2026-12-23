@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: zh-CN
+tone_instructions: "用简体中文。先说明受影响的实际场景，再给出代码位置、复现条件和最小修复建议。区分已验证结果与推测，省略纯风格意见。"
+reviews:
+  profile: assertive
+  high_level_summary: true
+  changed_files_summary: true
+  poem: false
+  request_changes_workflow: false
+  auto_approvals:
+    enabled: false
+    allow_author_approval: false
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+  path_instructions:
+    - path: "apps/service/**"
+      instructions: "核对只监听本机、口令、Host 和 Origin 检查。确认 MCP 的标准输出只有协议内容，工具说明和实际行为一致。"
+    - path: "apps/workbench/**"
+      instructions: "确认不加载外部资源，不把数据拼进 HTML，320 像素宽和深色模式都能用。"
+    - path: "packages/formats/**"
+      instructions: "检查旧数据能否继续通过、不兼容的改动是否升了格式版本，以及给用户看的字段说明是否准确。"
+    - path: "packages/checks/**"
+      instructions: "按恶意输入检查游戏目录的处理：不执行其中的代码，路径和符号链接不能跑到目录外，没有做的检查不能算通过。"
+    - path: "packages/upstreams/**"
+      instructions: "核对提交号锁定、安装脚本禁用、密钥隔离、许可证保留和失败时旧产物是否还在。"
+    - path: "upstreams.yaml"
+      instructions: "核对标签和提交号是否对应、许可证有没有变化、产物清单是否完整。"
+    - path: "distribution/**"
+      instructions: "核对编译和打包脚本的输入、产物位置，以及失败时的提示。"
+    - path: ".github/**"
+      instructions: "检查外部 PR 的权限、输入引用和凭据隔离，核对发布标签、已验证产物来源与写权限范围。"
+    - path: "test/**"
+      instructions: "确认测试能复现对应问题、清理临时数据，不联网，也不依赖作者的本机环境。"
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "title": { "zh": "点灯", "en": "Light the Lamp" },
+  "summary": { "zh": "点一下画面，把灯点亮" },
+  "tags": ["示例"],
+  "entry": "index.html",
+  "license": { "code": "MIT", "assets": "CC0-1.0" },
+  "network": [],
+  "publishers": ["dboy1981"]
+}

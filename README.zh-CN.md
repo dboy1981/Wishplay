@@ -1,0 +1,100 @@
+<h1 align="center">
+  <img src="apps/workbench/favicon.svg" width="64" height="64" alt=""><br>
+  如意 Wishplay
+</h1>
+
+<p align="center"><strong>开源的 HTML 游戏开发平台：智能体做游戏，平台给工具，作品放在 GitHub</strong></p>
+
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="#从源码运行">从源码运行</a> ·
+  <a href="#接入智能体">接入智能体</a> ·
+  <a href="#游戏要满足什么">游戏要满足什么</a> ·
+  <a href="CONTRIBUTING.zh-CN.md">参与贡献</a>
+</p>
+
+如意由两部分组成：跑在创作者电脑上的工作台，和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供工具、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
+
+> **目前处于早期开发阶段。** 已经能用的是基础部分：数据格式、前三项发布前检查、本机工作台页面、给智能体用的一个 MCP 工具，以及五个开源工具的源码编译。制作、试玩、发布游戏和资源库都还没有做。
+
+## 从源码运行
+
+需要 Node.js 22.13+ 和 git。
+
+```sh
+git clone https://github.com/dboy1981/Wishplay.git
+cd Wishplay
+npm ci --ignore-scripts
+npm start
+```
+
+在同一台电脑的浏览器里打开终端打印的链接。停止服务后链接就失效。
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm start` | 启动工作台 |
+| `npm start -- check test/fixtures/game-ok` | 检查一个游戏目录，这里用的是自带样本 |
+| `npm start -- upstreams` | 列出已登记的开源工具 |
+| `npm run build:upstream -- piskel` | 从锁定的源码编译其中一个工具 |
+| `npm test` | 运行测试 |
+
+## 接入智能体
+
+如意通过 MCP（stdio）把工具提供给智能体。在 MCP 客户端里加入下面的配置，路径换成你电脑上的完整路径：
+
+```json
+{
+  "mcpServers": {
+    "wishplay": {
+      "command": "node",
+      "args": ["/完整路径/Wishplay/bin/wishplay.js", "mcp"]
+    }
+  }
+}
+```
+
+目前有一个工具：`publish_check`，检查一个游戏目录，只读取文件，不运行游戏。
+
+## 游戏要满足什么
+
+用什么工具做都可以，但游戏离开如意也要能运行：
+
+- 引擎用官方版本，版本号写死。
+- 引擎和素材都放进游戏包，不从外部网站加载。
+- 全部使用相对路径，放在任何网址目录下都能运行。
+- 代码使用正式的开源许可证，素材允许别人修改和再发布。
+
+游戏目录里要有入口页面、许可证全文，以及一份 `game.json`：
+
+```json
+{
+  "schema": 1,
+  "title": { "zh": "拾灯", "en": "Lamp Keeper" },
+  "summary": { "zh": "在夜里收集八盏灯火" },
+  "tags": ["休闲", "像素"],
+  "entry": "index.html",
+  "engine": "phaser@4.3.0",
+  "license": { "code": "MIT", "assets": "CC-BY-4.0" },
+  "publishers": ["your-github-name"]
+}
+```
+
+`publishers` 写允许登记这个游戏的 GitHub 用户名。游戏需要联网时，用 `network` 列出会访问的网址，例如 `["https://example.com"]`。完整字段见 [game.schema.json](packages/formats/game.schema.json)。
+
+## 用到的开源项目
+
+下面五个工具登记在 [upstreams.yaml](upstreams.yaml)，锁定到具体提交，可以从源码编译。后续会接进工作台。
+
+| 项目 | 用途 | 许可证 |
+| --- | --- | --- |
+| [Phaser](https://github.com/phaserjs/phaser) | 2D 引擎 | MIT |
+| [Three.js](https://github.com/mrdoob/three.js) | 3D 引擎、场景编辑 | MIT |
+| [Piskel](https://github.com/piskelapp/piskel) | 像素画 | Apache-2.0 |
+| [Blockbench](https://github.com/JannisX11/blockbench) | 三维模型 | GPL-3.0-or-later |
+| [jsfxr](https://github.com/chr15m/jsfxr) | 音效 | Unlicense |
+
+平台自身使用 [Hono](https://github.com/honojs/hono)、[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)、[Ajv](https://github.com/ajv-validator/ajv)、[yaml](https://github.com/eemeli/yaml)、[Zod](https://github.com/colinhacks/zod) 和 [spdx-license-list](https://github.com/sindresorhus/spdx-license-list)。
+
+## 许可证
+
+[MIT](LICENSE)。上面的工具各自沿用原来的许可证，源码不包含在本仓库里。
