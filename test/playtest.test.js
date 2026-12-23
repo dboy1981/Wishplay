@@ -110,6 +110,9 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.deepEqual(state.log, ['keydown KeyB', 'keydown KeyC', 'keyup KeyC']);
     assert.deepEqual(returned, [{ step: 1, value: { code: 'KeyB' } }, { step: 2, value: [1280, 720] }, { step: 4, value: '[object Object]' }]);
     assert.match(text, /\n {4}第 1 步带回来的值：\{"code":"KeyB"\}\n {4}第 2 步带回来的值：\[1280,720\]\n/);
+    const many = await play(t, dir, 'computer', ...Array.from({ length: 22 }, (_, i) => ({ run: `${i}` })));
+    assert.equal(many.returned.length, 22);
+    assert.match(many.text, /\n {4}第 20 步带回来的值：19\n {4}另外还有 2 个\n/);
   });
 
   test('手机：玩到一半可以转屏幕，转的时候手指会松开', async t => {

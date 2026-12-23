@@ -10,7 +10,7 @@ import { playtestProblems } from '../formats/index.js';
 import { findGame } from './index.js';
 
 const planFile = 'tests/playtest.json';
-const mostLines = 20; // 控制台最多带回几行
+const mostLines = 20; // 控制台和 run 带回来的值，一段最多列几行
 
 // 手机的大小是 iPhone 上浏览器留给网页的那一块。turned 是转一下以后的大小
 const upright = { width: 393, height: 659 };
@@ -300,7 +300,7 @@ export function describePlaytest({ ok, shotsDir, runs }) {
       `${ok ? '✓' : '✗'} ${name}（${screens[screen].label}）：${!steps ? '没有写步骤，只打开看了一眼' : done === steps ? `${steps} 步都做完了` : `做完 ${done} 步，一共 ${steps} 步`}`,
       ...problems.map(problem => `    ${problem}`),
       ...external.map(host => `    想访问 ${host}，试玩时不联网，已经拦下`),
-      ...returned.map(({ step, value }) => `    第 ${step} 步带回来的值：${tidy([JSON.stringify(value)], 2_000)}`),
+      ...tidy(returned.map(({ step, value }) => `第 ${step} 步带回来的值：${JSON.stringify(value)}`), 2_000, mostLines).map(line => `    ${line}`),
       ...console.map(line => `    控制台 ${line}`),
       ...state === null ? [] : [`    最后的状态：${tidy([JSON.stringify(state)], 2_000)}`]
     ]),
