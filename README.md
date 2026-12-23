@@ -15,7 +15,7 @@
 
 Wishplay has two parts: a workbench that runs on the creator's computer, and an open-source game library on GitHub. Agents make the games, and Wishplay provides the tools, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** The foundation works today: the data formats, nine local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Five of the checks run the game in an offline browser. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. You can generate and preview its website on your own computer. Making and publishing games are not built yet.
+> **Early development.** The foundation works today: the data formats, nine local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Five of the checks run the game in an offline browser. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). Making and publishing games are not built yet.
 
 ## Run from source
 
