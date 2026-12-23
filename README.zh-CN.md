@@ -40,7 +40,7 @@ npm start
 | `npm run build:upstream -- piskel` | 从锁定的源码编译其中一个工具 |
 | `npm test` | 运行测试 |
 
-检查时用电脑上已装的 Chrome，打不开就换 Edge。浏览器装在别的位置时，把 `WISHPLAY_BROWSER` 设成它的可执行文件的完整路径。
+检查时用电脑上已装的 Chrome，打不开就换 Edge。浏览器装在别的位置时，把 `WISHPLAY_BROWSER` 设成它的可执行文件的完整路径。Linux 上还要有中文字体，例如 `fonts-noto-cjk`。没有字体时中文不会显示，只有文字的画面会被当成一片空白。
 
 `entry` 和 `site` 只读取 GitHub 上的公开数据，不会改动任何仓库。没有登录时，GitHub 每小时只让查 60 次，登录 [GitHub CLI](https://cli.github.com/) 后会多很多。
 

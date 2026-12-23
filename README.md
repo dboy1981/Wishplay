@@ -42,7 +42,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 
 The command line, the workbench and the library's website are in Chinese for now.
 
-Checks use the installed Chrome, or Edge if Chrome will not start. To use a browser in another location, set `WISHPLAY_BROWSER` to the full path of its executable.
+Checks use the installed Chrome, or Edge if Chrome will not start. To use a browser in another location, set `WISHPLAY_BROWSER` to the full path of its executable. On Linux, also install fonts for the languages your game uses, such as `fonts-noto-cjk` for Chinese. Without them the text does not show, and a screen with only text counts as blank.
 
 `entry` and `site` only read public data from GitHub and never change a repository. GitHub allows 60 requests an hour without signing in, and many more once you sign in with the [GitHub CLI](https://cli.github.com/).
 

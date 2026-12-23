@@ -24,7 +24,8 @@ const passed = { status: 'passed', problems: [] };
 describe('要运行游戏的检查', { concurrency: 3 }, () => {
   test('一打开就没有反应时，换个新的浏览器再试一次', async t => {
     const dir = tempDir(t);
-    const pages = ['<script>while (true);</script>', '<h1>正常的游戏</h1>'].map((html, index) => {
+    // 用英文，因为有的 Linux 没有中文字体，只写中文会是一片白
+    const pages = ['<script>while (true);</script>', '<h1>A normal game</h1>'].map((html, index) => {
       fs.writeFileSync(path.join(dir, `${index}.html`), html);
       return path.join(dir, `${index}.html`);
     });
@@ -32,7 +33,7 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
     files.get = () => pages.shift(); // 第一次给卡死的页面，第二次给正常的
     const { picture, texts } = await playGame(files, 'index.html');
     assert.equal(picture, true);
-    assert.match(texts[0].join(), /正常的游戏/);
+    assert.match(texts[0].join(), /A normal game/);
   });
 
   test('中途卡死', async t => {
