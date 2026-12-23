@@ -37,6 +37,7 @@ Changes reach `main` through pull requests that a maintainer approves. Maintaine
 - `apps/service/` and `apps/workbench/`: local service, MCP entry point and browser workbench.
 - `packages/formats/`: the three data formats: game manifest, library entry and upstream registry.
 - `packages/checks/`: checks that run before a game is published.
+- `packages/registry/`: builds library entries, and verifies and merges the pull requests the library receives.
 - `packages/upstreams/` and `upstreams.yaml`: registered open-source tools and how to build them from locked source.
 - `distribution/`: build scripts.
 - `test/`: tests and samples.

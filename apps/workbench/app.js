@@ -28,7 +28,7 @@ function notify(message = '') {
   $('notice').hidden = !message;
 }
 
-const labels = { passed: '通过', failed: '没通过', skipped: '没检查', todo: '还没做' };
+const labels = { passed: '通过', failed: '没通过', skipped: '没检查' };
 
 function showReport({ ok, summary, results }) {
   $('report').replaceChildren(

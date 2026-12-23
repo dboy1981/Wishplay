@@ -1,0 +1,114 @@
+// 从浏览器里看游戏页面：画面在哪、用了什么引擎、支持哪些操作、有没有声音和存档。都是实测，不猜代码。
+
+// 怎么认出引擎：页面里的版本号，或者启动时打印的那行字。名字用 npm 包名，和 game.json 的 engine 一致
+const engines = [
+  { name: 'phaser', version: 'Phaser.VERSION', banner: /\bPhaser (?:CE )?v(\d[\w.-]*)/ },
+  { name: 'three', version: '__THREE__', prefix: 'r' },
+  { name: 'babylonjs', version: 'BABYLON.Engine.Version', banner: /\bBabylon\.js v(\d[\w.-]*)/ },
+  { name: 'playcanvas', version: 'pc.version' },
+  { name: 'pixi.js', version: 'PIXI.VERSION', banner: /\bPixi(?:JS|\.js) (\d[\w.-]*)/ },
+  { name: 'p5', version: 'p5.VERSION' },
+  { name: 'excalibur', version: 'ex.EX_VERSION', banner: /\bExcalibur\.js \(v(\d[\w.-]*)/ },
+  { name: 'littlejsengine', banner: /\bLittleJS Engine v(\d[\w.-]*)/ },
+  { name: 'godot', banner: /\bGodot Engine v(\d+(?:\.\d+)+)/ }
+];
+
+// 监听了哪些事件，就算支持哪种操作。用手指点也会产生 click 和 pointer 事件
+const inputs = {
+  keyboard: /^key/,
+  mouse: /^(mouse|pointer|click|dblclick|wheel|contextmenu)/,
+  touch: /^(touch|pointer|click)/,
+  gamepad: /^gamepad/
+};
+
+// 游戏自己合成声音时会用到的节点。直接播放录音的 AudioBufferSource 由 takeNotes 判断
+const synthesizers = /^(Oscillator|MediaElementAudioSource|AudioWorklet|ScriptProcessor)/;
+
+// 在游戏之前运行。读过存档、放过声音这两件事，事后从页面上看不出来，所以先记下
+function takeNotes(key) {
+  const notes = {};
+  Object.defineProperty(window, key, { value: notes });
+  const { getItem } = Storage.prototype;
+  Storage.prototype.getItem = function (name) {
+    if (this === window.localStorage) notes.saves = true;
+    return getItem.call(this, name);
+  };
+  const { start } = AudioBufferSourceNode.prototype;
+  AudioBufferSourceNode.prototype.start = function (...when) {
+    if (this.buffer?.length > 1) notes.audio = true; // 引擎会放一段只有一个采样点的空声音来解锁，不算
+    return start.apply(this, when);
+  };
+}
+
+const hasSaves = async () => Boolean(localStorage.length || (await indexedDB.databases()).length);
+
+// 一块画布只能有一种画法，要别的种类会得到 null。画布交给后台线程以后看不出来，按 canvas 算
+function renderOf(index) {
+  const canvas = document.querySelectorAll('canvas')[index];
+  if (!canvas) return 'dom';
+  try {
+    if (canvas.getContext('2d')) return 'canvas';
+    if (canvas.getContext('webgl2') || canvas.getContext('webgl')) return 'webgl';
+    if (canvas.getContext('webgpu')) return 'webgpu';
+  } catch {}
+  return 'canvas';
+}
+
+// 要在打开游戏之前调用
+export async function inspectPage(context, page) {
+  const notesKey = 'wishplay.notes';
+  const printed = [];
+  let synthesized = false;
+  page.on('console', message => { if (printed.length < 100) printed.push(message.text().slice(0, 300).replaceAll('%c', ' ')); });
+  await context.addInitScript(takeNotes, notesKey);
+  const devtools = await context.newCDPSession(page);
+  devtools.on('WebAudio.audioNodeCreated', ({ node }) => { synthesized ||= synthesizers.test(node.nodeType); });
+  devtools.on('Media.playersCreated', () => { synthesized = true; });
+  await Promise.all([devtools.send('WebAudio.enable'), devtools.send('Media.enable')]);
+
+  async function evaluate(expression, contextId) {
+    const { result, exceptionDetails: failure } = await devtools.send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true });
+    if (failure) throw Error(failure.exception?.description ?? failure.text);
+    return result.value;
+  }
+
+  // 游戏常把自己的地图类取名叫 Map，盖掉浏览器自带的，Playwright 的 evaluate 就会失灵。
+  // 所以在单独的环境里看页面：页面是同一个，但不受游戏改过的名字影响
+  async function look(script, ...args) {
+    const { frameTree } = await devtools.send('Page.getFrameTree');
+    const { executionContextId } = await devtools.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'wishplay' });
+    return evaluate(`(${script})(...${JSON.stringify(args)})`, executionContextId);
+  }
+
+  async function findEngine() {
+    for (const { name, version: path, banner, prefix = '' } of engines) {
+      const version = (path && await evaluate(`try { ${path} } catch {}`)) ?? (banner && printed.map(line => line.match(banner)?.[1]).find(Boolean));
+      if (/^\d[\w.-]{0,40}$/.test(version)) return { name, version: prefix + version };
+    }
+    return null;
+  }
+
+  async function findInputs() {
+    const heard = [];
+    for (const expression of ['window', 'document']) {
+      const { result } = await devtools.send('Runtime.evaluate', { expression });
+      const { listeners } = await devtools.send('DOMDebugger.getEventListeners', { objectId: result.objectId, depth: -1, pierce: true });
+      heard.push(...listeners.map(({ type }) => type));
+    }
+    return Object.keys(inputs).filter(name => heard.some(type => inputs[name].test(type)));
+  }
+
+  // 玩过以后调用。canvas 是游戏画面在页面里排第几的画布，没有画布时是 -1
+  async function measure(canvas) {
+    const notes = await evaluate(`window[${JSON.stringify(notesKey)}]`);
+    return {
+      engine: await findEngine(),
+      render: await look(renderOf, canvas),
+      input: await findInputs(),
+      audio: Boolean(notes.audio || synthesized),
+      saves: Boolean(notes.saves || await look(hasSaves))
+    };
+  }
+
+  return { look, measure };
+}

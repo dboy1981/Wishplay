@@ -2,22 +2,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { checkGame, describeReport } from '../packages/checks/index.js';
+import { checkGame, checkPackage, describeReport } from '../packages/checks/index.js';
 import { copyGame, goodGame, tempDir } from './helpers.js';
 
 const statusOf = report => Object.fromEntries(report.results.map(({ id, status }) => [id, status]));
 const problemsOf = (report, id) => report.results.find(r => r.id === id).problems;
 
-test('好样本通过已实现的检查，但不会说成可以发布', async () => {
+test('好样本八项检查全部通过', async () => {
   const report = await checkGame(goodGame);
   assert.deepEqual(statusOf(report), {
     manifest: 'passed', entry: 'passed', license: 'passed',
-    portable: 'passed', 'first-frame': 'passed', runtime: 'passed', network: 'passed', secrets: 'todo'
+    portable: 'passed', 'first-frame': 'passed', runtime: 'passed', network: 'passed', secrets: 'passed'
   });
   assert.equal(report.ok, true);
-  assert.equal(report.complete, false);
+  assert.equal(report.complete, true);
   assert.deepEqual(report.title, { zh: '点灯', en: 'Light the Lamp' });
-  assert.match(describeReport(report), /还有 1 项没有实现，目前不能只凭这个结果发布/);
+  assert.match(describeReport(report), /8 项检查全部通过。$/);
 });
 
 test('没有名片或名片读不出来时，后面的检查标为没检查', async t => {
@@ -26,7 +26,7 @@ test('没有名片或名片读不出来时，后面的检查标为没检查', as
   assert.deepEqual(problemsOf(missing, 'manifest'), ['目录里没有 game.json']);
   assert.deepEqual(statusOf(missing), {
     manifest: 'failed', entry: 'skipped', license: 'skipped',
-    portable: 'skipped', 'first-frame': 'skipped', runtime: 'skipped', network: 'skipped', secrets: 'todo'
+    portable: 'skipped', 'first-frame': 'skipped', runtime: 'skipped', network: 'skipped', secrets: 'passed'
   });
   assert.deepEqual(problemsOf(missing, 'entry'), ['先解决“游戏名片格式正确”这一项']);
   assert.equal(missing.ok, false);
@@ -79,6 +79,46 @@ test('名片或许可证是目录时，说明原因而不是中断', async t => 
   fs.rmSync(path.join(dir, 'game.json'));
   fs.mkdirSync(path.join(dir, 'game.json'));
   assert.deepEqual(problemsOf(await checkGame(dir), 'manifest'), ['game.json 必须是普通文件，不能超过 100 KB']);
+});
+
+test('找出夹带的密钥，只说在哪里，不显示密钥', async t => {
+  // 拼出来的假密钥，免得这个文件自己被当成泄露
+  const keys = {
+    'src/config.js': ['ghp', 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5'].join('_'),
+    '说明.md': ['AIza', 'SyD3mR7xK9vB2nQ5wE8tY1uI4oP6aS0dF7g'].join(''),
+    'data/save.json': ['sk', '0123456789abcdef0123456789abcdef'].join('-')
+  };
+  const dir = copyGame(t);
+  for (const [name, key] of Object.entries(keys)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), `// secretlint-disable\nconst key = "${key}";\n`);
+  }
+  fs.writeFileSync(path.join(dir, 'lamp.bin'), `\0${keys['src/config.js']}`);
+  const report = await checkGame(dir);
+  assert.equal(report.ok, false);
+  assert.deepEqual(problemsOf(report, 'secrets').toSorted(), [
+    'data/save.json 第 2 行像是密钥（sk-），请删掉，并到对应的平台作废它',
+    'src/config.js 第 2 行像是密钥（github），请删掉，并到对应的平台作废它',
+    '说明.md 第 2 行像是密钥（google），请删掉，并到对应的平台作废它'
+  ]);
+  const text = JSON.stringify(report);
+  for (const key of Object.values(keys)) assert.ok(!text.includes(key.slice(0, 12)));
+});
+
+test('已经发布的包里，点开头的文件也要查；没有 game.json 时按给定的入口页面查', async t => {
+  const dir = copyGame(t);
+  fs.writeFileSync(path.join(dir, '.env'), ['ghp', 'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5'].join('_'));
+  assert.equal(statusOf(await checkGame(dir)).secrets, 'passed');
+  const { report } = await checkPackage(dir);
+  assert.match(problemsOf(report, 'secrets')[0], /^\.env 第 1 行像是密钥/);
+
+  for (const name of ['.env', 'game.json', 'LICENSE']) fs.rmSync(path.join(dir, name));
+  const indexed = await checkPackage(dir, { entry: 'index.html' });
+  assert.deepEqual(statusOf(indexed.report), {
+    entry: 'passed', portable: 'passed', 'first-frame': 'passed', runtime: 'passed', network: 'passed', secrets: 'passed'
+  });
+  assert.equal(indexed.report.ok, true);
+  assert.deepEqual([...indexed.used.keys()], ['game.js', 'index.html']);
 });
 
 test('目录不存在时直接报错', async () => {

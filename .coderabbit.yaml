@@ -23,6 +23,8 @@ reviews:
       instructions: "检查旧数据能否继续通过、不兼容的改动是否升了格式版本，以及给用户看的字段说明是否准确。"
     - path: "packages/checks/**"
       instructions: "按恶意输入检查游戏目录的处理：网页只在断网、开着沙箱的浏览器里运行，除此之外不执行其中的任何代码，路径和符号链接不能跑到目录外，没有做的检查不能算通过。"
+    - path: "packages/registry/**"
+      instructions: "把条目和游戏仓库都当成陌生人写的内容检查：每个值要重新查到或测到，提交号不能来自别人的 fork，核对流程没有写权限，合并流程不下载也不运行游戏，令牌只发给 GitHub 的接口地址。"
     - path: "packages/upstreams/**"
       instructions: "核对提交号锁定、安装脚本禁用、密钥隔离、许可证保留和失败时旧产物是否还在。"
     - path: "upstreams.yaml"

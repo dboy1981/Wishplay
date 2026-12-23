@@ -7,6 +7,7 @@ import http from 'node:http';
 import { pipeline } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { getMimeType } from 'hono/utils/mime';
+import { inspectPage } from './inspect.js';
 
 export class BrowserUnavailable extends Error {}
 
@@ -16,6 +17,7 @@ const frameLimit = 10_000; // 出画面的时限，毫秒
 async function serveGame(files) {
   const root = `/${randomBytes(8).toString('hex')}/`;
   const home = `${root}game/`;
+  const used = new Set();
   const missing = new Set();
   const outside = new Set();
   const external = new Set();
@@ -46,6 +48,7 @@ async function serveGame(files) {
       missing.add(name);
       return refuse(404);
     }
+    used.add(name.normalize('NFC'));
     response.writeHead(200, { 'content-type': getMimeType(name) ?? 'application/octet-stream' });
     pipeline(fs.createReadStream(file), response, () => {}); // 任何一边中断，两边都会关掉
   });
@@ -61,7 +64,7 @@ async function serveGame(files) {
   return {
     origin,
     home: origin + home,
-    seen: () => ({ missing: [...missing], outside: [...outside], external: [...external] }),
+    seen: () => Object.fromEntries(Object.entries({ used, missing, outside, external }).map(([key, set]) => [key, [...set].sort()])),
     close() {
       server.close();
       server.closeAllConnections();
@@ -72,11 +75,13 @@ async function serveGame(files) {
 // 陌生代码可能让页面卡死，所以每一步都有时限，到时间返回 null
 const atMost = (ms, work) => Promise.race([work, sleep(ms, null, { ref: false })]);
 
-// page 用来打开游戏，只能通过代理联网。judge 是另一个空白页面，用来看截图
+// page 用来打开游戏，只能通过代理联网。judge 是另一个空白页面，用来看截图。
+// 有的游戏看到触屏才支持触摸，所以固定按有触屏来，结果也不会因为电脑不同而变
 async function openPages(browser, proxy) {
   const judge = await browser.newPage();
-  const context = await browser.newContext({ proxy: { server: proxy }, acceptDownloads: false });
-  return { browser, judge, context, page: await context.newPage() };
+  const context = await browser.newContext({ proxy: { server: proxy }, acceptDownloads: false, hasTouch: true });
+  const page = await context.newPage();
+  return { browser, judge, context, page, ...await inspectPage(context, page) };
 }
 
 async function openBrowser(proxy) {
@@ -114,12 +119,12 @@ async function openBrowser(proxy) {
 // 但要等页面加载完 2 秒，免得把画布出现之前的标题、链接当成游戏画面。还不能判断时返回 null。
 function findStage() {
   const { innerWidth, innerHeight } = window;
-  const [canvas] = [...document.querySelectorAll('canvas')].map(canvas => {
+  const [canvas] = [...document.querySelectorAll('canvas')].map((canvas, index) => {
     const { left, top, right, bottom } = canvas.getBoundingClientRect();
     const x = Math.max(0, Math.ceil(left + canvas.clientLeft));
     const y = Math.max(0, Math.ceil(top + canvas.clientTop));
     return {
-      x, y,
+      canvas: index, x, y,
       width: Math.min(innerWidth, Math.floor(right - canvas.clientLeft)) - x,
       height: Math.min(innerHeight, Math.floor(bottom - canvas.clientTop)) - y
     };
@@ -127,7 +132,7 @@ function findStage() {
     .sort((a, b) => b.width * b.height - a.width * a.height);
   if (canvas) return canvas;
   const { loadEventEnd } = performance.getEntriesByType('navigation')[0];
-  return loadEventEnd && performance.now() - loadEventEnd > 2_000 ? { x: 0, y: 0, width: innerWidth, height: innerHeight } : null;
+  return loadEventEnd && performance.now() - loadEventEnd > 2_000 ? { canvas: -1, x: 0, y: 0, width: innerWidth, height: innerHeight } : null;
 }
 
 // 在另一个空白页面里运行：截图是不是只有一种颜色
@@ -140,11 +145,11 @@ async function isBlank(png) {
 }
 
 // 出画面以后返回画面的位置
-async function waitForPicture(page, judge) {
+async function waitForPicture({ page, judge, look }) {
   const started = performance.now();
   while (performance.now() - started < frameLimit) {
     try {
-      const stage = await page.evaluate(findStage);
+      const stage = await look(findStage);
       const png = stage && await page.screenshot({ clip: stage, timeout: 5_000 });
       if (png && !await judge.evaluate(isBlank, png.toString('base64'))) return stage;
     } catch {
@@ -155,10 +160,10 @@ async function waitForPicture(page, judge) {
   return null;
 }
 
-async function tryControls(page, { x, y, width, height }) {
+async function tryControls({ page, look }, { x, y, width, height }) {
   const center = [x + width / 2, y + height / 2];
   // 点到链接会离开游戏，那种情况只按键
-  const onLink = await page.evaluate(point => Boolean(document.elementFromPoint(...point)?.closest('a[href]')), center);
+  const onLink = await look((x, y) => Boolean(document.elementFromPoint(x, y)?.closest('a[href]')), ...center);
   if (!onLink) await page.mouse.click(...center);
   for (const key of ['Enter', 'Space', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
     await page.keyboard.press(key, { delay: 80 });
@@ -167,18 +172,32 @@ async function tryControls(page, { x, y, width, height }) {
   await sleep(1_000);
 }
 
-async function tryGame({ judge, context, page }, address) {
+async function readTraits({ look, measure }, stage, waited) {
+  // 开始玩以后可能换一块更大的画布。如果画布藏起来了，还按原来那块算
+  const { canvas } = await look(findStage) ?? stage;
+  const traits = await measure(canvas < 0 ? stage.canvas : canvas);
+  // 没有画布的游戏要等一会儿才判断，出画面的时间改用浏览器自己记的
+  const painted = stage.canvas < 0 && await look(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime);
+  return { ...traits, firstFrameMs: Math.min(Math.round(painted || waited), frameLimit) };
+}
+
+async function tryGame(pages, address) {
+  const { context, page, look, measure } = pages;
   const errors = new Set();
   context.on('weberror', error => errors.add(String(error.error()?.message ?? error.error())));
   page.on('crash', () => errors.add('页面崩溃了'));
 
+  const started = performance.now();
   await page.goto(address, { waitUntil: 'commit', timeout: frameLimit }).catch(() => {});
-  const stage = await atMost(frameLimit, waitForPicture(page, judge));
+  const stage = await atMost(frameLimit, waitForPicture(pages));
+  const waited = performance.now() - started;
+  let traits = null;
   if (stage) {
-    const finished = await atMost(15_000, tryControls(page, stage).then(() => true, () => true));
+    const finished = await atMost(15_000, tryControls(pages, stage).then(() => true, () => true));
     if (!finished) errors.add('页面卡住了，点击和按键都没有反应');
+    else traits = await atMost(5_000, readTraits(pages, stage, waited).catch(() => null));
   }
-  return { picture: Boolean(stage), errors: [...errors] };
+  return { picture: Boolean(stage), errors: [...errors], traits };
 }
 
 export async function playGame(files, entry) {
@@ -186,7 +205,11 @@ export async function playGame(files, entry) {
   try {
     const { browser, ...pages } = await openBrowser(site.origin);
     try {
-      return { ...await tryGame(pages, site.home + entry.split('/').map(encodeURIComponent).join('/')), ...site.seen() };
+      const played = await tryGame(pages, site.home + entry.split('/').map(encodeURIComponent).join('/'));
+      const seen = site.seen();
+      // 声音可能还没放出来，读过声音文件也算有
+      if (seen.used.some(name => getMimeType(name)?.startsWith('audio/')) && played.traits) played.traits.audio = true;
+      return { ...played, ...seen };
     } finally {
       await browser.close();
     }

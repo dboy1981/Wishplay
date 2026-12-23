@@ -1,0 +1,371 @@
+// 登记库：生成条目、核对 PR、自动合并。GitHub 用 fake-github.js 代替，全程不联网。
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { entryPath, entryProblems } from '../packages/formats/index.js';
+import { buildEntry, formatEntry, whyNotOnline } from '../packages/registry/entry.js';
+import { createGitHub } from '../packages/registry/github.js';
+import { checkPull, mergePull } from '../packages/registry/review.js';
+import { unpack } from '../packages/registry/unpack.js';
+import { fakeGitHub, pack, sha256 } from './fake-github.js';
+import { change, goodGame, readJson, root, tempDir } from './helpers.js';
+
+const goodFiles = Object.fromEntries(fs.readdirSync(goodGame).map(name => [name, fs.readFileSync(path.join(goodGame, name))]));
+const inFolder = (folder, files) => Object.fromEntries(Object.entries(files).map(([name, data]) => [`${folder}/${name}`, data]));
+const sizeOf = files => Object.values(files).reduce((sum, data) => sum + data.length, 0);
+
+// lamp 做的点灯游戏，名片里只允许 Lamp 自己登记
+const lampFiles = { ...goodFiles, 'game.json': Buffer.from(JSON.stringify(change(readJson('game-ok/game.json'), game => { game.publishers = ['Lamp']; }))) };
+
+// 一个已经发布 v1.0 的游戏，和一个空的登记库
+function setup(t, { files = lampFiles, zip = pack(inFolder('lamp-game', files)) } = {}) {
+  const hub = fakeGitHub(t);
+  const game = hub.repo('Lamp/lamp-game', files);
+  game.release('v1.0', { 'lamp-game.zip': zip });
+  const registry = hub.repo('wishplay/registry', { 'README.md': '登记库', '.github/workflows/check.yml': 'name: check' });
+  const fork = hub.repo('lamp/registry', null, { fork: 'wishplay/registry' });
+  return { hub, github: createGitHub({ token: 'secret-token', fetch: hub.fetch }), game, registry, fork, zip };
+}
+
+const today = new Date().toISOString().slice(0, 10);
+
+// v1.0 应该得到的条目
+const lampEntry = ({ game, zip }, edit = () => {}) => change({
+  schema: 1,
+  id: 'Lamp/lamp-game',
+  status: 'listed',
+  repo: { url: 'https://github.com/Lamp/lamp-game', repositoryId: game.id, license: 'MIT', forkOf: null },
+  release: {
+    tag: 'v1.0', commit: game.sha('v1.0'), immutable: true,
+    asset: 'lamp-game.zip', bytes: zip.length, sha256: sha256(zip), entry: 'lamp-game/index.html'
+  },
+  measured: {
+    checkedAt: today, engine: null, render: 'canvas', input: ['mouse', 'touch'], audio: false, saves: false,
+    unpackedBytes: sizeOf(lampFiles), firstFrameMs: 100, externalRequests: [], errors: 0
+  },
+  authored: {
+    title: { zh: '点灯', en: 'Light the Lamp' }, summary: { zh: '点一下画面，把灯点亮' }, tags: ['示例'],
+    assetsLicense: 'CC0-1.0', confirmedByAuthor: true
+  }
+}, edit);
+
+const lampFile = entryPath('Lamp/lamp-game');
+
+// 提一个 PR，默认只新增一个条目
+function submit({ hub, registry, fork }, files, { branch = 'add', author = 'lamp', ...options } = {}) {
+  fork.git('checkout', '-q', '-B', branch, 'origin/main');
+  fork.commit(files, branch);
+  return hub.pull(registry, fork, branch, author, options);
+}
+
+// 核对流程跑完以后，GitHub 发来的事件
+const finished = ({ repository, pull_request: { head } }, edit) => change({
+  repository,
+  workflow_run: {
+    event: 'pull_request', path: '.github/workflows/check.yml', conclusion: 'success',
+    head_sha: head.sha, head_branch: head.label.split(':')[1], head_repository: { owner: { login: head.label.split(':')[0] } }
+  }
+}, edit ?? (() => {}));
+
+describe('生成登记条目', { concurrency: 3 }, () => {
+  test('作者登记：介绍来自包里的 game.json，其余都重新查和实测', async t => {
+    const context = setup(t);
+    context.game.pages = lampFiles;
+    const { entry, report } = await buildEntry({ id: 'lamp/LAMP-game', status: 'listed' }, context.github);
+    assert.equal(report.dir, 'Lamp/lamp-game v1.0');
+    const { firstFrameMs } = entry.measured;
+    assert.ok(firstFrameMs > 0 && firstFrameMs <= 10_000);
+    assert.deepEqual(entry, lampEntry(context, expected => {
+      expected.web = { url: 'https://lamp.github.io/lamp-game/', entrySha256: sha256(lampFiles['index.html']), sameAsRelease: true };
+      expected.measured.firstFrameMs = firstFrameMs;
+    }));
+    assert.deepEqual(entryProblems(entry, lampFile), []);
+    assert.equal(whyNotOnline(entry), undefined);
+    // 令牌只能发给接口地址
+    assert.ok(context.hub.calls.every(({ url, authorization }) => Boolean(authorization) === url.startsWith('https://api.github.com/')));
+  });
+
+  test('平台收录：没有发布、没有 game.json 时，用默认分支的文件；网页版不一样要写明', async t => {
+    const hub = fakeGitHub(t);
+    const { 'index.html': page, 'game.js': script, LICENSE } = goodFiles;
+    const parent = hub.repo('origin/lamp', { LICENSE });
+    const game = hub.repo('someone/lamp', { LICENSE, 'docs/index.html': page, 'docs/game.js': `${script}\nfetch('https://ads.example/').catch(() => {});` }, { fork: parent.name });
+    game.pages = { 'index.html': page, 'game.js': script };
+    const draft = { id: 'someone/lamp', status: 'indexed', release: { entry: 'docs/index.html' }, authored: { title: { zh: '点灯' }, summary: { zh: '点亮一盏灯' }, confirmedByAuthor: true } };
+    const { entry } = await buildEntry(draft, createGitHub(hub));
+    assert.deepEqual(entry.release, { tag: null, commit: game.sha('main'), immutable: false, asset: null, bytes: null, sha256: null, entry: 'docs/index.html' });
+    assert.equal(entry.repo.forkOf, 'origin/lamp');
+    assert.equal(entry.web.sameAsRelease, false);
+    assert.deepEqual(entry.measured.externalRequests, ['ads.example']);
+    assert.deepEqual(entry.authored, { title: { zh: '点灯' }, summary: { zh: '点亮一盏灯' }, tags: [], confirmedByAuthor: false });
+    assert.match(whyNotOnline(entry), /不一样/);
+    assert.match(whyNotOnline(change(entry, ({ web }) => { web.sameAsRelease = true; })), /ads\.example/);
+  });
+
+  test('不能登记时说明原因', async t => {
+    const { github, game, hub } = setup(t);
+    const refused = async (draft, expected) => assert.rejects(buildEntry({ id: 'Lamp/lamp-game', status: 'listed', ...draft }, github), expected);
+    await refused({ id: 'lamp/nope' }, /找不到公开的仓库 lamp\/nope/);
+    await refused({ status: 'blocked' }, /不能重新生成/);
+    await refused({ release: { tag: 'v9' } }, /找不到标签 v9/);
+    await refused({ release: { tag: '../../../../../evil/repo/commits/x' } }, /不能用的 GitHub 地址/);
+    await refused({ release: { tag: 'v1.0', asset: 'other.zip' } }, /没有压缩包 other\.zip/);
+    game.release('two', { 'a.zip': 'a', 'b.zip': 'b', 'c.txt': 'c' });
+    await refused({ release: { tag: 'two' } }, /请选一个：a\.zip、b\.zip/);
+    game.releases[0].assets[0].digest = `sha256:${'0'.repeat(64)}`;
+    await refused({ release: { tag: 'two', asset: 'a.zip' } }, /校验值不一致/);
+    await refused({ release: { tag: 'two', asset: 'b.zip' } }, /解压失败/);
+
+    // fork 里的提交，用原仓库的地址也能读到，但不是原作者放上去的
+    const fork = hub.repo('evil/lamp-game', null, { fork: 'Lamp/lamp-game' });
+    const planted = fork.commit({ 'game.js': 'alert(1)' });
+    hub.pull(game, fork, 'main', 'evil');
+    assert.ok(await github.get(`/repos/Lamp/lamp-game/commits/${planted}`));
+    await refused({ release: { tag: null, commit: planted } }, /不在这个仓库的默认分支上/);
+  });
+
+  test('检查和许可证的问题一起说', async t => {
+    const files = { ...lampFiles, LICENSE: 'GNU GENERAL PUBLIC LICENSE', 'game.json': JSON.stringify(change(JSON.parse(lampFiles['game.json']), game => { game.entry = 'play.html'; })) };
+    const { entry, problems } = await buildEntry({ id: 'Lamp/lamp-game', status: 'listed' }, setup(t, { files }).github);
+    assert.equal(entry, null);
+    assert.deepEqual(problems, ['入口页面存在：找不到入口页面 play.html', 'game.json 写的许可证是 MIT，GitHub 在这个版本里认出的是 GPL-3.0']);
+  });
+});
+
+test('解压时拦下越界路径、符号链接、重名和谎报大小的包', async t => {
+  const dir = tempDir(t);
+  const open = async (data, name = 'out') => {
+    fs.writeFileSync(path.join(dir, 'a.zip'), data);
+    await unpack(path.join(dir, 'a.zip'), path.join(dir, name));
+  };
+  await assert.rejects(open(pack({ '../escaped.txt': 'x' })), /invalid relative path/);
+  await assert.rejects(open(pack({ '/escaped.txt': 'x' })), /absolute path/);
+  await assert.rejects(open(pack({ '..\\escaped.txt': 'x' })), /invalid characters/);
+  await assert.rejects(open(pack({ 'A.txt': 'x', 'a.txt': 'y' }), 'twins'), /重名的文件 a\.txt/);
+  await assert.rejects(open(pack(Object.fromEntries(Array.from({ length: 10_001 }, (_, i) => [`${i}`, ''])))), /最多 10000 个/);
+
+  const patch = (data, offset, value) => { data.writeUInt32LE(value, data.indexOf('PK\x01\x02', 0, 'latin1') + offset); return data; };
+  await assert.rejects(open(patch(pack({ link: '/etc/passwd' }), 38, 0o120777 * 65536)), /符号链接 link/);
+  await assert.rejects(open(patch(pack({ 'bomb.txt': 'x'.repeat(1_000_000) }), 24, 10), 'bomb'), /too many bytes/);
+  await assert.rejects(open(patch(pack({ 'big.txt': 'x' }), 24, 500_000_001), 'big'), /超过 500 MB/);
+  assert.equal(fs.existsSync(path.join(dir, 'escaped.txt')), false);
+
+  await open(pack({ '目录/文件.txt': '内容' }), 'good');
+  assert.equal(fs.readFileSync(path.join(dir, 'good', '目录', '文件.txt'), 'utf8'), '内容');
+});
+
+describe('核对登记库的 PR', { concurrency: 3 }, () => {
+  const check = async (event, github) => {
+    const lines = [];
+    const passed = await checkPull(event, github, line => lines.push(line));
+    return { passed, text: lines.join('\n') };
+  };
+
+  test('正确的条目通过；偷换游戏包、冒名登记不通过，并给出正确的内容', async t => {
+    const context = setup(t);
+    const { github, game } = context;
+    const text = formatEntry(lampEntry(context));
+    const good = await check(submit(context, { [lampFile]: text }), github);
+    assert.equal(good.passed, true, good.text);
+
+    game.releases[0].assets[0] = { name: 'lamp-game.zip', data: pack({ ...lampFiles, 'game.js': `${lampFiles['game.js']}\n// 换了内容` }), digest: null };
+    const bad = await check(submit(context, { [lampFile]: text }, { author: 'mallory', branch: 'bad' }), github);
+    assert.equal(bad.passed, false);
+    assert.match(bad.text, /- release\.sha256：写的是 "[0-9a-f]{64}"，查到的是 "[0-9a-f]{64}"/);
+    assert.match(bad.text, /- measured\.unpackedBytes：写的是 \d+，查到的是 \d+/);
+    assert.match(bad.text, /- 提交人 mallory 不在这个版本的 game\.json 的 publishers 里/);
+    assert.match(bad.text, /按这次查到的，应该是：\n\{\n {2}"schema": 1/);
+  });
+
+  test('排版、日期、位置不对，或者不是普通文件，都不通过', async t => {
+    const context = setup(t);
+    const { github, fork } = context;
+    const compact = await check(submit(context, { [lampFile]: JSON.stringify(lampEntry(context)) }, { branch: 'compact' }), github);
+    assert.match(compact.text, /没有通过：\n- 内容没错，但排版和字段顺序要和生成的一样$/);
+    const old = await check(submit(context, { [lampFile]: formatEntry(lampEntry(context, ({ measured }) => { measured.checkedAt = '2020-01-01'; })) }, { branch: 'old' }), github);
+    assert.match(old.text, /没有通过：\n- measured\.checkedAt：要在最近 30 天以内$/);
+    const wrongPlace = await check(submit(context, { 'games/x.json': formatEntry(lampEntry(context)), 'games/y.json': '{ 坏的' }, { branch: 'place' }), github);
+    assert.equal(wrongPlace.passed, false);
+    assert.match(wrongPlace.text, /文件位置：应该是 games\/la\/lamp\/lamp-game\.json/);
+    assert.match(wrongPlace.text, /不是正确的 JSON/);
+
+    fork.git('checkout', '-q', '-B', 'link', 'origin/main');
+    const target = fork.commit({ target: '/etc/passwd' }, 'link') && fork.read('link', 'target').sha;
+    fork.git('update-index', '--add', '--cacheinfo', `120000,${target},${lampFile}`);
+    fork.git('commit', '-q', '-m', 'link');
+    const link = await check(context.hub.pull(context.registry, fork, 'link', 'lamp'), github);
+    assert.equal(link.passed, false);
+    assert.match(link.text, /不是普通文件/);
+  });
+
+  test('没有改条目，或者只是删除、下架，留给维护者', async t => {
+    const context = setup(t);
+    context.registry.commit({ [lampFile]: formatEntry(lampEntry(context)) });
+    context.fork.git('fetch', '-q', 'origin');
+    for (const [branch, files, expected] of [
+      ['readme', { 'README.md': '改说明' }, /没有改登记条目/],
+      ['remove', { [lampFile]: null }, /删除条目，由维护者决定/],
+      ['block', { [lampFile]: formatEntry(lampEntry(context, entry => { entry.status = 'blocked'; })) }, /状态写的是 blocked，由维护者决定/]
+    ]) {
+      const { passed, text } = await check(submit(context, files, { branch }), context.github);
+      assert.equal(passed, true);
+      assert.match(text, expected);
+    }
+
+    const crowd = await check(submit(context, Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`games/${i}.json`, '{}'])), { branch: 'crowd' }), context.github);
+    assert.equal(crowd.passed, false);
+    assert.match(crowd.text, /请拆成几个 PR/);
+  });
+});
+
+describe('自动合并', () => {
+  test('作者登记的条目核对通过后合并，之后还能更新', async t => {
+    const context = setup(t);
+    const { registry, fork, game, github } = context;
+    const text = formatEntry(lampEntry(context));
+    assert.equal(await mergePull(finished(submit(context, { [lampFile]: text })), github), 'PR #1 已合并。');
+    assert.equal(registry.read('main', lampFile).data.toString(), text);
+    assert.equal(registry.git('log', '-1', '--format=%s').toString().trim(), '登记 Lamp/lamp-game v1.0 (#1)');
+
+    game.commit({ 'game.js': `${lampFiles['game.js']}\n` });
+    game.release('v1.1', { 'lamp-game.zip': context.zip });
+    fork.git('fetch', '-q', 'origin');
+    const next = formatEntry(lampEntry(context, ({ release }) => { release.tag = 'v1.1'; release.commit = game.sha('v1.1'); }));
+    assert.equal(await mergePull(finished(submit(context, { [lampFile]: next }, { branch: 'next' })), github), 'PR #2 已合并。');
+    assert.equal(registry.read('main', lampFile).data.toString(), next);
+  });
+
+  // 每一条都只差一点就能合并。准备函数返回 PR，或者直接返回事件
+  const good = context => ({ [lampFile]: formatEntry(lampEntry(context)) });
+  const edited = edit => context => submit(context, { [lampFile]: formatEntry(lampEntry(context, edit)) });
+  const refusals = {
+    '核对没有通过': [context => finished(submit(context, good(context)), ({ workflow_run: run }) => { run.conclusion = 'failure'; }), /核对没有通过/],
+    '通过的是另一个同名流程': [context => finished(submit(context, good(context)), ({ workflow_run: run }) => { run.path = '.github/workflows/fake.yml'; }), /核对没有通过/],
+    '核对以后又有新提交': [context => {
+      const event = submit(context, good(context));
+      context.fork.commit({ 'README.md': '换了' }, 'add');
+      return event;
+    }, /又有新提交/],
+    '还是草稿': [context => submit(context, good(context), { draft: true }), /没有对应的 PR/],
+    '夹带修改核对程序': [context => submit(context, { ...good(context), '.github/workflows/check.yml': 'name: check\n' }), /改动不只是/],
+    '夹带第二个条目': [context => submit(context, { ...good(context), 'games/ab/abc/other.json': '{}' }), /改动不只是/],
+    '删除条目': [context => {
+      context.registry.commit(good(context));
+      context.fork.git('fetch', '-q', 'origin');
+      return submit(context, { [lampFile]: null });
+    }, /改动不只是/],
+    '改成平台收录来绕过提交人核对': [edited(entry => { entry.status = 'indexed'; }), /不是作者自己登记的/],
+    '放在别人的位置': [context => submit(context, { 'games/ot/other/game.json': formatEntry(lampEntry(context)) }), /条目格式不对/],
+    '同一个字段写两遍': [context => submit(context, { [lampFile]: formatEntry(lampEntry(context)).replace('"status"', '"status": "indexed",\n  "status"') }), /条目格式不对/],
+    '提交人没有权限': [context => submit(context, good(context), { author: 'mallory' }), /提交人 mallory 不在/],
+    '标签指到了别的提交': [context => {
+      const event = submit(context, good(context));
+      context.game.commit({ 'game.js': '// 换了' });
+      context.game.git('tag', '-f', 'v1.0');
+      return event;
+    }, /游戏仓库又有变化/],
+    '仓库编号对不上': [edited(entry => { entry.repo.repositoryId = 1; }), /游戏仓库又有变化/],
+    '已经下架': [context => {
+      context.registry.commit({ [lampFile]: formatEntry(lampEntry(context, entry => { entry.status = 'blocked'; })) });
+      context.fork.git('fetch', '-q', 'origin');
+      return submit(context, good(context));
+    }, /已经下架/],
+    '同一个地址换成了另一个仓库': [context => {
+      context.registry.commit({ [lampFile]: formatEntry(lampEntry(context, entry => { entry.repo.repositoryId = 1; })) });
+      context.fork.git('fetch', '-q', 'origin');
+      return submit(context, good(context));
+    }, /换成了另一个仓库/],
+    '提交以后维护者改过这个条目': [context => {
+      context.registry.commit({ [lampFile]: formatEntry(lampEntry(context, entry => { entry.measured.firstFrameMs = 1; })) });
+      context.fork.git('fetch', '-q', 'origin');
+      const event = submit(context, good(context));
+      context.registry.commit({ [lampFile]: formatEntry(lampEntry(context, entry => { entry.measured.firstFrameMs = 2; })) });
+      return event;
+    }, /主分支上的这个条目又改过/]
+  };
+  for (const [name, [prepare, expected]] of Object.entries(refusals)) {
+    test(`不合并：${name}`, async t => {
+      const context = setup(t);
+      const event = prepare(context);
+      const before = context.registry.sha('main');
+      assert.match(await mergePull(event.workflow_run ? event : finished(event), context.github), expected);
+      assert.equal(context.registry.sha('main'), before);
+      assert.ok(context.hub.calls.every(({ method }) => method === 'GET'));
+    });
+  }
+
+  test('不合并：提交号来自别人的 fork', async t => {
+    const context = setup(t);
+    const { hub, game, github } = context;
+    const evil = hub.repo('mallory/lamp-game', null, { fork: 'Lamp/lamp-game' });
+    const planted = evil.commit({ 'game.json': JSON.stringify(change(JSON.parse(lampFiles['game.json']), card => { card.publishers = ['mallory']; })) });
+    hub.pull(game, evil, 'main', 'mallory');
+    const entry = lampEntry(context, ({ release }) => Object.assign(release, { tag: null, commit: planted, asset: null, bytes: null, sha256: null }));
+    const event = submit(context, { [lampFile]: formatEntry(entry) }, { author: 'mallory' });
+    await assert.rejects(mergePull(finished(event), github), /不在这个仓库的默认分支上/);
+    assert.ok(hub.calls.every(({ method }) => method === 'GET'));
+  });
+});
+
+// 用真的子进程跑，GitHub 换成假的
+async function run(args, env) {
+  const child = spawn(process.execPath, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const [stdout, stderr, [status]] = await Promise.all([...[child.stdout, child.stderr].map(async stream => Buffer.concat(await Array.fromAsync(stream)).toString()), once(child, 'close')]);
+  return { status, stdout, stderr };
+}
+
+test('命令行：生成条目并写进登记库', async t => {
+  const context = setup(t);
+  const env = await context.hub.env(t);
+  const dir = tempDir(t);
+  const { status, stdout, stderr } = await run(['bin/wishplay.js', 'entry', 'Lamp/lamp-game', '--out', dir], env);
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^已写入 .*lamp-game\.json\n$/);
+  assert.match(stderr, /8 项检查全部通过。\n别人只能下载到本机玩：没有找到 GitHub Pages 上的网页版。/);
+  const file = path.join(dir, lampFile);
+  const entry = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual({ ...entry, measured: { ...entry.measured, firstFrameMs: 100 } }, lampEntry(context));
+
+  for (const [args, expected] of [
+    [['Lamp/lamp-game', '--tag', 'v9'], /找不到标签 v9/],
+    [['lamp-game'], /仓库要写成 作者\/仓库名/],
+    [[file, '--tag', 'v1.0'], /以文件里写的为准/]
+  ]) {
+    const refused = await run(['bin/wishplay.js', 'entry', ...args], env);
+    assert.equal(refused.status, 1);
+    assert.equal(refused.stdout, '');
+    assert.match(refused.stderr, expected);
+  }
+});
+
+test('登记库的自动流程：从事件文件读取 PR，用退出码表示通不通过', async t => {
+  const context = setup(t);
+  const env = { ...await context.hub.env(t), GITHUB_EVENT_PATH: path.join(tempDir(t), 'event.json') };
+  const flow = (step, event) => {
+    fs.writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(event));
+    return run(['packages/registry/workflow.js', step], env);
+  };
+  const bad = await flow('check', submit(context, { [lampFile]: '{}' }, { branch: 'bad' }));
+  assert.equal(bad.status, 1, bad.stderr);
+  assert.match(bad.stdout, /没有通过：\n- schema：缺少这一项/);
+
+  const pull = submit(context, { [lampFile]: formatEntry(lampEntry(context)) });
+  const good = await flow('check', pull);
+  assert.equal(good.status, 0, good.stdout + good.stderr);
+  assert.match(good.stdout, /核对通过。\n$/);
+  assert.equal((await flow('merge', finished(pull))).stdout, 'PR #2 已合并。\n');
+  assert.equal(context.registry.read('main', lampFile).data.toString(), formatEntry(lampEntry(context)));
+});
+
+test('GitHub 偶尔出错时重试，查询次数用完时说明怎么办', async () => {
+  let calls = 0;
+  const github = replies => createGitHub({ fetch: async () => (calls++, replies.shift()) });
+  assert.deepEqual(await github([new Response('', { status: 502 }), Response.json({ id: 1 })]).get('/repos/a/b'), { id: 1 });
+  assert.equal(calls, 2);
+  await assert.rejects(github([Response.json({}, { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1' } })]).get('/x'), /查询次数用完了.*gh auth login/);
+  await assert.rejects(github([Response.json({ message: 'Not mergeable' }, { status: 405 })]).put('/x', {}), /GitHub 返回 405：Not mergeable/);
+  await assert.rejects(github([Response.json({}, { status: 500 })]).put('/x', {}), /GitHub 返回 500/);
+});

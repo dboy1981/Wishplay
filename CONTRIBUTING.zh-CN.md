@@ -37,6 +37,7 @@
 - `apps/service/` 与 `apps/workbench/`：本机服务、MCP 入口与浏览器工作台。
 - `packages/formats/`：游戏名片、登记条目、上游登记三种数据格式。
 - `packages/checks/`：发布前检查。
+- `packages/registry/`：生成登记条目，核对和合并资源库收到的 PR。
 - `packages/upstreams/` 与 `upstreams.yaml`：登记开源工具，并从锁定的源码编译。
 - `distribution/`：编译脚本。
 - `test/`：测试和样本。

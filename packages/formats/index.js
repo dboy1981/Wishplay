@@ -2,7 +2,7 @@
 // 每个函数返回问题列表，空数组表示通过。字段说明写在 schema 的 description 里，校验不通过时直接当提示用。
 import fs from 'node:fs';
 import { Ajv } from 'ajv';
-import { isOpenSource } from './licenses.js';
+import { allowsRemix, isOpenSource } from './licenses.js';
 
 const read = name => JSON.parse(fs.readFileSync(new URL(`${name}.schema.json`, import.meta.url), 'utf8'));
 const ajv = new Ajv({ allErrors: true, verbose: true }).addSchema(read('common'), 'common.schema.json');
@@ -33,11 +33,20 @@ export function entryPath(id) {
   return `games/${owner.slice(0, 2)}/${owner}/${name}.json`;
 }
 
+// Windows 不能用这些名字建文件。登记库里只要有一个，别人在 Windows 上就克隆不了
+const reservedName = /(?:^|\/)(?:con|prn|aux|nul|com\d|lpt\d)(?:[./]|$)/i;
+
 export function entryProblems(entry, file) {
   const problems = schemaProblems('entry', entry);
   if (problems.length) return problems;
+  if (reservedName.test(entry.id)) problems.push(`id：${entry.id} 里有 Windows 不能用的文件名，换一个仓库名才能登记`);
   if (entry.repo.url !== `https://github.com/${entry.id}`) problems.push('repo.url：必须和 id 是同一个仓库');
   if (!isOpenSource(entry.repo.license)) problems.push(`repo.license：${entry.repo.license} 不是 OSI 认可的开源许可证`);
+  const { assetsLicense } = entry.authored;
+  if (assetsLicense !== undefined && !allowsRemix(assetsLicense)) problems.push(`authored.assetsLicense：${assetsLicense} 不允许别人修改后再发布，或不在 SPDX 清单里`);
+  const { tag, asset, bytes, sha256 } = entry.release;
+  if ([bytes, sha256].some(value => (value === null) !== (asset === null))) problems.push('release：asset、bytes 和 sha256 要么都写，要么都是 null');
+  if (asset !== null && tag === null) problems.push('release.tag：用发布包时必须写标签');
   if (file !== undefined && file !== entryPath(entry.id)) problems.push(`文件位置：应该是 ${entryPath(entry.id)}`);
   return problems;
 }

@@ -41,15 +41,26 @@ test('入口页面只能是游戏目录里的相对路径', () => {
 test('登记条目：好样本通过，内容互相矛盾时拒绝', () => {
   const file = 'games/ga/ganlvtech/phaser-catch-the-cat.json';
   assert.deepEqual(entryProblems(entry, file), []);
-  assert.deepEqual(entryProblems(change(entry, e => { delete e.web; e.measured.engine = null; e.repo.forkOf = 'a/b'; })), []);
+  assert.deepEqual(entryProblems(change(entry, e => { delete e.web; e.measured.engine = null; e.repo.forkOf = 'a/b'; e.authored.assetsLicense = 'CC-BY-4.0'; })), []);
+  // 没有发布包时直接锁定提交
+  const noPackage = { asset: null, bytes: null, sha256: null };
+  for (const tag of [null, 'v1.0', 'release/1.0', '第一版']) assert.deepEqual(entryProblems(change(entry, e => { Object.assign(e.release, noPackage, { tag }); })), [], tag);
   for (const [edit, expected] of [
     [e => { e.id = 'someone/else'; }, /^repo\.url：必须和 id 是同一个仓库$/],
     [e => { e.repo.license = 'NOASSERTION'; }, /^repo\.license：NOASSERTION 不是 OSI 认可的开源许可证$/],
     [e => { e.repo.forkOf = 'https://github.com/a/b'; }, /^repo\.forkOf：fork 来源/],
     [e => { e.release.commit = '3aa0212'; }, /^release\.commit：完整的 40 位提交号$/],
+    [e => { e.release.asset = null; }, /^release：asset、bytes 和 sha256 要么都写，要么都是 null$/],
+    [e => { e.release.tag = null; }, /^release\.tag：用发布包时必须写标签$/],
+    [e => { e.measured.firstFrameMs = 10_001; }, /^measured\.firstFrameMs：出画面用的毫秒数/],
+    [e => { e.authored.assetsLicense = 'CC-BY-ND-4.0'; }, /^authored\.assetsLicense：CC-BY-ND-4\.0 不允许/],
     [e => { e.status = 'ok'; }, /^status：只能是 listed/],
     [e => { e.stars = 1; }, /^stars：不认识的字段$/]
   ]) assertOneProblem(entryProblems(change(entry, edit)), expected);
+  // 标签会写进网址和合并记录，git 不允许的写法一律不收
+  for (const tag of ['', '../x', 'a..b', '/a', 'a//b', 'a/.b', 'v1 [skip ci]', 'a\nb', 'a@{1}']) {
+    assertOneProblem(entryProblems(change(entry, e => { e.release.tag = tag; })), /^release\.tag：Git 标签/);
+  }
   assertOneProblem(entryProblems(entry, 'games/xx/other.json'), /^文件位置：应该是 games\/ga\//);
 });
 
@@ -59,6 +70,9 @@ test('条目位置按作者名前两位分目录，不区分大小写，也不�
   for (const id of ['../x', 'a/..', 'a/b/c', 'a', '/a/b', 'a/b?']) {
     assert.match(entryProblems({ ...entry, id }).join(), /^id：GitHub 仓库/, id);
   }
+  const named = id => entryProblems(change(entry, e => { e.id = id; e.repo.url = `https://github.com/${id}`; }));
+  for (const id of ['aux/game', 'me/CON', 'me/aux.game', 'me/com1']) assertOneProblem(named(id), /^id：.*Windows 不能用的文件名/);
+  for (const id of ['console/game', 'me/auxiliary', 'me/my-aux', 'me/game.con']) assert.deepEqual(named(id), [], id);
 });
 
 test('许可证判断', () => {

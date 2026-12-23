@@ -61,7 +61,7 @@ test('智能体通过 MCP 能找到并使用发布前检查', { timeout: 60_000 
   const call = dir => client.callTool({ name: 'publish_check', arguments: { dir } });
   const good = await call(goodGame);
   assert.equal(good.structuredContent.ok, true);
-  assert.match(good.content[0].text, /不能只凭这个结果发布/);
+  assert.match(good.content[0].text, /8 项检查全部通过。$/);
   for (const [dir, expected] of [['relative', /请传完整路径/], [`${goodGame}-nope`, /找不到游戏目录/]]) {
     const bad = await call(dir);
     assert.equal(bad.isError, true, dir);

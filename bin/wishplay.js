@@ -1,10 +1,16 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 const usage = `如意 Wishplay
 
 wishplay [--port 端口]               启动本机工作台，打印打开链接
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
+wishplay entry <作者/仓库>           从 GitHub 上已经公开的版本生成登记条目
+    [--tag 标签] [--asset 压缩包]    默认用最新发布里的压缩包，没有就用仓库里的文件
+    [--out 登记库目录]               写进登记库，不加就直接显示
+wishplay entry <条目.json>           按已有的条目重新生成
 wishplay upstreams                   列出已登记的开源工具和锁定的版本
 wishplay mcp                         供智能体接入的 MCP 入口（stdio）
 wishplay --version                   查看版本`;
@@ -24,6 +30,28 @@ const commands = {
     console.log(json ? JSON.stringify(report, null, 2) : describeReport(report));
     if (!report.ok) process.exitCode = 1;
   },
+  async entry({ tag, asset, out }, target) {
+    if (!target) throw Error(usage);
+    const { describeReport } = await import('../packages/checks/index.js');
+    const { entryPath } = await import('../packages/formats/index.js');
+    const { buildEntry, formatEntry, whyNotOnline } = await import('../packages/registry/entry.js');
+    const { createGitHub, localToken } = await import('../packages/registry/github.js');
+    const fromFile = target.endsWith('.json');
+    if (fromFile && (tag || asset)) throw Error('用条目文件时，版本以文件里写的为准，不能再加 --tag 和 --asset');
+    if (!fromFile && !/^[^/\s]+\/[^/\s]+$/.test(target)) throw Error('仓库要写成 作者/仓库名');
+    const draft = fromFile ? JSON.parse(fs.readFileSync(target, 'utf8')) : { id: target, status: 'listed', release: { tag, asset } };
+    const { entry, report, problems } = await buildEntry(draft, createGitHub({ token: localToken() }));
+    // 标准输出只放条目，方便存成文件
+    console.error(describeReport(report));
+    if (!entry) throw Error(['不能登记：', ...problems].join('\n- '));
+    const reason = whyNotOnline(entry);
+    console.error(reason ? `别人只能下载到本机玩：${reason}。` : '别人打开网页就能玩。');
+    if (!out) return process.stdout.write(formatEntry(entry));
+    const file = path.join(out, entryPath(entry.id));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, formatEntry(entry));
+    console.log(`已写入 ${file}`);
+  },
   async upstreams() {
     const { readUpstreams, versionLabel } = await import('../packages/upstreams/index.js');
     for (const upstream of readUpstreams()) {
@@ -42,6 +70,9 @@ try {
     options: {
       port: { type: 'string' },
       json: { type: 'boolean' },
+      tag: { type: 'string' },
+      asset: { type: 'string' },
+      out: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
     }

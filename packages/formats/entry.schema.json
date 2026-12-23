@@ -33,12 +33,27 @@
       "additionalProperties": false,
       "description": "锁定的发布版本",
       "properties": {
-        "tag": { "type": "string", "pattern": "\\S", "description": "发布标签" },
+        "tag": {
+          "description": "Git 标签；没有打标签、直接锁定提交时写 null",
+          "anyOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^(?![./])(?!.*(?:\\.\\.|/[./]|@\\{))[^\\s~^:?*\\[\\\\\\u0000-\\u001f\\u007f]+$" }
+          ]
+        },
         "commit": { "$ref": "common.schema.json#/definitions/commit" },
         "immutable": { "type": "boolean", "description": "是否为不可变发布，true 或 false" },
-        "asset": { "type": "string", "pattern": "^[^/\\\\]+$", "description": "发布包文件名" },
-        "bytes": { "type": "integer", "minimum": 1, "description": "发布包字节数" },
-        "sha256": { "$ref": "common.schema.json#/definitions/sha256" },
+        "asset": {
+          "description": "发布包文件名；直接用仓库里的文件时写 null",
+          "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^[^/\\\\]+$" }]
+        },
+        "bytes": {
+          "description": "发布包字节数；没有发布包时写 null",
+          "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 1 }]
+        },
+        "sha256": {
+          "description": "发布包的 64 位小写 SHA-256 校验值；没有发布包时写 null",
+          "anyOf": [{ "type": "null" }, { "$ref": "common.schema.json#/definitions/sha256" }]
+        },
         "entry": { "$ref": "common.schema.json#/definitions/htmlPath" }
       }
     },
@@ -50,7 +65,7 @@
       "properties": {
         "url": { "type": "string", "pattern": "^https://\\S+$", "description": "https 开头的网页地址" },
         "entrySha256": { "$ref": "common.schema.json#/definitions/sha256" },
-        "sameAsRelease": { "type": "boolean", "description": "内容是否和发布包一致，true 或 false" }
+        "sameAsRelease": { "type": "boolean", "description": "试玩用到的文件是否和锁定的版本完全一样，true 或 false" }
       }
     },
     "measured": {
@@ -76,13 +91,13 @@
         "input": {
           "type": "array",
           "uniqueItems": true,
-          "description": "支持的操作方式",
+          "description": "监听了哪些操作方式，引擎自己监听的也算",
           "items": { "enum": ["keyboard", "mouse", "touch", "gamepad"], "description": "只能是 keyboard、mouse、touch 或 gamepad" }
         },
         "audio": { "type": "boolean", "description": "有没有声音，true 或 false" },
         "saves": { "type": "boolean", "description": "有没有存档，true 或 false" },
         "unpackedBytes": { "type": "integer", "minimum": 1, "description": "解压后的字节数" },
-        "firstFrameMs": { "type": "integer", "minimum": 0, "description": "出画面用的毫秒数" },
+        "firstFrameMs": { "type": "integer", "minimum": 0, "maximum": 10000, "description": "出画面用的毫秒数，在提交人的电脑上测得，只供参考" },
         "externalRequests": {
           "type": "array",
           "uniqueItems": true,
@@ -101,6 +116,7 @@
         "title": { "$ref": "common.schema.json#/definitions/localizedText" },
         "summary": { "$ref": "common.schema.json#/definitions/localizedText" },
         "tags": { "$ref": "common.schema.json#/definitions/tags" },
+        "assetsLicense": { "type": "string", "description": "素材许可证的 SPDX 编号；不清楚就不写" },
         "confirmedByAuthor": { "type": "boolean", "description": "作者是否确认过，true 或 false" }
       }
     }

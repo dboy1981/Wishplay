@@ -15,7 +15,7 @@
 
 Wishplay has two parts: a workbench that runs on the creator's computer, and an open-source game library on GitHub. Agents make the games, and Wishplay provides the tools, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** The foundation works today: the data formats, seven of the eight local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Four of the checks run the game in an offline browser. The secret scan, making and publishing games, and the library are not built yet.
+> **Early development.** The foundation works today: the data formats, eight local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Four of the checks run the game in an offline browser. The program that builds and verifies library entries is ready too, but the library itself is not open yet. Making and publishing games are not built yet.
 
 ## Run from source
 
@@ -34,6 +34,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | --- | --- |
 | `npm start` | Starts the workbench |
 | `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample |
+| `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry |
 | `npm start -- upstreams` | Lists the registered open-source tools |
 | `npm run build:upstream -- piskel` | Builds one of those tools from its locked source |
 | `npm test` | Runs the tests |
@@ -41,6 +42,8 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 The command line and the workbench are in Chinese for now.
 
 Checks use the installed Chrome, or Edge if Chrome will not start. To use a browser in another location, set `WISHPLAY_BROWSER` to the full path of its executable.
+
+`entry` only reads public data from GitHub and never changes a repository. GitHub allows 60 requests an hour without signing in, and many more once you sign in with the [GitHub CLI](https://cli.github.com/).
 
 ## Connect an agent
 
@@ -57,7 +60,7 @@ Wishplay offers its tools to agents over MCP (stdio). Add this to your MCP clien
 }
 ```
 
-There is one tool so far. `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths and requests to other sites.
+There is one tool so far. `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths and requests to other sites. It also looks for secrets left in the files.
 
 ## What a game needs
 
@@ -97,7 +100,7 @@ These five tools are registered in [upstreams.yaml](upstreams.yaml), locked to e
 | [Blockbench](https://github.com/JannisX11/blockbench) | 3D models | GPL-3.0-or-later |
 | [jsfxr](https://github.com/chr15m/jsfxr) | Sound effects | Unlicense |
 
-The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list) and [Playwright](https://github.com/microsoft/playwright).
+The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list), [secretlint](https://github.com/secretlint/secretlint), [yauzl](https://github.com/thejoshwolfe/yauzl) and [Playwright](https://github.com/microsoft/playwright).
 
 ## License
 

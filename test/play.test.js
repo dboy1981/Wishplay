@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { checkGame } from '../packages/checks/index.js';
+import { checkGame, checkPackage } from '../packages/checks/index.js';
 import { copyGame } from './helpers.js';
 
 // 好样本后面接上一段脚本，得到要试的游戏
@@ -43,7 +43,7 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
     const { portable, runtime } = await checked(gameWith(t, "new Image().src = '/assets/lamp.png'; new Image().src = '../shared.png';"));
     assert.deepEqual(portable, {
       status: 'failed',
-      problems: ['/assets/lamp.png', '../shared.png'].map(address => `用到了 ${address}，换一个目录就找不到，请改成游戏目录里的相对路径`)
+      problems: ['../shared.png', '/assets/lamp.png'].map(address => `用到了 ${address}，换一个目录就找不到，请改成游戏目录里的相对路径`)
     });
     assert.deepEqual(runtime, passed);
   });
@@ -53,8 +53,45 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
     fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><canvas width="100" height="100"></canvas><form action="next.html">
       <input name="name" autocomplete="name"><input name="email" type="email" autocomplete="email"><input name="password" type="password">
       <a href="https://link.example/" style="position: fixed; inset: 0"></a></form>`);
-    const { secrets, ...rest } = await checked(dir);
-    assert.deepEqual(Object.values(rest), Array(7).fill(passed));
+    assert.deepEqual(Object.values(await checked(dir)), Array(8).fill(passed));
+  });
+
+  test('游戏改掉浏览器自带的 Map 等名字，也能检查', async t => {
+    const result = await checked(gameWith(t, 'var Map = class {}, Set = Map; Math.max = Array.prototype.map = JSON.stringify = null;'));
+    assert.deepEqual(Object.values(result), Array(8).fill(passed));
+  });
+
+  test('实测引擎、画面、操作方式、声音和存档', async t => {
+    const dir = copyGame(t);
+    fs.writeFileSync(path.join(dir, 'game.js'), `
+      console.log('%cPhaser v4.3.0 (WebGL | Web Audio)', 'color: red');
+      const pen = document.querySelector('canvas').getContext('webgl');
+      pen.enable(pen.SCISSOR_TEST);
+      pen.scissor(0, 0, 160, 240);
+      pen.clearColor(1, 0.8, 0.3, 1);
+      pen.clear(pen.COLOR_BUFFER_BIT);
+      localStorage.getItem('best');
+      addEventListener('keydown', () => new OscillatorNode(new AudioContext()).start());
+    `);
+    const { measured: { firstFrameMs, ...full }, report } = await checkPackage(dir);
+    assert.equal(report.ok, true, report.summary);
+    assert.ok(firstFrameMs > 0 && firstFrameMs < 10_000);
+    assert.deepEqual({ ...full, unpackedBytes: 0 }, {
+      engine: { name: 'phaser', version: '4.3.0' }, render: 'webgl', input: ['keyboard'],
+      audio: true, saves: true, unpackedBytes: 0, externalRequests: [], errors: 0
+    });
+
+    // 引擎为了解锁声音，会放一段只有一个采样点的空声音，不算有声音
+    const { measured } = await checkPackage(gameWith(t, `
+      const audio = new AudioContext(), source = audio.createBufferSource();
+      source.buffer = audio.createBuffer(1, 1, 22050);
+      source.start();
+      fetch('https://stats.example/').catch(() => {});
+    `));
+    assert.deepEqual({ ...measured, firstFrameMs: 0, unpackedBytes: 0 }, {
+      engine: null, render: 'canvas', input: ['mouse', 'touch'], audio: false, saves: false,
+      unpackedBytes: 0, firstFrameMs: 0, externalRequests: ['stats.example'], errors: 0
+    });
   });
 
   test('没接住的报错和缺失的文件', async t => {
