@@ -2,6 +2,7 @@
 // 只查 GitHub，不往上面写东西。命令要等作者明确同意，才由作者或智能体运行。
 // 每次都先看 GitHub 上做到了哪一步，只给出剩下的，中途断了可以重来。发布完再来一次，备好的就是登记条目。
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -198,7 +199,7 @@ async function prepareRelease(hub, { dir, files, entry }, tag, out) {
       `仓库：${repo ? '更新' : '新建公开仓库'} https://github.com/${id}`,
       `账号：${me.login}。提交记录里只写这个名字和 GitHub 的隐私邮箱`,
       `游戏：${everyLanguage(game.title)}。${everyLanguage(game.summary)}`,
-      cover ? `封面：${coverFile}` : '封面：没有截到，不附',
+      cover ? `封面：${coverFile} ，是打开游戏、点一下、按几个键以后自动截的。想换，就改开局那一屏` : '封面：没有截到，不附',
       `许可证：代码 ${game.license.code}，素材 ${game.license.assets}。公开以后，别人可以照它使用、修改和再发布，收不回来`,
       `版本：${tag}。发布以后标签和附件都不能改，就算删掉，这个版本号也不能再用`,
       url ? `网页版：${url} ，谁都能打开玩${replacesSite ? '，会换掉那里现在的内容' : ''}` : `网页版：${repo?.has_pages ? '不管它，仓库现在的设置不变' : '不开，别人只能下载到本机玩'}`,
@@ -273,20 +274,30 @@ async function prepareEntry(hub, github, tag, out) {
   };
 }
 
+function remove(dir) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  } catch {} // Windows 上，命令行正停在里面的目录删不掉
+}
+
 // github 是 createGitHub() 的结果，要登录过。web 是要不要用 GitHub Pages 开网页版
 export async function preparePublish(directory, { repo, tag, web = true }, github) {
   if (!isRepoId(repo)) throw Error('仓库要写成 作者/仓库名，例如 lamp/lamp-keeper');
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error('版本号要写成 v1.0.0 这样');
   const game = findGame(directory);
   const hub = await lookUp(github, repo, tag, web);
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-publish-'));
+  const temp = os.tmpdir();
+  const prefix = `wishplay-publish-${createHash('sha256').update(hub.id.toLowerCase()).digest('hex').slice(0, 12)}-`;
+  const out = fs.mkdtempSync(path.join(temp, prefix));
   let plan;
   try {
     plan = hub.released ? await prepareEntry(hub, github, tag, out) : await prepareRelease(hub, game, tag, out);
-    return plan;
   } finally {
-    if (!plan?.commands.length) fs.rmSync(out, { recursive: true, force: true, maxRetries: 3 });
+    if (!plan?.commands.length) remove(out);
   }
+  // 每个仓库只留最近备好的一份，免得有人照旧的清单发布
+  for (const name of fs.readdirSync(temp)) if (name.startsWith(prefix) && path.join(temp, name) !== out) remove(path.join(temp, name));
+  return plan;
 }
 
 export const describePublish = ({ heading, confirm, cwd, commands, next }) => [

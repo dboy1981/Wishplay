@@ -38,7 +38,7 @@ test('试玩步骤的格式：写错时说得出是哪一步', () => {
     [p => { p.runs[0].screen = 'tv'; }, /^runs\.0\.screen：在哪种屏幕上玩/],
     [p => { p.runs[0].steps[1] = {}; }, /^runs\.0\.steps\.1：每一步至少写一样/],
     [p => { p.runs[0].steps[1].jump = 1; }, /^runs\.0\.steps\.1\.jump：不认识的字段/],
-    [p => { p.runs[0].steps[0].seconds = 61; }, /^runs\.0\.steps\.0\.seconds：.*0 到 60/],
+    [p => { p.runs[0].steps[0].seconds = 601; }, /^runs\.0\.steps\.0\.seconds：.*0 到 600/],
     [p => { p.runs[0].steps[1].drag = ['1,2']; }, /^runs\.0\.steps\.1\.drag：按住拖动/]
   ]) assert.match(playtestProblems(change(plan, edit)).join('\n'), expected);
 });
@@ -97,6 +97,21 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.deepEqual([state.size, state.phone], [[393, 659, 2], true]);
   });
 
+  test('在页面里运行一段代码：能写 await，带回最后一行的值', async t => {
+    const dir = recorder(t, 'const engine = {}; engine.self = engine;');
+    fs.mkdirSync(path.join(dir, 'tests'));
+    fs.writeFileSync(path.join(dir, 'tests', 'bot.js'), "export const play = async code => { dispatchEvent(new KeyboardEvent('keydown', { code })); return { code }; };");
+    const { ok, state, returned, text } = await play(t, dir, 'computer',
+      { run: "const bot = await import('./tests/bot.js'); bot.play('KeyB')", until: 'state.log.length === 1' },
+      { press: 'KeyC', run: 'const bot = [innerWidth, innerHeight]; bot' },
+      { run: 'window.changed = true; undefined' },
+      { run: 'engine' });
+    assert.equal(ok, true, text);
+    assert.deepEqual(state.log, ['keydown KeyB', 'keydown KeyC', 'keyup KeyC']);
+    assert.deepEqual(returned, [{ step: 1, value: { code: 'KeyB' } }, { step: 2, value: [1280, 720] }, { step: 4, value: '[object Object]' }]);
+    assert.match(text, /\n {4}第 1 步带回来的值：\{"code":"KeyB"\}\n {4}第 2 步带回来的值：\[1280,720\]\n/);
+  });
+
   test('手机：玩到一半可以转屏幕，转的时候手指会松开', async t => {
     const { ok, state, text } = await play(t, recorder(t), 'phone',
       { drag: ['100,500', '160,500'] },
@@ -109,6 +124,8 @@ describe('自动试玩', { concurrency: 3 }, () => {
     const landscape = await play(t, recorder(t), 'phone-landscape');
     assert.deepEqual(landscape.state.size, [734, 343, 2]);
     assert.match(landscape.text, /^✓ 试玩（手机横着拿）：没有写步骤，只打开看了一眼\n/);
+    const small = await play(t, recorder(t), 'phone-small', { run: 'const { clientWidth, clientHeight } = document.documentElement; [clientWidth, clientHeight]' }, { turn: true });
+    assert.deepEqual([small.returned[0].value, small.state.size], [[320, 568], [568, 320, 2]]);
   });
 
   test('有一步没做到就停下，说清楚是哪一步、为什么，并截下当时的画面', async t => {
@@ -117,6 +134,9 @@ describe('自动试玩', { concurrency: 3 }, () => {
       ['computer', { until: 'state.level > 1', seconds: 0.5 }, '等了 0.5 秒，没有等到 state.level > 1'],
       ['computer', { until: 'state.boss.hp < 1', seconds: 0.5 }, "等了 0.5 秒，没有等到 state.boss.hp < 1（TypeError: Cannot read properties of undefined (reading 'hp')）"],
       ['computer', { until: 'state. >' }, "until 写得不对：SyntaxError: Unexpected token '>'"],
+      ['computer', { run: 'nope()' }, 'ReferenceError: nope is not defined'],
+      ['computer', { run: "await Promise.reject(Error('没有这一关'))" }, 'Error: 没有这一关'],
+      ['computer', { run: 'new Promise(() => {})', seconds: 0.5 }, '等了 0.5 秒，run 里的代码还没有做完'],
       ['computer', { press: 'Jump' }, '不认识的键 Jump，写法例如 Space、ArrowUp、KeyW'],
       ['computer', { tap: '1281,10' }, '1281,10 在屏幕外面，屏幕是 1280×720'],
       ['computer', { tap: '#go', move: '1,1' }, '电脑上只有一个鼠标，drag、move 和 tap 要分成几步写'],
@@ -146,6 +166,11 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.match(text, /想访问 cdn\.example，试玩时不联网，已经拦下\n {4}控制台 \[warning\] low memory\n/);
   });
 
+  test('控制台只列最后 20 行，说明前面还有多少', async t => {
+    const { console } = await play(t, recorder(t, 'for (let i = 1; i <= 25; i += 1) console.log(`第 ${i} 行`);'), 'computer');
+    assert.deepEqual([console.length, console[0], console[1], console.at(-1)], [21, '前面还有 5 行，没有列出来', '[log] 第 6 行', '[log] 第 25 行']);
+  });
+
   test('照 tests/playtest.json 玩几段；时间用完就停下', async t => {
     const dir = recorder(t);
     const write = plan => {
@@ -161,6 +186,13 @@ describe('自动试玩', { concurrency: 3 }, () => {
 
     const late = await playtest(dir, { seconds: 0.1, out });
     assert.deepEqual(late.runs.map(({ problems }) => problems), [['第 1 步没有做到：一次最多玩 0.1 秒，时间用完了'], ['没有玩到：一次最多玩 0.1 秒，时间用完了']]);
+    // 正好在截图的时候用完，也不能说成页面卡住了
+    const steps = Array(100).fill({ seconds: 0.02, shot: '一张' });
+    const { runs: [busy] } = await playtest(dir, { steps, seconds: 3, out });
+    assert.match(busy.problems.join(), /^第 \d+ 步没有做到：一次最多玩 3 秒，时间用完了$/);
+    // 对方不等了，马上停下
+    const { runs: [stopped] } = await playtest(dir, { steps, signal: AbortSignal.timeout(3_000), out });
+    assert.ok(stopped.done < 100, `做完了 ${stopped.done} 步`);
 
     write({ schema: 1, runs: [{ name: '键盘', steps: [{ jump: true }] }] });
     await assert.rejects(playtest(dir), /tests\/playtest\.json 有写错的地方：\n- runs\.0\.steps\.0\.jump：不认识的字段$/);

@@ -94,11 +94,29 @@ export async function inspectPage(context, page) {
   devtools.on('Page.javascriptDialogOpening', ({ message }) => { if (popups.length < 100) popups.push(message); });
   await Promise.all(['WebAudio', 'Media', 'Page'].map(domain => devtools.send(`${domain}.enable`)));
 
-  // 在游戏自己的环境里算一个表达式，能看到游戏的变量
-  async function evaluate(expression, contextId) {
-    const { result, exceptionDetails: failure } = await devtools.send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true });
+  async function ask(method, options) {
+    const { result, exceptionDetails: failure } = await devtools.send(`Runtime.${method}`, { awaitPromise: true, ...options });
     if (failure) throw Error(failure.exception?.description ?? failure.text);
-    return result.value;
+    return result;
+  }
+
+  // 在游戏自己的环境里算一个表达式，能看到游戏的变量
+  const evaluate = async (expression, contextId) => (await ask('evaluate', { expression, contextId, returnByValue: true })).value;
+
+  // 运行一段代码，和在浏览器的控制台里一样：能写 await，同一个名字能再声明一次，带回最后一行的值
+  async function run(code) {
+    const { objectId, value } = await ask('evaluate', { expression: code, replMode: true });
+    if (!objectId) return value;
+    async function settle() {
+      const result = await this;
+      try {
+        JSON.stringify(result);
+        return result;
+      } catch {
+        return `${result}`; // 引擎的对象互相指来指去，只说是哪一种
+      }
+    }
+    return (await ask('callFunctionOn', { objectId, functionDeclaration: `${settle}`, returnByValue: true })).value;
   }
 
   // 游戏常把自己的地图类取名叫 Map，盖掉浏览器自带的，Playwright 的 evaluate 就会失灵。
@@ -150,5 +168,5 @@ export async function inspectPage(context, page) {
     return [...popups, ...(await Promise.all([words(devtools), ...inner])).flat()];
   }
 
-  return { evaluate, look, measure, read };
+  return { evaluate, look, measure, read, run };
 }

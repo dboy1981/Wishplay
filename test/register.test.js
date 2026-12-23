@@ -64,9 +64,8 @@ test('从新建仓库到登记：同意之前什么都不公开，照命令运�
   assert.deepEqual((await prepare()).commands, [update]); // PR 还没合并时，再来一次只更新它
   assert.equal(await checkPull(event, github, () => {}), true);
   assert.equal(await mergePull(finished(event), github), 'PR #1 已合并。');
-  const before = leftovers().length;
   assert.equal(describePublish(await prepare()), 'lamp/lamp-game v1.0.0 已经登记好了：https://dboy1981.github.io/wishplay-registry/games/lamp/lamp-game/');
-  assert.equal(leftovers().length, before);
+  assert.deepEqual(leftovers(), []);
 });
 
 test('不开网页版也能登记；登记库的主人不用 fork；下架的不能再登记', { timeout: 120_000 }, async t => {

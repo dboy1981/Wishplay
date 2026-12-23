@@ -9,7 +9,7 @@ import { readyToPublish } from './fake-github.js';
 import { runNode } from './helpers.js';
 
 test('更新已有的仓库：接在线上的内容后面，中途断了只给剩下的命令', { timeout: 120_000 }, async t => {
-  const { hub, dir, prepare, run } = readyToPublish(t, { edit: game => { game.entry = 'play/index.html'; } });
+  const { hub, dir, prepare, run, leftovers } = readyToPublish(t, { edit: game => { game.entry = 'play/index.html'; } });
   fs.mkdirSync(path.join(dir, 'play'));
   for (const name of ['index.html', 'game.js']) fs.renameSync(path.join(dir, name), path.join(dir, 'play', name));
   fs.writeFileSync(path.join(dir, 'lines.txt'), '一\r\n二\n');
@@ -31,6 +31,7 @@ test('更新已有的仓库：接在线上的内容后面，中途断了只给�
   const rest = await prepare({ tag: 'v1.1.0' });
   assert.deepEqual(rest.commands, plan.commands.slice(1));
   assert.match(describePublish(rest), /仓库里的文件和线上一样，没有改动/);
+  assert.deepEqual(leftovers(), [path.basename(path.dirname(rest.cwd))]); // 只留最近备好的一份
   run(rest);
   const files = repo.files('main');
   assert.deepEqual(Object.keys(files), ['.gitattributes', '.github/workflows/ci.yml', '.gitignore', 'LICENSE', 'game.json', 'lines.txt', 'play/.nojekyll', 'play/game.js', 'play/index.html']);
@@ -43,6 +44,7 @@ test('更新已有的仓库：接在线上的内容后面，中途断了只给�
   repo.releases = [];
   fs.writeFileSync(path.join(dir, 'lines.txt'), '三');
   await assert.rejects(prepare({ tag: 'v1.1.0' }), /标签 v1\.1\.0 在 lamp\/lamp-game 里已经用在别的内容上了，换一个版本号/);
+  assert.equal(leftovers().length, 1); // 没备好，上一份还留着
 });
 
 test('不能发布时说明原因，不留下东西', { timeout: 60_000 }, async t => {

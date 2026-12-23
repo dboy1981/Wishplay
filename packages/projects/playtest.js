@@ -10,12 +10,16 @@ import { playtestProblems } from '../formats/index.js';
 import { findGame } from './index.js';
 
 const planFile = 'tests/playtest.json';
+const mostLines = 20; // 控制台最多带回几行
 
-// 手机的大小是 iPhone 上浏览器留给网页的那一块，竖着拿和横着拿。turned 是转一下以后变成哪个
+// 手机的大小是 iPhone 上浏览器留给网页的那一块。turned 是转一下以后的大小
+const upright = { width: 393, height: 659 };
+const sideways = { width: 734, height: 343 };
 const screens = {
   computer: { label: '电脑', viewport: { width: 1280, height: 720 } },
-  phone: { label: '手机竖着拿', viewport: { width: 393, height: 659 }, device: 'Pixel 7', turned: 'phone-landscape' },
-  'phone-landscape': { label: '手机横着拿', viewport: { width: 734, height: 343 }, device: 'Pixel 7 landscape', turned: 'phone' }
+  phone: { label: '手机竖着拿', device: 'Pixel 7', viewport: upright, turned: sideways },
+  'phone-landscape': { label: '手机横着拿', device: 'Pixel 7 landscape', viewport: sideways, turned: upright },
+  'phone-small': { label: '小屏手机', device: 'Pixel 7', viewport: { width: 320, height: 568 }, turned: { width: 568, height: 320 } }
 };
 
 async function browserScreen({ viewport, device }) {
@@ -30,8 +34,8 @@ const firstLine = error => error.message.split('\n')[0];
 const stuck = '页面卡住了，没有反应';
 
 // 玩家的手：按着的键，和按在屏幕上的手指（电脑上是鼠标）。松开还是接着按，由下一步决定
-async function createHands({ context, page, evaluate, look }, screen) {
-  const isPhone = Boolean(screen.turned);
+async function createHands({ context, page, evaluate, look, run }, { viewport, turned }) {
+  const isPhone = Boolean(turned);
   const keys = new Set();
   let drag = null; // 正在拖的那根手指：从哪里按下的，现在在哪里
   let lastPress = 0;
@@ -49,15 +53,14 @@ async function createHands({ context, page, evaluate, look }, screen) {
         up: () => page.mouse.up()
       };
 
-  // 按下以后停一会儿再松开，不然游戏可能看不到：至少 80 毫秒，并且画过两帧。一直不画的，过 1 秒也松开
-  const settle = () => Promise.all([
-    sleep(80),
-    atMost(1_000, look(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))).catch(() => {}))
-  ]);
+  // 等画面再画两次。一直不画的，过 1 秒就不等了
+  const redraw = () => atMost(1_000, look(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))).catch(() => {}));
+  // 按下以后停一会儿再松开，不然游戏可能看不到
+  const settle = () => Promise.all([sleep(80), redraw()]);
 
   // 位置写成 x,y，或者写 CSS 选择器，取正中间
   async function locate(place) {
-    const { width, height } = screen.viewport;
+    const { width, height } = viewport;
     const isInside = ([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height;
     if (/^\s*[\d.]+\s*,\s*[\d.]+\s*$/.test(place)) {
       const at = place.split(',').map(Number);
@@ -123,9 +126,16 @@ async function createHands({ context, page, evaluate, look }, screen) {
     await moving;
   }
 
-  // 等到条件成立，或者过了这么久
-  async function wait(until, seconds) {
-    const started = performance.now();
+  // 运行一段代码，等它做完，并且在画面上看得到
+  async function runCode(code, seconds, end) {
+    const ran = await atMost(Math.max(0, end - performance.now()), run(code).then(value => ({ value })));
+    if (!ran) throw Error(`等了 ${seconds} 秒，run 里的代码还没有做完`);
+    await redraw();
+    return ran.value;
+  }
+
+  // 等到条件成立，或者时间到了
+  async function wait(until, seconds, end) {
     while (true) {
       let failure = '';
       if (until) {
@@ -136,7 +146,7 @@ async function createHands({ context, page, evaluate, look }, screen) {
           if (failure.startsWith('SyntaxError')) throw Error(`until 写得不对：${failure}`);
         }
       }
-      const left = seconds * 1_000 - (performance.now() - started);
+      const left = end - performance.now();
       if (left <= 0) {
         if (until) throw Error(`等了 ${seconds} 秒，没有等到 ${until}${failure && `（${failure}）`}`);
         return;
@@ -149,11 +159,12 @@ async function createHands({ context, page, evaluate, look }, screen) {
 
   async function turn() {
     await holdFinger(null);
-    screen = screens[screen.turned];
-    await page.setViewportSize(screen.viewport);
+    [viewport, turned] = [turned, viewport];
+    await page.setViewportSize(viewport);
   }
 
-  return async function play({ turn: turning, hold = '', drag: places, move, tap, press: tapped, until, seconds = until ? 10 : 0.3 }) {
+  // 做一步。写了 run 就返回它带回来的值
+  return async function play({ turn: turning, hold = '', drag: places, move, tap, press: tapped, run: code, until, seconds = code || until ? 10 : 0.3 }) {
     if (isPhone && move) throw Error('手机上没有鼠标，把 move 换成 tap 或 drag');
     if (!isPhone && turning) throw Error('电脑不能转，screen 写成 phone 才能用 turn');
     if (!isPhone && [places, move, tap].filter(Boolean).length > 1) throw Error('电脑上只有一个鼠标，drag、move 和 tap 要分成几步写');
@@ -173,7 +184,10 @@ async function createHands({ context, page, evaluate, look }, screen) {
       await settle();
       for (const key of names) await page.keyboard.up(key);
     }
-    await wait(until, seconds);
+    const end = performance.now() + seconds * 1_000;
+    const value = code && await runCode(code, seconds, end);
+    if (until || !code) await wait(until, seconds, end);
+    return value;
   };
 }
 
@@ -182,18 +196,23 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
   const options = await browserScreen(screens[screen]);
   const playOnce = () => withGame(files, entry, options, async game => {
     const { page, evaluate } = game;
-    const printed = []; // 控制台最后的 10 行
+    const printed = []; // 控制台最后的几行
+    let earlier = 0; // 更早的有几行
     page.on('console', message => {
       const text = message.text();
       // 载入失败的文件另外会列出来。带 %c 的是引擎的启动横幅，有的还写着让人运行的命令，不转给智能体。最后一种是截图引起的
       if (/^Failed to load resource|%c|GL Driver Message/.test(text)) return;
       const line = `[${message.type()}] ${text}`;
       if (line !== printed.at(-1)) printed.push(line);
-      if (printed.length > 10) printed.shift();
+      if (printed.length > mostLines) {
+        printed.shift();
+        earlier += 1;
+      }
     });
     const { stage } = await game.open();
     let problem = stage ? '' : '10 秒内没有出画面，或者画面一直只有一种颜色';
     let done = 0;
+    const returned = []; // run 带回来的值，step 是第几步
     const shots = [];
     async function shot(label) {
       const file = await shoot(page);
@@ -204,24 +223,30 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     const play = await createHands(game, screens[screen]);
     for (const step of steps) {
       if (problem) break;
-      const limit = Math.min(clock.left(), (step.seconds ?? 10) * 1_000 + 8_000);
-      const failure = limit > 0 ? await atMost(limit, play(step).then(() => '', firstLine)) : null;
-      if (failure === '') done += 1;
-      else problem = `第 ${done + 1} 步没有做到：${failure ?? (clock.left() > 0 ? stuck : clock.over)}`;
-      if (!problem && step.shot) await shot(step.shot);
+      const left = clock.left();
+      const limit = Math.min(left, (step.seconds ?? 10) * 1_000 + 8_000);
+      const outcome = limit > 0 ? await atMost(limit, play(step).then(value => ({ value }), error => ({ failure: firstLine(error) }))) : null;
+      if (!outcome || outcome.failure) {
+        problem = `第 ${done + 1} 步没有做到：${outcome?.failure ?? (limit < left ? stuck : clock.over)}`;
+        break;
+      }
+      done += 1;
+      if (outcome.value !== undefined) returned.push({ step: done, value: outcome.value });
+      if (step.shot) await shot(step.shot);
     }
     // 问不到状态，说明页面卡死了，也就截不了图
     const answer = await atMost(5_000, evaluate(stateNow).then(state => ({ state }), () => ({ state: null })));
     if (!answer) problem ||= stuck;
     else if (problem || !steps.at(-1)?.shot) await shot(problem ? '停下时的画面' : '最后的画面');
-    return { opened: Boolean(stage), done, problem, printed, state: answer?.state ?? null, shots };
+    return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots };
   });
   let played = await playOnce();
   // 一打开就没有反应，可能是浏览器自己卡住了，换个新的再试一次
   if (!played.opened && !played.shots.length && clock.left() > 0) played = await playOnce();
-  const { done, problem, printed, state, shots, external } = played;
+  const { done, problem, printed, earlier, returned, state, shots, external } = played;
   const problems = [...tidy(problem ? [problem] : []), ...playProblems(files, played)];
-  return { name, screen, steps: steps.length, done, ok: !problems.length, problems, external, console: tidy(printed), state, shots };
+  const lines = [...earlier ? [`前面还有 ${earlier} 行，没有列出来`] : [], ...tidy(printed, 300, mostLines)];
+  return { name, screen, steps: steps.length, done, ok: !problems.length, problems, external, returned, console: lines, state, shots };
 }
 
 function readPlan(files) {
@@ -240,15 +265,15 @@ function readPlan(files) {
 }
 
 // 写了 steps 就照着玩，没写就照游戏目录里的 tests/playtest.json 玩，也没有这个文件就在电脑和手机上各打开看一眼。
-// 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久
-export async function playtest(directory, { screen, steps, out, seconds = 600 } = {}) {
+// 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久，signal 用来中途停下
+export async function playtest(directory, { screen, steps, out, seconds = 600, signal } = {}) {
   const { dir, ...game } = findGame(directory);
   const runs = steps ? [{ name: '试玩', screen, steps }] : readPlan(game.files);
   const shotsDir = out ? path.resolve(out) : fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-playtest-'));
   fs.mkdirSync(shotsDir, { recursive: true });
 
   const end = performance.now() + seconds * 1_000;
-  const clock = { left: () => end - performance.now(), over: `一次最多玩 ${seconds} 秒，时间用完了` };
+  const clock = { left: () => signal?.aborted ? 0 : end - performance.now(), over: `一次最多玩 ${seconds} 秒，时间用完了` };
   let count = 0;
   // 图的大小和屏幕一样，图上的位置可以直接用来点
   async function shoot(page) {
@@ -263,7 +288,7 @@ export async function playtest(directory, { screen, steps, out, seconds = 600 } 
   const results = [];
   for (const run of runs) {
     results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot)
-      : { name: run.name, screen: run.screen ?? 'computer', steps: run.steps.length, done: 0, ok: false, problems: [`没有玩到：${clock.over}`], external: [], console: [], state: null, shots: [] });
+      : { name: run.name, screen: run.screen ?? 'computer', steps: run.steps.length, done: 0, ok: false, problems: [`没有玩到：${clock.over}`], external: [], returned: [], console: [], state: null, shots: [] });
   }
   return { dir, ok: results.every(({ ok }) => ok), shotsDir, runs: results };
 }
@@ -271,10 +296,11 @@ export async function playtest(directory, { screen, steps, out, seconds = 600 } 
 export function describePlaytest({ ok, shotsDir, runs }) {
   const shots = runs.flatMap(({ shots }) => shots);
   return [
-    ...runs.flatMap(({ name, screen, steps, done, ok, problems, external, console, state }) => [
+    ...runs.flatMap(({ name, screen, steps, done, ok, problems, external, returned, console, state }) => [
       `${ok ? '✓' : '✗'} ${name}（${screens[screen].label}）：${!steps ? '没有写步骤，只打开看了一眼' : done === steps ? `${steps} 步都做完了` : `做完 ${done} 步，一共 ${steps} 步`}`,
       ...problems.map(problem => `    ${problem}`),
       ...external.map(host => `    想访问 ${host}，试玩时不联网，已经拦下`),
+      ...returned.map(({ step, value }) => `    第 ${step} 步带回来的值：${tidy([JSON.stringify(value)], 2_000)}`),
       ...console.map(line => `    控制台 ${line}`),
       ...state === null ? [] : [`    最后的状态：${tidy([JSON.stringify(state)], 2_000)}`]
     ]),

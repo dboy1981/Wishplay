@@ -136,14 +136,19 @@ test('智能体通过 MCP 新建游戏、打开预览、自动试玩、检查、
   assert.notEqual(await preview(dir), url);
 
   // 截图直接带回来，步骤写错时说得出是哪一步
-  const play = steps => client.callTool({ name: 'playtest', arguments: { dir: goodGame, screen: 'phone', steps } });
+  const play = (steps, options) => client.callTool({ name: 'playtest', arguments: { dir: goodGame, screen: 'phone', steps, ...options } });
   const { content: [{ text }, ...pictures] } = await play([{ shot: '开始' }, { tap: 'canvas', until: 'state.lit', shot: '点亮了' }]);
   assert.match(text, /^✓ 试玩（手机竖着拿）：2 步都做完了\n[^]*01\.jpg 试玩：开始\n[^]*02\.jpg 试玩：点亮了\n玩完了/);
   assert.deepEqual(pictures.map(({ type, mimeType, data }) => [type, mimeType, Buffer.from(data, 'base64').subarray(0, 2).toString('hex')]), Array(2).fill(['image', 'image/jpeg', 'ffd8']));
   fs.rmSync(text.match(/截图在 (.*)/)[1], { recursive: true });
-  const wrong = await play([{ jump: true }]);
-  assert.equal(wrong.isError, true);
-  assert.match(wrong.content[0].text, /steps/);
+  for (const [steps, options, expected] of [[[{ jump: true }], {}, /steps\.0: 出现未知的键.*"jump"/], [[], { seconds: 601 }, /seconds: 数值过大/]]) {
+    const wrong = await play(steps, options);
+    assert.equal(wrong.isError, true);
+    assert.match(wrong.content[0].text, expected);
+  }
+  const hurried = await play([{ seconds: 5 }], { seconds: 3 });
+  assert.match(hurried.content[0].text, /一次最多玩 3 秒，时间用完了/);
+  fs.rmSync(hurried.content[0].text.match(/截图在 (.*)/)[1], { recursive: true });
 
   const call = dir => client.callTool({ name: 'publish_check', arguments: { dir } });
   const good = await call(goodGame);

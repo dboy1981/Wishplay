@@ -106,9 +106,9 @@ const checks = [
 ];
 
 // 报错和网址来自陌生代码，去掉控制字符，太长太多时只留前面的
-export function tidy(problems, length = 300) {
+export function tidy(problems, length = 300, most = 10) {
   const lines = problems.map(problem => problem.replace(/\p{C}+/gu, ' ').slice(0, length));
-  return lines.length > 10 ? [...lines.slice(0, 10), `另外还有 ${lines.length - 10} 个`] : lines;
+  return lines.length > most ? [...lines.slice(0, most), `另外还有 ${lines.length - most} 个`] : lines;
 }
 
 // 玩一遍出的问题，给自动试玩用
