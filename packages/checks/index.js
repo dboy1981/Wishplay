@@ -1,8 +1,27 @@
-// 发布前检查。只读取游戏目录里的文件，不执行里面的任何代码。
+// 发布前检查。游戏目录当成陌生人的东西：只读取里面的文件，要运行的网页交给断网的浏览器，不在本机执行里面的代码。
 import fs from 'node:fs';
 import path from 'node:path';
 import { gameProblems } from '../formats/index.js';
 import { allowsRemix, isOpenSource } from '../formats/licenses.js';
+import { BrowserUnavailable, playGame } from './play.js';
+
+// 会发布的文件：相对路径（用 / 分隔）对应本机路径。
+// 不跟随符号链接，它可能指到游戏目录外面。node_modules 和点开头的文件不会发布，也不算进来。
+function listFiles(dir, prefix = '', files = new Map()) {
+  for (const item of fs.readdirSync(path.join(dir, prefix), { withFileTypes: true })) {
+    if (item.name.startsWith('.') || item.name === 'node_modules') continue;
+    const name = prefix + item.name;
+    if (item.isDirectory()) listFiles(dir, `${name}/`, files);
+    else if (item.isFile()) files.set(name.normalize('NFC'), path.join(dir, name));
+  }
+  return files;
+}
+
+function whyMissing(files, name) {
+  const twin = [...files.keys()].find(other => other.toLowerCase() === name.toLowerCase());
+  if (twin) return `，只有大小写不同的 ${twin}，放到网上会打不开`;
+  return /(^|\/)(node_modules\/|\.)/.test(name) ? '，node_modules 和点开头的文件不会发布，请换个位置' : '';
+}
 
 function manifest(context) {
   const file = path.join(context.dir, 'game.json');
@@ -16,16 +35,14 @@ function manifest(context) {
     return [`game.json 读不出来：${error.message}`];
   }
   const problems = gameProblems(game);
-  if (!problems.length) context.game = game;
+  if (!problems.length) Object.assign(context, { game, files: listFiles(context.dir) });
   return problems;
 }
 
-function entry({ dir, game }) {
-  const file = path.join(dir, game.entry);
-  if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return [`找不到入口页面 ${game.entry}`];
-  // 符号链接可能指到游戏目录外面
-  const inside = path.relative(fs.realpathSync(dir), fs.realpathSync(file));
-  return inside.startsWith('..') || path.isAbsolute(inside) ? [`入口页面 ${game.entry} 实际在游戏目录外面`] : [];
+function entry({ dir, game, files }) {
+  if (files.has(game.entry.normalize('NFC'))) return [];
+  const link = fs.lstatSync(path.join(dir, game.entry), { throwIfNoEntry: false })?.isSymbolicLink();
+  return [link ? `入口页面 ${game.entry} 是符号链接，请换成普通文件` : `找不到入口页面 ${game.entry}${whyMissing(files, game.entry)}`];
 }
 
 function license({ dir, game }) {
@@ -39,46 +56,89 @@ function license({ dir, game }) {
   return problems;
 }
 
+// 下面四项共用一次试玩
+const play = context => context.play ??= playGame(context.files, context.game.entry);
+
+async function portable(context) {
+  const { outside } = await play(context);
+  return outside.map(address => `用到了 ${address}，换一个目录就找不到，请改成游戏目录里的相对路径`);
+}
+
+async function firstFrame(context) {
+  const { picture } = await play(context);
+  return picture ? [] : ['10 秒内没有出画面，或者画面一直只有一种颜色'];
+}
+
+async function runtime(context) {
+  const { errors, missing } = await play(context);
+  return [...errors.map(message => `报错：${message}`), ...missing.map(name => `找不到文件 ${name}${whyMissing(context.files, name)}`)];
+}
+
+async function network(context) {
+  const { external } = await play(context);
+  const declared = new Set(context.game.network?.map(address => new URL(address).host));
+  return external.filter(host => !declared.has(host)).map(host => `访问了没有声明的 ${host}，请去掉，或写进 game.json 的 network`);
+}
+
 // 没有 run 的项目还没有实现。照样列进结果，避免把“没检查”当成“通过”。
 const checks = [
   { id: 'manifest', title: '游戏名片格式正确', run: manifest },
-  { id: 'entry', title: '入口页面存在', run: entry },
-  { id: 'license', title: '许可证允许别人修改和再发布', run: license },
-  { id: 'portable', title: '换一个网址目录也能运行' },
-  { id: 'first-frame', title: '10 秒内出画面' },
-  { id: 'runtime', title: '试玩时没有报错和缺失的文件' },
-  { id: 'network', title: '没有未声明的外部请求' },
+  { id: 'entry', title: '入口页面存在', needs: 'manifest', run: entry },
+  { id: 'license', title: '许可证允许别人修改和再发布', needs: 'manifest', run: license },
+  { id: 'portable', title: '换一个网址目录也能运行', needs: 'entry', run: portable },
+  { id: 'first-frame', title: '10 秒内出画面', needs: 'entry', run: firstFrame },
+  { id: 'runtime', title: '试玩时没有报错和缺失的文件', needs: 'entry', run: runtime },
+  { id: 'network', title: '没有未声明的外部请求', needs: 'entry', run: network },
   { id: 'secrets', title: '没有夹带密钥' }
 ];
 
-export function checkGame(directory) {
+// 报错和网址来自陌生代码，去掉控制字符，太长太多时只留前面的
+function tidy(problems) {
+  const lines = problems.map(problem => problem.replace(/\p{C}+/gu, ' ').slice(0, 300));
+  return lines.length > 10 ? [...lines.slice(0, 10), `另外还有 ${lines.length - 10} 个`] : lines;
+}
+
+async function runCheck({ needs, run }, context, results) {
+  if (!run) return { status: 'todo', problems: [] };
+  const blocker = results.find(({ id, status }) => id === needs && status !== 'passed');
+  if (blocker) return { status: 'skipped', problems: [`先解决“${blocker.title}”这一项`] };
+  try {
+    const problems = tidy(await run(context));
+    return { status: problems.length ? 'failed' : 'passed', problems };
+  } catch (error) {
+    if (!(error instanceof BrowserUnavailable)) throw error;
+    return { status: 'skipped', problems: tidy([error.message]) };
+  }
+}
+
+function summarize(results) {
+  const count = status => results.filter(r => r.status === status).length;
+  if (count('failed')) return '没有通过，请先处理标出来的问题。';
+  if (count('skipped')) return `有 ${count('skipped')} 项没有检查，还不能算通过。`;
+  return `已实现的 ${count('passed')} 项检查全部通过。${count('todo') ? `还有 ${count('todo')} 项没有实现，目前不能只凭这个结果发布。` : ''}`;
+}
+
+export async function checkGame(directory) {
   const dir = path.resolve(directory);
   if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${dir}`);
   const context = { dir };
-  const results = checks.map(({ id, title, run }) => {
-    if (!run) return { id, title, status: 'todo', problems: [] };
-    if (id !== 'manifest' && !context.game) return { id, title, status: 'skipped', problems: [] };
-    const problems = run(context);
-    return { id, title, status: problems.length ? 'failed' : 'passed', problems };
-  });
+  const results = [];
+  for (const check of checks) results.push({ id: check.id, title: check.title, ...await runCheck(check, context, results) });
   return {
     dir,
     title: context.game?.title ?? null,
     ok: results.every(({ status }) => status === 'passed' || status === 'todo'),
     complete: results.every(({ status }) => status === 'passed' || status === 'failed'),
+    summary: summarize(results),
     results
   };
 }
 
 const marks = { passed: '✓', failed: '✗', skipped: '-', todo: '·' };
-const notes = { skipped: '（先修好 game.json 才能检查）', todo: '（还没有实现）' };
+const notes = { skipped: '（没有检查）', todo: '（还没有实现）' };
 
-export function describeReport({ dir, ok, complete, results }) {
-  const count = status => results.filter(r => r.status === status).length;
-  return [
-    `检查目录：${dir}`,
-    ...results.flatMap(({ status, title, problems }) => [`${marks[status]} ${title}${notes[status] ?? ''}`, ...problems.map(p => `    ${p}`)]),
-    ok ? `已实现的 ${count('passed')} 项检查全部通过。` : '没有通过，请先处理上面标 ✗ 的项目。',
-    ...(ok && !complete ? [`还有 ${count('todo')} 项没有实现，目前不能只凭这个结果发布。`] : [])
-  ].join('\n');
-}
+export const describeReport = ({ dir, summary, results }) => [
+  `检查目录：${dir}`,
+  ...results.flatMap(({ status, title, problems }) => [`${marks[status]} ${title}${notes[status] ?? ''}`, ...problems.map(p => `    ${p}`)]),
+  summary
+].join('\n');

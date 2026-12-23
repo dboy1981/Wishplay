@@ -15,11 +15,11 @@
 
 Wishplay has two parts: a workbench that runs on the creator's computer, and an open-source game library on GitHub. Agents make the games, and Wishplay provides the tools, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** The foundation works today: the data formats, the first three publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Making, playtesting and publishing games are not built yet, and neither is the library.
+> **Early development.** The foundation works today: the data formats, seven of the eight local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Four of the checks run the game in an offline browser. The secret scan, making and publishing games, and the library are not built yet.
 
 ## Run from source
 
-You need Node.js 22.13+ and git.
+You need Node.js 22.13+ and git. Checking a game also needs Chrome or Edge.
 
 ```sh
 git clone https://github.com/dboy1981/Wishplay.git
@@ -40,6 +40,8 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 
 The command line and the workbench are in Chinese for now.
 
+Checks use the installed Chrome, or Edge if Chrome will not start. To use a browser in another location, set `WISHPLAY_BROWSER` to the full path of its executable.
+
 ## Connect an agent
 
 Wishplay offers its tools to agents over MCP (stdio). Add this to your MCP client, using the full path on your computer:
@@ -55,7 +57,7 @@ Wishplay offers its tools to agents over MCP (stdio). Add this to your MCP clien
 }
 ```
 
-There is one tool so far. `publish_check` checks a game folder. It only reads files and does not run the game.
+There is one tool so far. `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths and requests to other sites.
 
 ## What a game needs
 
@@ -81,7 +83,7 @@ The game folder needs an entry page, the full license text and a `game.json`:
 }
 ```
 
-`publishers` lists the GitHub users who may register the game. If the game needs the network, list the sites it contacts in `network`, for example `["https://example.com"]`. See [game.schema.json](packages/formats/game.schema.json) for every field.
+`publishers` lists the GitHub users who may register the game. If the game needs the network, list the sites it contacts in `network`, for example `["https://example.com"]`. Checks run offline, so the game must still start without those sites. See [game.schema.json](packages/formats/game.schema.json) for every field.
 
 ## Built on open source
 
@@ -95,7 +97,7 @@ These five tools are registered in [upstreams.yaml](upstreams.yaml), locked to e
 | [Blockbench](https://github.com/JannisX11/blockbench) | 3D models | GPL-3.0-or-later |
 | [jsfxr](https://github.com/chr15m/jsfxr) | Sound effects | Unlicense |
 
-The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod) and [spdx-license-list](https://github.com/sindresorhus/spdx-license-list).
+The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list) and [Playwright](https://github.com/microsoft/playwright).
 
 ## License
 

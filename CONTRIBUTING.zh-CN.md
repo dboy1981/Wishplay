@@ -44,7 +44,7 @@
 
 ## 本地构建与测试
 
-需要 Node.js 22.13+ 和 git。
+需要 Node.js 22.13+、git，以及 Chrome 或 Edge。部分测试会用浏览器打开样本游戏，全程不联网。
 
 ```sh
 npm ci --ignore-scripts

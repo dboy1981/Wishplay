@@ -1,0 +1,108 @@
+// 要用浏览器运行的四项检查。需要 Chrome 或 Edge，全程不联网。
+import assert from 'node:assert/strict';
+import dgram from 'node:dgram';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { checkGame } from '../packages/checks/index.js';
+import { copyGame } from './helpers.js';
+
+// 好样本后面接上一段脚本，得到要试的游戏
+function gameWith(t, script, edit) {
+  const dir = copyGame(t, edit);
+  fs.appendFileSync(path.join(dir, 'game.js'), script);
+  return dir;
+}
+
+const checked = async dir => Object.fromEntries((await checkGame(dir)).results.map(({ id, status, problems }) => [id, { status, problems }]));
+const passed = { status: 'passed', problems: [] };
+
+// 同时跑 3 条，慢的排在前面。一起打开太多浏览器，容易遇到没有反应的
+describe('要运行游戏的检查', { concurrency: 3 }, () => {
+  test('中途卡死', async t => {
+    const { runtime, ...rest } = await checked(gameWith(t, "canvas.addEventListener('pointerdown', () => { for (;;); });"));
+    assert.deepEqual(runtime, { status: 'failed', problems: ['报错：页面卡住了，点击和按键都没有反应'] });
+    assert.deepEqual(rest['first-frame'], passed);
+  });
+
+  test('画布一直全黑，页面别处先有了字也不算出画面', async t => {
+    const dir = copyGame(t);
+    fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><p>Loading</p><script>
+      setTimeout(() => {
+        const canvas = document.body.appendChild(document.createElement('canvas'));
+        canvas.style = 'background: #000; border: 4px solid red';
+      }, 1000);
+    </script>`);
+    const result = await checked(dir);
+    assert.deepEqual(result['first-frame'], { status: 'failed', problems: ['10 秒内没有出画面，或者画面一直只有一种颜色'] });
+  });
+
+  test('素材用了绝对路径，或跑到游戏目录外面', async t => {
+    const { portable, runtime } = await checked(gameWith(t, "new Image().src = '/assets/lamp.png'; new Image().src = '../shared.png';"));
+    assert.deepEqual(portable, {
+      status: 'failed',
+      problems: ['/assets/lamp.png', '../shared.png'].map(address => `用到了 ${address}，换一个目录就找不到，请改成游戏目录里的相对路径`)
+    });
+    assert.deepEqual(runtime, passed);
+  });
+
+  test('没有画布、只有小装饰的网页游戏能通过，浏览器自己发的请求不算', async t => {
+    const dir = copyGame(t);
+    fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><canvas width="100" height="100"></canvas><form action="next.html">
+      <input name="name" autocomplete="name"><input name="email" type="email" autocomplete="email"><input name="password" type="password">
+      <a href="https://link.example/" style="position: fixed; inset: 0"></a></form>`);
+    const { secrets, ...rest } = await checked(dir);
+    assert.deepEqual(Object.values(rest), Array(7).fill(passed));
+  });
+
+  test('没接住的报错和缺失的文件', async t => {
+    const dir = gameWith(t, `
+      for (const name of ['none.png', 'lamp.png', 'node_modules/x/a.png', '%E7%81%AF.png']) new Image().src = name;
+      addEventListener('keydown', () => { throw Error('按键出错\\u001b[31m'); });
+      Promise.reject(Error('没有接住'));
+    `);
+    fs.writeFileSync(path.join(dir, 'Lamp.png'), '');
+    fs.writeFileSync(path.join(dir, '灯.png'), '');
+    fs.mkdirSync(path.join(dir, 'node_modules', 'x'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'node_modules', 'x', 'a.png'), '');
+    const { runtime, portable } = await checked(dir);
+    assert.equal(runtime.status, 'failed');
+    assert.deepEqual(runtime.problems.toSorted(), [
+      '报错：没有接住',
+      '报错：按键出错 [31m',
+      '找不到文件 none.png',
+      '找不到文件 lamp.png，只有大小写不同的 Lamp.png，放到网上会打不开',
+      '找不到文件 node_modules/x/a.png，node_modules 和点开头的文件不会发布，请换个位置'
+    ].toSorted());
+    assert.deepEqual(portable, passed);
+  });
+
+  test('游戏连不上外部网站，也碰不到这台电脑上的其他服务', async t => {
+    let hits = 0;
+    const service = http.createServer((request, response) => response.end(`${++hits}`)).listen(0, '127.0.0.1');
+    const stun = dgram.createSocket('udp4', () => hits++).bind(0, '127.0.0.1');
+    t.after(() => { service.close(); stun.close(); });
+    await Promise.all([once(service, 'listening'), once(stun, 'listening')]);
+    const local = `127.0.0.1:${service.address().port}`;
+
+    const dir = gameWith(t, `
+      const quiet = address => fetch(address).catch(() => {});
+      quiet('https://declared.example/');
+      quiet('https://fetch.example/');
+      quiet('http://${local}/');
+      new WebSocket('wss://socket.example/');
+      new Worker(URL.createObjectURL(new Blob(["fetch('https://worker.example/').catch(() => {})"])));
+      const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${stun.address().port}' }] });
+      peer.createDataChannel('x');
+      peer.createOffer().then(offer => peer.setLocalDescription(offer));
+    `, game => { game.network = ['https://declared.example']; });
+    const { network, runtime } = await checked(dir);
+    assert.equal(network.status, 'failed');
+    assert.deepEqual(network.problems.toSorted(), ['fetch.example', local, 'socket.example', 'worker.example']
+      .map(host => `访问了没有声明的 ${host}，请去掉，或写进 game.json 的 network`).toSorted());
+    assert.deepEqual(runtime, passed);
+    assert.equal(hits, 0);
+  });
+});

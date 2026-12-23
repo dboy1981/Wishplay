@@ -20,7 +20,7 @@ const commands = {
   async check({ json }, dir) {
     if (!dir) throw Error(usage);
     const { checkGame, describeReport } = await import('../packages/checks/index.js');
-    const report = checkGame(dir);
+    const report = await checkGame(dir);
     console.log(json ? JSON.stringify(report, null, 2) : describeReport(report));
     if (!report.ok) process.exitCode = 1;
   },

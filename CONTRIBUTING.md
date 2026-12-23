@@ -44,7 +44,7 @@ Changes reach `main` through pull requests that a maintainer approves. Maintaine
 
 ## Local setup, build and test
 
-You need Node.js 22.13+ and git.
+You need Node.js 22.13+, git, and Chrome or Edge. Some tests open sample games in the browser, always offline.
 
 ```sh
 npm ci --ignore-scripts

@@ -15,11 +15,11 @@
 
 如意由两部分组成：跑在创作者电脑上的工作台，和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供工具、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
 
-> **目前处于早期开发阶段。** 已经能用的是基础部分：数据格式、前三项发布前检查、本机工作台页面、给智能体用的一个 MCP 工具，以及五个开源工具的源码编译。制作、试玩、发布游戏和资源库都还没有做。
+> **目前处于早期开发阶段。** 已经能用的是基础部分：数据格式、八项本机检查里的七项、本机工作台页面、给智能体用的一个 MCP 工具，以及五个开源工具的源码编译。其中四项检查会在断网的浏览器里运行游戏。密钥扫描、制作和发布游戏、资源库都还没有做。
 
 ## 从源码运行
 
-需要 Node.js 22.13+ 和 git。
+需要 Node.js 22.13+ 和 git。检查游戏还需要 Chrome 或 Edge。
 
 ```sh
 git clone https://github.com/dboy1981/Wishplay.git
@@ -38,6 +38,8 @@ npm start
 | `npm run build:upstream -- piskel` | 从锁定的源码编译其中一个工具 |
 | `npm test` | 运行测试 |
 
+检查时用电脑上已装的 Chrome，打不开就换 Edge。浏览器装在别的位置时，把 `WISHPLAY_BROWSER` 设成它的可执行文件的完整路径。
+
 ## 接入智能体
 
 如意通过 MCP（stdio）把工具提供给智能体。在 MCP 客户端里加入下面的配置，路径换成你电脑上的完整路径：
@@ -53,7 +55,7 @@ npm start
 }
 ```
 
-目前有一个工具：`publish_check`，检查一个游戏目录，只读取文件，不运行游戏。
+目前有一个工具：`publish_check`，检查一个游戏目录。它在断网、开着沙箱的浏览器里打开游戏，点一下、按几个键，然后报告有没有黑屏、报错、缺失的文件、绝对路径和外部请求。
 
 ## 游戏要满足什么
 
@@ -79,7 +81,7 @@ npm start
 }
 ```
 
-`publishers` 写允许登记这个游戏的 GitHub 用户名。游戏需要联网时，用 `network` 列出会访问的网址，例如 `["https://example.com"]`。完整字段见 [game.schema.json](packages/formats/game.schema.json)。
+`publishers` 写允许登记这个游戏的 GitHub 用户名。游戏需要联网时，用 `network` 列出会访问的网址，例如 `["https://example.com"]`。检查全程断网，所以连不上这些网址时，游戏也要能正常打开。完整字段见 [game.schema.json](packages/formats/game.schema.json)。
 
 ## 用到的开源项目
 
@@ -93,7 +95,7 @@ npm start
 | [Blockbench](https://github.com/JannisX11/blockbench) | 三维模型 | GPL-3.0-or-later |
 | [jsfxr](https://github.com/chr15m/jsfxr) | 音效 | Unlicense |
 
-平台自身使用 [Hono](https://github.com/honojs/hono)、[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)、[Ajv](https://github.com/ajv-validator/ajv)、[yaml](https://github.com/eemeli/yaml)、[Zod](https://github.com/colinhacks/zod) 和 [spdx-license-list](https://github.com/sindresorhus/spdx-license-list)。
+平台自身使用 [Hono](https://github.com/honojs/hono)、[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)、[Ajv](https://github.com/ajv-validator/ajv)、[yaml](https://github.com/eemeli/yaml)、[Zod](https://github.com/colinhacks/zod)、[spdx-license-list](https://github.com/sindresorhus/spdx-license-list) 和 [Playwright](https://github.com/microsoft/playwright)。
 
 ## 许可证
 

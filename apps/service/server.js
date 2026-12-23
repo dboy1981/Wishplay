@@ -47,7 +47,7 @@ export async function startService({ port = 0 } = {}) {
     const { dir } = await c.req.json().catch(() => null) ?? {};
     if (typeof dir !== 'string' || !path.isAbsolute(dir)) return c.json({ error: '请填写游戏目录的完整路径' }, 400);
     try {
-      return c.json(checkGame(dir));
+      return c.json(await checkGame(dir));
     } catch (error) {
       return c.json({ error: error.message }, 400);
     }

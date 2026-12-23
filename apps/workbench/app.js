@@ -30,11 +30,7 @@ function notify(message = '') {
 
 const labels = { passed: '通过', failed: '没通过', skipped: '没检查', todo: '还没做' };
 
-function showReport({ ok, complete, results }) {
-  const todo = results.filter(({ status }) => status === 'todo').length;
-  const summary = !ok ? '没有通过，请先处理下面标出的问题。'
-    : complete ? '全部通过。'
-    : `已实现的检查全部通过。还有 ${todo} 项没有实现，目前不能只凭这个结果发布。`;
+function showReport({ ok, summary, results }) {
   $('report').replaceChildren(
     element('p', { className: ok ? 'summary' : 'summary failed' }, summary),
     element('ul', {}, ...results.map(({ title, status, problems }) => element('li', {},
@@ -49,10 +45,11 @@ $('check').addEventListener('submit', async event => {
   const button = event.submitter;
   button.disabled = true;
   notify();
-  $('report').replaceChildren();
+  $('report').replaceChildren(element('p', { className: 'summary' }, '正在检查，会试玩几秒……'));
   try {
     showReport(await api('/api/check', { dir: $('dir').value.trim() }));
   } catch (error) {
+    $('report').replaceChildren();
     notify(error.message);
   } finally {
     button.disabled = false;

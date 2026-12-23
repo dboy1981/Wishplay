@@ -11,13 +11,13 @@ function createServer() {
 
   server.registerTool('publish_check', {
     title: '发布前检查',
-    description: '检查一个本地 HTML 游戏目录能不能发布。只读取文件，不运行游戏。目录里要有 game.json、入口页面和许可证文件。结果里标为 todo 的项目还没有实现，不能当成通过。',
+    description: '检查一个本地 HTML 游戏目录能不能发布。目录里要有 game.json、入口页面和许可证文件。会在断网的浏览器里打开游戏，点一下画面、按几个键，看有没有画面、报错、缺失的文件和外部请求，一般要几秒。电脑上要装 Chrome 或 Edge。结果里标为 todo 的还没有实现，标为 skipped 的没有检查，都不能当成通过。',
     inputSchema: z.object({
       dir: z.string().refine(path.isAbsolute, '请传完整路径').describe('游戏目录的完整路径')
     }),
     annotations: { readOnlyHint: true, openWorldHint: false }
-  }, ({ dir }) => {
-    const report = checkGame(dir);
+  }, async ({ dir }) => {
+    const report = await checkGame(dir);
     return { content: [{ type: 'text', text: describeReport(report) }], structuredContent: report };
   });
 

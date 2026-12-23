@@ -32,6 +32,13 @@ test('命令行：检查结果决定退出码', t => {
   assert.match(bad.stdout, /✗ 游戏名片格式正确\n {4}title：缺少这一项/);
 });
 
+test('命令行：打不开浏览器时，要试玩的几项标为没检查，不算通过', t => {
+  const { status, stdout } = run(['check', goodGame], { env: { ...process.env, WISHPLAY_BROWSER: path.join(tempDir(t), 'nope') } });
+  assert.equal(status, 1);
+  assert.match(stdout, /✓ 许可证.*\n- 换一个网址目录也能运行（没有检查）\n {4}打不开浏览器，请确认装了 Chrome 或 Edge/);
+  assert.match(stdout, /有 4 项没有检查，还不能算通过。$/m);
+});
+
 test('命令行：启动工作台后，打印的链接能用', { timeout: 20_000 }, async t => {
   const child = spawn(process.execPath, [bin], { stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(() => child.kill());
@@ -42,7 +49,7 @@ test('命令行：启动工作台后，打印的链接能用', { timeout: 20_000
   assert.equal((await response.json()).version, pkg.version);
 });
 
-test('智能体通过 MCP 能找到并使用发布前检查', { timeout: 20_000 }, async t => {
+test('智能体通过 MCP 能找到并使用发布前检查', { timeout: 60_000 }, async t => {
   const client = new Client({ name: 'wishplay-test', version: '1.0.0' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'] }));
   t.after(() => client.close());
