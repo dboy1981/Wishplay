@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -73,13 +75,31 @@ test('命令行：用模板新建游戏，再打开试玩', { timeout: 20_000 },
   assert.match(await (await fetch(url)).text(), /<title>守夜人<\/title>/);
 });
 
-test('智能体通过 MCP 新建游戏、做发布前检查', { timeout: 60_000 }, async t => {
+test('智能体断开以后，预览跟着关掉，进程自己退出', { timeout: 20_000 }, async t => {
+  const child = spawn(process.execPath, [bin, 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  t.after(() => child.kill());
+  const answers = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const send = message => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+  async function ask(method, params) {
+    send({ id: method, method, params });
+    return JSON.parse((await answers.next()).value).result;
+  }
+  await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'wishplay-test', version: '1.0.0' } });
+  send({ method: 'notifications/initialized' });
+  const { content: [{ text: url }] } = await ask('tools/call', { name: 'preview', arguments: { dir: goodGame } });
+  assert.equal((await fetch(url)).status, 200);
+  child.stdin.end();
+  assert.deepEqual(await once(child, 'exit'), [0, null]);
+  await assert.rejects(fetch(url));
+});
+
+test('智能体通过 MCP 新建游戏、打开预览、做发布前检查', { timeout: 60_000 }, async t => {
   const client = new Client({ name: 'wishplay-test', version: '1.0.0' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'] }));
   t.after(() => client.close());
 
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations.readOnlyHint]), [['project_create', false], ['publish_check', true]]);
+  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations.readOnlyHint]), [['project_create', false], ['preview', true], ['publish_check', true]]);
 
   const dir = path.join(tempDir(t), 'game');
   const create = options => client.callTool({ name: 'project_create', arguments: { dir, template: '2d', title: '新游戏', ...options } });
@@ -91,6 +111,15 @@ test('智能体通过 MCP 新建游戏、做发布前检查', { timeout: 60_000 
     assert.equal(bad.isError, true, String(expected));
     assert.match(bad.content[0].text, expected);
   }
+
+  // 没有的目录打不开，建好以后就可以；同一个目录一直是同一个链接
+  const preview = async dir => (await client.callTool({ name: 'preview', arguments: { dir } })).content[0].text;
+  assert.match(await preview(`${dir}2`), /找不到游戏目录/);
+  await create({ dir: `${dir}2`, title: '第二个' });
+  const url = await preview(`${dir}2`);
+  assert.match(await (await fetch(url)).text(), /<title>第二个<\/title>/);
+  assert.equal(await preview(path.join(dir, '..', 'game2')), url);
+  assert.notEqual(await preview(dir), url);
 
   const call = dir => client.callTool({ name: 'publish_check', arguments: { dir } });
   const good = await call(goodGame);

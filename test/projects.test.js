@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { publicFiles } from '../packages/checks/index.js';
+import { openBrowser } from '../packages/checks/play.js';
 import { createGame, previewGame, templates } from '../packages/projects/index.js';
 import { copyGame, raw, root, tempDir } from './helpers.js';
 
@@ -91,6 +92,36 @@ test('预览只提供会发布的文件，只认自己的地址', async t => {
   // 改了文件，刷新就是新的
   fs.writeFileSync(path.join(dir, 'index.html'), '改过了');
   assert.equal(await (await fetch(site.url)).text(), '改过了');
+});
+
+test('预览开着的时候改了文件，页面自己刷新', { timeout: 60_000 }, async t => {
+  const dir = copyGame(t);
+  // 页面只准运行自己网站上的脚本，刷新用的那一行也不能被拦下
+  const write = title => fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'self'"><title>${title}</title><iframe src="inner.html"></iframe>`);
+  write('first');
+  for (const name of ['inner.html', 'favicon.ico']) fs.writeFileSync(path.join(dir, name), name);
+  const site = await previewGame(dir);
+  t.after(() => site.close());
+  const { browser, page } = await openBrowser(async browser => ({ browser, page: await browser.newPage() }));
+  t.after(() => browser.close());
+  const problems = [];
+  page.on('console', message => problems.push(message.text()));
+  let loads = 0;
+  page.on('load', () => { loads += 1; });
+
+  await page.goto(site.url, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1_500);
+  assert.deepEqual([await page.title(), loads], ['first', 1]); // 没改就不刷新
+  write('second');
+  await page.waitForFunction(() => document.title === 'second');
+  fs.mkdirSync(path.join(dir, 'assets', 'new'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'assets', 'new', 'lamp.txt'), 'lamp'); // 别的文件也算
+  while (loads < 3) await page.waitForEvent('load');
+  fs.writeFileSync(path.join(dir, '.env'), 'SECRET'); // 不会发布的不算
+  await page.waitForTimeout(1_500);
+  assert.equal(loads, 3);
+  assert.deepEqual(problems, []);
+  assert.doesNotMatch(await (await fetch(site.url)).text(), /reload/); // 不是浏览器打开的页面，拿到的还是原文件
 });
 
 test('入口页面写在别处时，预览打开的就是那一页', async t => {

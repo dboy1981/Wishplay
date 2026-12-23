@@ -10,7 +10,7 @@ wishplay new <新目录>                用模板新建一个能直接玩的游�
     [--template 2d|3d]               2d 用 Phaser，3d 用 Three.js，默认 2d
     [--title 标题]                   默认用目录的名字
     [--author GitHub用户名]          写进许可证和游戏名片，不写就先空着
-wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，改了代码刷新就能看到
+wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，改了代码页面会自己刷新
     [--port 端口]
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
 wishplay entry <作者/仓库>           从 GitHub 上已经公开的版本生成登记条目
@@ -45,7 +45,7 @@ const commands = {
     if (!dir) throw Error(usage);
     const { previewGame } = await import('../packages/projects/index.js');
     const { url } = await previewGame(dir, { port: portNumber(port) });
-    console.log(`在这台电脑的浏览器里打开：\n${url}\n改了代码，刷新就能看到。按 Ctrl+C 停止。`);
+    console.log(`在这台电脑的浏览器里打开：\n${url}\n改了代码，页面会自己刷新。按 Ctrl+C 停止。`);
   },
   async check({ json }, dir) {
     if (!dir) throw Error(usage);

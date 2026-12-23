@@ -1,11 +1,14 @@
 // 做游戏用的两件事：用模板新建一个游戏，在本机打开试玩。
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createAdaptorServer } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
+import { getMimeType } from 'hono/utils/mime';
 import { tryDecode } from 'hono/utils/url';
 import { publicFiles } from '../checks/index.js';
 import { gameProblems, placeholderAuthor } from '../formats/index.js';
@@ -64,7 +67,32 @@ function entryPage(files) {
   }
 }
 
-// 在本机打开游戏目录，改了代码刷新就能看到。只监听 127.0.0.1，原样提供文件，不往游戏里加东西。
+// 会发布的文件现在是什么样，改过就会变。正好有文件在增减、没读成时返回 null
+function fingerprint(dir) {
+  try {
+    const hash = createHash('sha256');
+    for (const [name, file] of publicFiles(dir)) {
+      const { size, mtimeMs } = fs.statSync(file);
+      hash.update(`${name}\n${size} ${mtimeMs}\n`);
+    }
+    return hash.digest('hex');
+  } catch {
+    return null;
+  }
+}
+
+// 在页面里运行：每秒问一次文件改了没有，改了就刷新。
+// 不用一直连着的推送：浏览器对一个网站最多同时连 6 个，自动化工具也常要等网络安静下来才算打开完
+const reloader = `const { search } = new URL(import.meta.url);
+const timer = setInterval(async () => {
+  const answer = await fetch('/.wishplay/changed' + search).catch(() => null);
+  if (!await answer?.json()) return;
+  clearInterval(timer);
+  location.reload();
+}, 1000);
+`;
+
+// 在本机打开游戏目录，改了代码页面会自己刷新。只监听 127.0.0.1，不改游戏的文件。
 // 能读到的和发布出去的一样多，大小写写错、放在 node_modules 里的，在这里就会打不开
 export async function previewGame(directory, { port = 0 } = {}) {
   const dir = path.resolve(directory);
@@ -75,12 +103,28 @@ export async function previewGame(directory, { port = 0 } = {}) {
 
   const app = new Hono();
   let host;
+  app.use(async (c, next) => {
+    if (c.req.header('host') !== host) return c.text(`请用 http://${host} 打开`, 403); // 防止别的网站借浏览器来读
+    c.header('cache-control', 'no-store');
+    await next();
+  });
+  // 点开头的文件不会发布，所以这两个地址不会和游戏的文件重名
+  app.get('/.wishplay/reload.js', c => c.body(reloader, 200, { 'content-type': 'text/javascript' }));
+  app.get('/.wishplay/changed', async c => {
+    const now = fingerprint(dir);
+    if (!now || now === c.req.query('since')) return c.json(false);
+    await sleep(200);
+    return c.json(now === fingerprint(dir)); // 还在变就是没写完，下次再问
+  });
   app.get('*', async (c, next) => {
-    if (c.req.header('host') !== host) return c.text('请用终端里打印的链接打开', 403); // 防止别的网站借浏览器来读
     const name = tryDecode(new URL(c.req.url).pathname.slice(1), decodeURIComponent).replace(/(^|\/)$/, '$1index.html');
     const file = publicFiles(dir).get(name.normalize('NFC'));
-    c.header('cache-control', 'no-store');
-    return file ? serveStatic({ path: file })(c, next) : c.notFound();
+    if (!file) return c.notFound();
+    const type = getMimeType(file);
+    // 只有浏览器打开的页面才在末尾带上刷新用的那一行，其他情况原样提供
+    if (!type?.startsWith('text/html') || !/^(document|iframe)$/.test(c.req.header('sec-fetch-dest'))) return serveStatic({ path: file })(c, next);
+    const since = fingerprint(dir);
+    return c.body(Buffer.concat([fs.readFileSync(file), Buffer.from(`\n<script type="module" async src="/.wishplay/reload.js?since=${since}"></script>\n`)]), 200, { 'content-type': type });
   });
 
   const server = createAdaptorServer(app);

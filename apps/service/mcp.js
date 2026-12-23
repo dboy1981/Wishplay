@@ -5,11 +5,18 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import pkg from '../../package.json' with { type: 'json' };
 import { checkGame, describeReport } from '../../packages/checks/index.js';
-import { createGame, templates } from '../../packages/projects/index.js';
+import { createGame, previewGame, templates } from '../../packages/projects/index.js';
 
 function createServer() {
   const server = new McpServer({ name: 'wishplay', title: '如意 Wishplay', version: pkg.version });
   const fullPath = z.string().refine(path.isAbsolute, '请传完整路径');
+  const gameDir = fullPath.describe('游戏目录的完整路径');
+
+  // 打开过的预览。同一个目录只开一个，智能体断开时全部关掉，不然进程退不出去
+  const previews = new Map();
+  server.server.onclose = async () => {
+    for (const site of await Promise.allSettled(previews.values())) site.value?.close();
+  };
 
   server.registerTool('project_create', {
     title: '用模板新建游戏',
@@ -25,12 +32,26 @@ function createServer() {
     content: [{ type: 'text', text: `建好了：${createGame(dir, options)}\n先读里面的 AGENTS.md，再开始改。${options.author ? '' : '\n还没有写作者，发布前要补上他们的 GitHub 用户名。'}` }]
   }));
 
+  server.registerTool('preview', {
+    title: '在本机打开游戏',
+    description: '返回一个链接，在这台电脑的浏览器里打开就能玩，改了代码页面会自己刷新。能打开的文件和发布出去的一样多，大小写写错、放在 node_modules 里的会打不开。同一个目录一直是同一个链接，智能体断开以后就失效。用户在手机或别的电脑上时打不开这个链接，改用 playtest 截图给用户看。',
+    inputSchema: z.object({ dir: gameDir }),
+    annotations: { readOnlyHint: true, openWorldHint: false }
+  }, async ({ dir }) => {
+    const key = path.resolve(dir);
+    if (!previews.has(key)) previews.set(key, previewGame(key));
+    try {
+      return { content: [{ type: 'text', text: (await previews.get(key)).url }] };
+    } catch (error) {
+      previews.delete(key); // 没开成的不留着，改好以后可以再试
+      throw error;
+    }
+  });
+
   server.registerTool('publish_check', {
     title: '发布前检查',
     description: '检查一个本地 HTML 游戏目录能不能发布。目录里要有 game.json、入口页面和许可证文件。会在断网的浏览器里打开游戏，点一下画面、按几个键，看有没有画面、报错、缺失的文件和外部请求，有没有让人复制命令去运行。还会找有没有夹带密钥，一般要几秒。电脑上要装 Chrome 或 Edge。结果里标为 skipped 的没有检查，不能当成通过。',
-    inputSchema: z.object({
-      dir: fullPath.describe('游戏目录的完整路径')
-    }),
+    inputSchema: z.object({ dir: gameDir }),
     annotations: { readOnlyHint: true, openWorldHint: false }
   }, async ({ dir }) => {
     const report = await checkGame(dir);
