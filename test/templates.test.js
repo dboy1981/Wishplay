@@ -79,18 +79,18 @@ test('说明里提到的文件都在', () => {
   }
 });
 
-test('2D 地图：每一行一样长，走不出去，八盏灯都走得到', () => {
-  const { width, height, solid, start, lamps } = buildMap();
-  assert.deepEqual([...new Set(solid.map(row => row.length))], [width]);
-  assert.ok(solid.every((row, y) => row.every((blocked, x) => blocked || (x > 0 && y > 0 && x < width - 1 && y < height - 1))), '最外面一圈有缺口');
-
-  const cell = ({ x, y }) => `${x >> 4},${y >> 4}`;
-  const reached = new Set([cell(start)]);
-  for (const place of reached) { // 新走到的格子会接着往下找
-    const [x, y] = place.split(',').map(Number);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!solid[y + dy][x + dx]) reached.add(`${x + dx},${y + dy}`);
-  }
-  assert.deepEqual(lamps.map(lamp => reached.has(cell(lamp))), Array(8).fill(true));
+test('2D 地图：有八盏灯；写错了会说出在哪一格', () => {
+  assert.equal(buildMap().lamps.length, 8);
+  const map = row => buildMap(['######', row, '######']);
+  assert.equal(map('#@hL.#').lamps.length, 1);
+  for (const [row, expected] of [
+    ['#@hL#', '地图第 2 行有 5 格，第 1 行有 6 格，要一样长'],
+    ['#@h?L#', '地图第 2 行第 4 格的 ? 没有写是什么'],
+    ['#@hLH#', '地图第 2 行第 5 格的 H 伸到了地图外面，它宽 4 格、高 3 格'],
+    ['#.hL.#', '地图里没有 @'],
+    ['#@hL..', '地图第 2 行第 6 格在最外面一圈，要写成走不过去的 #'],
+    ['#@h#L#', '地图第 2 行第 5 格的灯走不到']
+  ]) assert.throws(() => map(row), { message: expected });
 });
 
 // 从一块浮台出发，等 wait 秒，往目标走。走到边上，或者走了 lead 秒就跳，往下落时可以再跳一次。做到了返回 true
@@ -136,6 +136,27 @@ test('3D 关卡：从起点一路跳得到终点，12 枚金币都捡得到', ()
   assert.deepEqual(coins.map((_, i) => [...reached].some(from => can(from, run => run.coins[i], run => run.coins[i].takenAt !== null))), Array(12).fill(true));
 });
 
+// 在游戏页面里运行：数字都换成两位数，提示换成最长的一句，最后打开的面板写着新纪录
+function fill() {
+  const long = { time: '12:34', result: '123.4', best: '比上次最快的 145.6 秒还快！' };
+  for (const item of document.querySelectorAll('[data-show]')) item.textContent = long[item.dataset.show] ?? '12';
+  document.getElementById('say').textContent = '影子追来了！躲到灯旁边，或者冲刺穿过去';
+}
+
+// 在游戏页面里运行：看得见的文字和按钮有没有伸到屏幕外面、互相压住，按钮够不够大
+function findMess() {
+  const visible = (root, selector) => [...root?.querySelectorAll(selector) ?? []].filter(item => item.checkVisibility());
+  const panel = [...document.querySelectorAll('dialog[open]')].at(-1);
+  return [visible(document, '#hud > *, #say, #action'), visible(panel, 'h1, h2, p, button')].flatMap(items => {
+    const boxes = items.map(item => ({ name: item.ariaLabel || item.textContent.trim(), button: item.matches('button'), ...item.getBoundingClientRect().toJSON() }));
+    return boxes.flatMap(({ name, button, left, top, right, bottom, width, height }, i) => [
+      ...left < 0 || top < 0 || right > innerWidth || bottom > innerHeight ? [`${name} 伸到屏幕外面`] : [],
+      ...button && Math.min(width, height) < 43.9 ? [`${name} 太小`] : [],
+      ...boxes.slice(i + 1).filter(other => left < other.right && other.left < right && top < other.bottom && other.top < bottom).map(other => `${name} 压住 ${other.name}`)
+    ]);
+  });
+}
+
 describe('新建的游戏', { concurrency: 2 }, () => {
   // 没有显卡的电脑一秒只有几帧，所以步骤里都写等到什么结果，不数时间
   for (const template of ['2d', '3d']) {
@@ -145,6 +166,42 @@ describe('新建的游戏', { concurrency: 2 }, () => {
       assert.deepEqual(report.runs.map(({ screen }) => screen), ['computer', 'phone']);
     });
   }
+
+  for (const template of ['2d', '3d']) {
+    test(`${template.toUpperCase()}：小屏手机横着竖着都摆得下，暂停时收起动作按钮`, async t => {
+      const game = createGame(path.join(tempDir(t), '试玩'), { template, title: '试玩', author: 'octocat' });
+      const look = [{ run: `(${fill})()` }, { run: `(${findMess})()` }, { turn: true, run: `(${findMess})()` }, { turn: true }];
+      const open = panel => ({ run: `document.getElementById('${panel}').showModal()` });
+      const panels = [...read(template, 'index.html').matchAll(/<dialog id="(won|lost)"/g)].map(([, id]) => id);
+      const report = await playtest(game, { screen: 'phone-small', out: tempDir(t), steps: [
+        { until: "state.phase === 'ready'" }, ...look,
+        { tap: '#start button', until: "state.phase === 'playing' && document.querySelector('#action').checkVisibility()" }, ...look,
+        { tap: '[data-do=pause]', until: "state.phase === 'paused' && !document.querySelector('#action').checkVisibility()" }, ...look,
+        ...panels.flatMap(panel => [open(panel), ...look])
+      ] });
+      assert.equal(report.ok, true, describePlaytest(report));
+      const { returned } = report.runs[0];
+      assert.equal(returned.length, 2 * (3 + panels.length));
+      assert.deepEqual(returned.flatMap(({ value }) => value), []);
+    });
+  }
+
+  test('2D：画布跟着窗口变大变小，不露出地图外面；看得到整张地图；上一局的提示不留到下一局', async t => {
+    const game = createGame(path.join(tempDir(t), '试玩'), { template: '2d', title: '试玩', author: 'octocat' });
+    // 又窄又长的，和放大倍数正好是 1 的
+    const windows = [[300, 900], [340, 300], [330, 340]].map(([width, height]) => ({
+      run: `Object.assign(document.getElementById('game').style, { inset: '0 auto auto 0', width: '${width}px', height: '${height}px' }); undefined`,
+      until: `(canvas => canvas.clientWidth === ${width} && canvas.clientHeight === ${height} && canvas.width <= 40 * 16 && canvas.height <= 36 * 16)(document.querySelector('#game canvas'))`
+    }));
+    const report = await playtest(game, { screen: 'computer', out: tempDir(t), steps: [
+      { until: "state.phase === 'ready'" }, ...windows,
+      { press: 'Enter', until: "document.querySelector('#say').classList.contains('on')" },
+      { press: 'Escape', until: "state.phase === 'paused'" },
+      { tap: '#paused [data-do=start]', until: "state.phase === 'playing' && !document.querySelector('#say').classList.contains('on')", seconds: 1 },
+      { run: 'window.__GAME__.overview()', until: 'document.body.children.length === 1' }
+    ] });
+    assert.equal(report.ok, true, describePlaytest(report));
+  });
 
   test('2D：写了作者就能通过全部检查', async t => {
     const report = await checkGame(createGame(path.join(tempDir(t), '新游戏'), { template: '2d', title: '新游戏', author: 'octocat' }));

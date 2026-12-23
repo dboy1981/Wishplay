@@ -56,6 +56,7 @@ export function createShell({ start, pause, resume, mute }) {
     start() {
       if (phase === 'loading' || phase === 'playing') return;
       close();
+      speech.classList.remove('on'); // 上一局的提示不留到这一局
       enter('playing');
       start();
     },

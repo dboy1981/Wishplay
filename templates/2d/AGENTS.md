@@ -9,7 +9,7 @@
 | `design.md` | 一页设计：玩法、操作、胜负、美术方向。改玩法之前先改它 |
 | `src/map.js` | 地图，一个字符是一格。图块编号也在这里 |
 | `src/night.js` | 玩法。速度、心的数量、灯照多远，都在最上面的 `rules` 里 |
-| `src/tiles.js` | 把地图拼成图块，改地图不用动它 |
+| `src/tiles.js` | 把地图拼成图块，地图写错了就报错。只换地图不用动它；多加一种东西，例如钥匙，要在这里记下它的位置 |
 | `src/main.js` | 入口，把引擎、操作、面板和玩法接在一起 |
 | `src/controls.js` | 键盘和触屏操作 |
 | `src/shell.js` | 开始、暂停和结束面板，上方的数字，提示，静音，存档 |
@@ -32,10 +32,19 @@
 
 改了玩法、按键或面板，`tests/playtest.json` 也要改。键盘一段，触屏一段，都要玩到有进展，例如点亮第一盏灯。要等游戏进行到哪一步，就写 `until`，用 `window.__GAME__.state()` 里的值，例如 `state.collected === 1`。不要靠数秒数，电脑有快有慢。
 
+自带的步骤只玩开头一段。要让程序从头玩到尾，就写一个会自己玩的脚本放进 `tests/`，先照平常的步骤开始游戏，再用 `run` 载入它：
+
+```json
+{ "run": "const bot = await import('./tests/bot.js'); bot.play()", "until": "state.done", "seconds": 120 }
+```
+
+脚本看 `window.__GAME__.state()` 决定怎么走，按键用 `dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }))`，松开是 `keyup`。不要直接改游戏里的数值，那样试不出操作有没有坏。
+
 ## 常见的改法
 
-- **地图**：改 `src/map.js` 里的字符。每一行一样长，最外面一圈必须是走不过去的 `#`。每盏灯 `L` 都要走得到。
-- **灯的数量**：灯是从地图里数出来的，但 `index.html` 和 `game.json` 里写着“八盏”，要跟着改。画面上最多 12 处光，现在用了 11 处（8 盏灯、家门口的灯、手里的灯笼、萤火虫），再加就要调大 `src/main.js` 里的 `maxLights`。
+- **地图**：改 `src/map.js` 里的字符。每一行一样长，最外面一圈必须是走不过去的 `#`，每盏灯 `L` 都要走得到。写错了，`playtest` 会说出是第几行第几格。
+- **看整张地图**：试玩时先等 `state.phase === 'ready'`，下一步写 `{ "run": "window.__GAME__.overview()", "shot": "整张地图" }`。
+- **灯的数量**：灯是从地图里数出来的，但 `index.html` 和 `game.json` 里写着“八盏”，要跟着改。照到画面里的光最多画 12 处，再多就只画离镜头中间最近的。现在一共 11 处（8 盏灯、家门口的灯、手里的灯笼、萤火虫）。想同时看到更多，就调大 `src/main.js` 里的 `maxLights`。
 - **图块**：编号从左到右、从上到下数，`town.png` 是 0 到 131，`dungeon.png` 是 132 到 263。新的地面写进 `ground`，草地上的小东西写进 `floor`，走不过去的写进 `things`。
 - **人物和影子**：是 `dungeon.png` 里的第 99 和 121 块（只数这一张图，从 0 开始）。换成自己的图：放进 `assets/`，在 `night.js` 的 `preload()` 里载入，再改 `create()` 和 `leaveTrail()` 里用到的名字。
 - **声音**：放进 `assets/sounds/`，在 `preload()` 里载入，用 `this.sound.play()` 播放。用 wav 或 mp3，旧一点的 iPhone 放不了 ogg。现在的三个声音是用 jsfxr 做的，打开 `credits.json` 里的网址可以接着调。
@@ -47,7 +56,7 @@
 
 ## 一直要守住的
 
-- 键盘和触屏都能从头玩到尾。手机横着、竖着拿，以及 320 像素宽的屏幕，都能玩，文字和按钮不重叠。
+- 键盘和触屏都能从头玩到尾。手机横着、竖着拿，以及 320 像素宽的屏幕（试玩时 `screen` 写 `phone-small`），都能玩，文字和按钮不重叠。
 - 只用相对路径，不联网。引擎、图片、声音都放在这个目录里。
 - 换引擎版本时，把 `vendor/` 里的文件整个换成官方的新文件，再改 `game.json` 里的 `engine` 和 `credits.json`。
 - 新加的图片和声音，要允许别人修改和再发布，例如 CC0 或 CC-BY，并写进 `credits.json`。
@@ -68,8 +77,8 @@
 
 ## 发布之前
 
-1. 键盘一遍，触屏一遍，都从头玩到尾。自带的试玩步骤只玩开头一段。电脑上可以用浏览器的开发者工具模拟手机。
+1. 键盘一遍，触屏一遍，都从头玩到尾。
 2. 改 `game.json`：标题、简介、标签、适合的设备。`publishers` 写作者的 GitHub 用户名，`LICENSE` 里的名字也换掉。
 3. `README.md` 和 `design.md` 跟着新玩法改。
 4. 有 Wishplay 就用 `publish_check` 检查，命令是 `wishplay check .`。全部通过才算完。
-5. 要发布到 GitHub，就用 `publish_prepare`，命令是 `wishplay prepare . --repo 作者/仓库名 --tag v1.0.0`。它只列出会公开的内容和要运行的命令，自己不会公开。先给作者看，作者明确同意，才能运行那些命令。
+5. 要发布到 GitHub，就用 `publish_prepare`，命令是 `wishplay prepare . --repo 作者/仓库名 --tag v1.0.0`。它只列出会公开的内容和要运行的命令，自己不会公开。先给作者看，作者明确同意，才能运行那些命令。封面是它打开游戏、点一下画面、按几个键以后自动截的，想换就改开局那一屏。

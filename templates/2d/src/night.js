@@ -306,6 +306,15 @@ export class Night extends Phaser.Scene {
     this.fireflyLight.setPosition(firefly.x, firefly.y);
   }
 
+  // 停下来，换成白天，拉远镜头看整张地图
+  overview() {
+    const { main } = this.cameras;
+    const [width, height] = [this.solid[0].length * 16, this.solid.length * 16];
+    this.scene.pause();
+    this.lights.setAmbientColor(0xffffff).lights.length = 0;
+    main.stopFollow().removeBounds().setZoom(Math.min(main.width / width, main.height / height)).centerOn(width / 2, height / 2);
+  }
+
   // 每种提示只说一次
   hint(name, text) {
     this.told ??= new Set();
