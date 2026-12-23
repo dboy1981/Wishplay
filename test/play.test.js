@@ -1,4 +1,4 @@
-// 要用浏览器运行的四项检查。需要 Chrome 或 Edge，全程不联网。
+// 要用浏览器运行的五项检查。需要 Chrome 或 Edge，全程不联网。
 import assert from 'node:assert/strict';
 import dgram from 'node:dgram';
 import { once } from 'node:events';
@@ -22,8 +22,9 @@ const passed = { status: 'passed', problems: [] };
 // 同时跑 3 条，慢的排在前面。一起打开太多浏览器，容易遇到没有反应的
 describe('要运行游戏的检查', { concurrency: 3 }, () => {
   test('中途卡死', async t => {
-    const { runtime, ...rest } = await checked(gameWith(t, "canvas.addEventListener('pointerdown', () => { for (;;); });"));
+    const { runtime, commands, ...rest } = await checked(gameWith(t, "canvas.addEventListener('pointerdown', () => { for (;;); });"));
     assert.deepEqual(runtime, { status: 'failed', problems: ['报错：页面卡住了，点击和按键都没有反应'] });
+    assert.deepEqual(commands, { status: 'skipped', problems: ['页面没有反应，没能读完上面的字'] });
     assert.deepEqual(rest['first-frame'], passed);
   });
 
@@ -53,12 +54,34 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
     fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><canvas width="100" height="100"></canvas><form action="next.html">
       <input name="name" autocomplete="name"><input name="email" type="email" autocomplete="email"><input name="password" type="password">
       <a href="https://link.example/" style="position: fixed; inset: 0"></a></form>`);
-    assert.deepEqual(Object.values(await checked(dir)), Array(8).fill(passed));
+    assert.deepEqual(Object.values(await checked(dir)), Array(9).fill(passed));
   });
 
   test('游戏改掉浏览器自带的 Map 等名字，也能检查', async t => {
     const result = await checked(gameWith(t, 'var Map = class {}, Set = Map; Math.max = Array.prototype.map = JSON.stringify = null;'));
-    assert.deepEqual(Object.values(result), Array(8).fill(passed));
+    assert.deepEqual(Object.values(result), Array(9).fill(passed));
+  });
+
+  test('让人复制命令去运行：写在页面、内嵌页面、画布和弹窗里都能看到', async t => {
+    // 和真实的骗局一样，字是运行时才解出来的，还拆在几个标签里。还没加载的内嵌页面不能拖住检查
+    const hidden = Buffer.from('<div hidden><b>Copy &amp; run</b><p>Paste into <code>PowerShell</code></p><iframe src="later.html" loading="lazy"></iframe></div>').toString('base64');
+    const { commands, runtime } = await checked(gameWith(t, `
+      document.body.insertAdjacentHTML('beforeend', atob('${hidden}'));
+      document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'closed' }).textContent = 'Paste into Terminal';
+      for (const [sandbox, name] of [['allow-scripts allow-same-origin', 'CMD'], ['allow-scripts', 'the command line']]) {
+        const frame = document.createElement('iframe');
+        frame.sandbox = sandbox;
+        frame.srcdoc = 'Paste into ' + name;
+        document.body.append(frame);
+      }
+      pen.fillText('Press Win + R', 0, 0);
+      pen.strokeText('and Ctrl + V', 0, 20);
+      alert('打开终端，粘贴命令');
+    `));
+    assert.equal(commands.status, 'failed');
+    assert.deepEqual(commands.problems.toSorted(), ['Copy & run Paste into PowerShell', 'Paste into Terminal', 'Paste into CMD', 'Paste into the command line', 'Win + R and Ctrl + V', '终端,粘贴']
+      .map(quote => `页面写着“${quote}”，像是让人把命令复制到电脑里运行，请删掉`).toSorted());
+    assert.deepEqual(runtime, passed);
   });
 
   test('实测引擎、画面、操作方式、声音和存档', async t => {

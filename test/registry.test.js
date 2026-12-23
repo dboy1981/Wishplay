@@ -324,7 +324,7 @@ test('命令行：生成条目并写进登记库', async t => {
   const { status, stdout, stderr } = await run(['bin/wishplay.js', 'entry', 'Lamp/lamp-game', '--out', dir], env);
   assert.equal(status, 0, stderr);
   assert.match(stdout, /^已写入 .*lamp-game\.json\n$/);
-  assert.match(stderr, /8 项检查全部通过。\n别人只能下载到本机玩：没有找到 GitHub Pages 上的网页版。/);
+  assert.match(stderr, /9 项检查全部通过。\n别人只能下载到本机玩：没有找到 GitHub Pages 上的网页版。/);
   const file = path.join(dir, lampFile);
   const entry = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual({ ...entry, measured: { ...entry.measured, firstFrameMs: 100 } }, lampEntry(context));

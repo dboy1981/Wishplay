@@ -9,7 +9,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { getMimeType } from 'hono/utils/mime';
 import { inspectPage } from './inspect.js';
 
-export class BrowserUnavailable extends Error {}
+// 没能检查，既不是通过，也不是游戏有问题
+export class NotChecked extends Error {}
 
 const frameLimit = 10_000; // 出画面的时限，毫秒
 
@@ -112,7 +113,7 @@ async function openBrowser(proxy) {
       browser?.close().catch(() => {}); // 不用等，关不掉的 30 秒后会被强制结束
     }
   }
-  throw new BrowserUnavailable(`打不开浏览器，请确认装了 Chrome 或 Edge，再试一次（${failure.message.split('\n')[0]}）`);
+  throw new NotChecked(`打不开浏览器，请确认装了 Chrome 或 Edge，再试一次（${failure.message.split('\n')[0]}）`);
 }
 
 // 在游戏页面里运行：找出游戏画面的位置，取最大的画布，太小的只是装饰，不算。没有画布的游戏取整个窗口，
@@ -182,7 +183,7 @@ async function readTraits({ look, measure }, stage, waited) {
 }
 
 async function tryGame(pages, address) {
-  const { context, page, look, measure } = pages;
+  const { context, page, read } = pages;
   const errors = new Set();
   context.on('weberror', error => errors.add(String(error.error()?.message ?? error.error())));
   page.on('crash', () => errors.add('页面崩溃了'));
@@ -191,13 +192,16 @@ async function tryGame(pages, address) {
   await page.goto(address, { waitUntil: 'commit', timeout: frameLimit }).catch(() => {});
   const stage = await atMost(frameLimit, waitForPicture(pages));
   const waited = performance.now() - started;
+  // 打开时和玩过以后各读一次页面上的字，没读到就是 null
+  const texts = [await atMost(5_000, read().catch(() => null))];
   let traits = null;
   if (stage) {
     const finished = await atMost(15_000, tryControls(pages, stage).then(() => true, () => true));
     if (!finished) errors.add('页面卡住了，点击和按键都没有反应');
     else traits = await atMost(5_000, readTraits(pages, stage, waited).catch(() => null));
+    texts.push(finished ? await atMost(5_000, read().catch(() => null)) : null);
   }
-  return { picture: Boolean(stage), errors: [...errors], traits };
+  return { picture: Boolean(stage), errors: [...errors], traits, texts };
 }
 
 export async function playGame(files, entry) {

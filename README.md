@@ -15,7 +15,7 @@
 
 Wishplay has two parts: a workbench that runs on the creator's computer, and an open-source game library on GitHub. Agents make the games, and Wishplay provides the tools, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** The foundation works today: the data formats, eight local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Four of the checks run the game in an offline browser. The program that builds and verifies library entries is ready too, but the library itself is not open yet. Making and publishing games are not built yet.
+> **Early development.** The foundation works today: the data formats, nine local publishing checks, a local workbench page, one MCP tool for agents, and source builds of five open-source tools. Five of the checks run the game in an offline browser. The program that builds and verifies library entries is ready too, but the library itself is not open yet. Making and publishing games are not built yet.
 
 ## Run from source
 
@@ -60,7 +60,7 @@ Wishplay offers its tools to agents over MCP (stdio). Add this to your MCP clien
 }
 ```
 
-There is one tool so far. `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths and requests to other sites. It also looks for secrets left in the files.
+There is one tool so far. `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths, requests to other sites, and pages that tell players to copy a command and run it. It also looks for secrets left in the files.
 
 ## What a game needs
 
@@ -69,6 +69,7 @@ Use any tool you like to make a game, as long as the game also runs without Wish
 - Use the official build of the engine, with an exact version.
 - Ship the engine and assets inside the game package. Do not load them from other sites.
 - Use relative paths only, so the game runs under any URL path.
+- Never tell players to copy a command and run it on their computer. Scam pages work that way, so real install commands are refused too. Keep those in your README.
 - Give the code a recognized open-source license, and use assets that others may modify and share.
 
 The game folder needs an entry page, the full license text and a `game.json`:

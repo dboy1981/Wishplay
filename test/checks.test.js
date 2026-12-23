@@ -8,16 +8,16 @@ import { copyGame, goodGame, tempDir } from './helpers.js';
 const statusOf = report => Object.fromEntries(report.results.map(({ id, status }) => [id, status]));
 const problemsOf = (report, id) => report.results.find(r => r.id === id).problems;
 
-test('好样本八项检查全部通过', async () => {
+test('好样本九项检查全部通过', async () => {
   const report = await checkGame(goodGame);
   assert.deepEqual(statusOf(report), {
     manifest: 'passed', entry: 'passed', license: 'passed',
-    portable: 'passed', 'first-frame': 'passed', runtime: 'passed', network: 'passed', secrets: 'passed'
+    portable: 'passed', 'first-frame': 'passed', runtime: 'passed', network: 'passed', commands: 'passed', secrets: 'passed'
   });
   assert.equal(report.ok, true);
   assert.equal(report.complete, true);
   assert.deepEqual(report.title, { zh: '点灯', en: 'Light the Lamp' });
-  assert.match(describeReport(report), /8 项检查全部通过。$/);
+  assert.match(describeReport(report), /9 项检查全部通过。$/);
 });
 
 test('没有名片或名片读不出来时，后面的检查标为没检查', async t => {
@@ -26,7 +26,7 @@ test('没有名片或名片读不出来时，后面的检查标为没检查', as
   assert.deepEqual(problemsOf(missing, 'manifest'), ['目录里没有 game.json']);
   assert.deepEqual(statusOf(missing), {
     manifest: 'failed', entry: 'skipped', license: 'skipped',
-    portable: 'skipped', 'first-frame': 'skipped', runtime: 'skipped', network: 'skipped', secrets: 'passed'
+    portable: 'skipped', 'first-frame': 'skipped', runtime: 'skipped', network: 'skipped', commands: 'skipped', secrets: 'passed'
   });
   assert.deepEqual(problemsOf(missing, 'entry'), ['先解决“游戏名片格式正确”这一项']);
   assert.equal(missing.ok, false);
@@ -115,7 +115,7 @@ test('已经发布的包里，点开头的文件也要查；没有 game.json 时
   for (const name of ['.env', 'game.json', 'LICENSE']) fs.rmSync(path.join(dir, name));
   const indexed = await checkPackage(dir, { entry: 'index.html' });
   assert.deepEqual(statusOf(indexed.report), {
-    entry: 'passed', portable: 'passed', 'first-frame': 'passed', runtime: 'passed', network: 'passed', secrets: 'passed'
+    entry: 'passed', portable: 'passed', 'first-frame': 'passed', runtime: 'passed', network: 'passed', commands: 'passed', secrets: 'passed'
   });
   assert.equal(indexed.report.ok, true);
   assert.deepEqual([...indexed.used.keys()], ['game.js', 'index.html']);

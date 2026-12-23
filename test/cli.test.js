@@ -36,7 +36,7 @@ test('命令行：打不开浏览器时，要试玩的几项标为没检查，�
   const { status, stdout } = run(['check', goodGame], { env: { ...process.env, WISHPLAY_BROWSER: path.join(tempDir(t), 'nope') } });
   assert.equal(status, 1);
   assert.match(stdout, /✓ 许可证.*\n- 换一个网址目录也能运行（没有检查）\n {4}打不开浏览器，请确认装了 Chrome 或 Edge/);
-  assert.match(stdout, /有 4 项没有检查，还不能算通过。$/m);
+  assert.match(stdout, /有 5 项没有检查，还不能算通过。$/m);
 });
 
 test('命令行：启动工作台后，打印的链接能用', { timeout: 20_000 }, async t => {
@@ -61,7 +61,7 @@ test('智能体通过 MCP 能找到并使用发布前检查', { timeout: 60_000 
   const call = dir => client.callTool({ name: 'publish_check', arguments: { dir } });
   const good = await call(goodGame);
   assert.equal(good.structuredContent.ok, true);
-  assert.match(good.content[0].text, /8 项检查全部通过。$/);
+  assert.match(good.content[0].text, /9 项检查全部通过。$/);
   for (const [dir, expected] of [['relative', /请传完整路径/], [`${goodGame}-nope`, /找不到游戏目录/]]) {
     const bad = await call(dir);
     assert.equal(bad.isError, true, dir);

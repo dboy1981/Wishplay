@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gameProblems } from '../formats/index.js';
 import { allowsRemix, isOpenSource } from '../formats/licenses.js';
-import { BrowserUnavailable, playGame } from './play.js';
+import { findCommands } from './commands.js';
+import { NotChecked, playGame } from './play.js';
 import { findSecrets } from './secrets.js';
 
 // 相对路径（用 / 分隔）对应本机路径。不跟随符号链接，它可能指到游戏目录外面
@@ -56,7 +57,7 @@ function license({ dir, game }) {
   return problems;
 }
 
-// 下面四项共用一次试玩
+// 下面五项共用一次试玩
 const play = context => context.play ??= playGame(context.files, context.game.entry);
 
 async function portable(context) {
@@ -80,6 +81,13 @@ async function network(context) {
   return external.filter(host => !declared.has(host)).map(host => `访问了没有声明的 ${host}，请去掉，或写进 game.json 的 network`);
 }
 
+async function commands(context) {
+  const { texts } = await play(context);
+  const problems = findCommands(texts.filter(Boolean).flat());
+  if (!problems.length && texts.includes(null)) throw new NotChecked('页面没有反应，没能读完上面的字');
+  return problems;
+}
+
 const checks = [
   { id: 'manifest', title: '游戏名片格式正确', run: manifest },
   { id: 'entry', title: '入口页面存在', needs: 'manifest', run: entry },
@@ -88,6 +96,7 @@ const checks = [
   { id: 'first-frame', title: '10 秒内出画面', needs: 'entry', run: firstFrame },
   { id: 'runtime', title: '试玩时没有报错和缺失的文件', needs: 'entry', run: runtime },
   { id: 'network', title: '没有未声明的外部请求', needs: 'entry', run: network },
+  { id: 'commands', title: '没有让人复制命令去运行', needs: 'entry', run: commands },
   { id: 'secrets', title: '没有夹带密钥', run: ({ files }) => findSecrets(files) }
 ];
 
@@ -104,7 +113,7 @@ async function runCheck({ needs, run }, context, results) {
     const problems = tidy(await run(context));
     return { status: problems.length ? 'failed' : 'passed', problems };
   } catch (error) {
-    if (!(error instanceof BrowserUnavailable)) throw error;
+    if (!(error instanceof NotChecked)) throw error;
     return { status: 'skipped', problems: tidy([error.message]) };
   }
 }

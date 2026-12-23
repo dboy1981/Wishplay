@@ -24,9 +24,12 @@ const inputs = {
 // 游戏自己合成声音时会用到的节点。直接播放录音的 AudioBufferSource 由 takeNotes 判断
 const synthesizers = /^(Oscillator|MediaElementAudioSource|AudioWorklet|ScriptProcessor)/;
 
-// 在游戏之前运行。读过存档、放过声音这两件事，事后从页面上看不出来，所以先记下
+// 在游戏之前运行。读过存档、放过声音、画布上写过什么字，事后从页面上看不出来，所以先记下
 function takeNotes(key) {
-  const notes = {};
+  const notes = { drawn: [] };
+  try {
+    notes.drawn = parent[key].drawn; // 同一个网站的内嵌页面，把字记到外层一起读
+  } catch {}
   Object.defineProperty(window, key, { value: notes });
   const { getItem } = Storage.prototype;
   Storage.prototype.getItem = function (name) {
@@ -38,6 +41,18 @@ function takeNotes(key) {
     if (this.buffer?.length > 1) notes.audio = true; // 引擎会放一段只有一个采样点的空声音来解锁，不算
     return start.apply(this, when);
   };
+  const seen = new Set();
+  for (const name of ['fillText', 'strokeText']) {
+    const draw = CanvasRenderingContext2D.prototype[name];
+    CanvasRenderingContext2D.prototype[name] = function (text) {
+      // 分数这类字一直在变，记够就停
+      if (seen.size < 2_000 && !seen.has(text)) {
+        seen.add(text);
+        notes.drawn.push(`${text}`);
+      }
+      return draw.apply(this, arguments);
+    };
+  }
 }
 
 const hasSaves = async () => Boolean(localStorage.length || (await indexedDB.databases()).length);
@@ -54,17 +69,30 @@ function renderOf(index) {
   return 'canvas';
 }
 
+// 一份快照里每个页面写了哪些字，加上输入框里的内容
+function wordsIn({ documents, strings }) {
+  return documents.map(({ nodes }) => {
+    const nameOf = index => strings[nodes.nodeName[index]];
+    const words = nodes.nodeValue.map((value, index) =>
+      nameOf(index) === '#text' && !/^(script|style|noscript)$/i.test(nameOf(nodes.parentIndex[index])) ? strings[value] : '');
+    for (const { index, value } of [nodes.inputValue, nodes.textValue]) index.forEach((at, i) => { words[at] = strings[value[i]]; });
+    return words.join(' ');
+  });
+}
+
 // 要在打开游戏之前调用
 export async function inspectPage(context, page) {
   const notesKey = 'wishplay.notes';
   const printed = [];
+  const popups = [];
   let synthesized = false;
   page.on('console', message => { if (printed.length < 100) printed.push(message.text().slice(0, 300).replaceAll('%c', ' ')); });
   await context.addInitScript(takeNotes, notesKey);
   const devtools = await context.newCDPSession(page);
   devtools.on('WebAudio.audioNodeCreated', ({ node }) => { synthesized ||= synthesizers.test(node.nodeType); });
   devtools.on('Media.playersCreated', () => { synthesized = true; });
-  await Promise.all([devtools.send('WebAudio.enable'), devtools.send('Media.enable')]);
+  devtools.on('Page.javascriptDialogOpening', ({ message }) => { if (popups.length < 100) popups.push(message); });
+  await Promise.all(['WebAudio', 'Media', 'Page'].map(domain => devtools.send(`${domain}.enable`)));
 
   async function evaluate(expression, contextId) {
     const { result, exceptionDetails: failure } = await devtools.send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true });
@@ -110,5 +138,16 @@ export async function inspectPage(context, page) {
     };
   }
 
-  return { look, measure };
+  // 玩家能看到的字：写在页面上的（影子 DOM、内嵌页面和还没显示出来的都算）、画在画布上的，还有弹窗里的
+  async function read() {
+    const words = async session => {
+      const { result } = await session.send('Runtime.evaluate', { expression: `window[${JSON.stringify(notesKey)}]?.drawn`, returnByValue: true });
+      return [...wordsIn(await session.send('DOMSnapshot.captureSnapshot', { computedStyles: [] })), (result.value ?? []).join(' ')];
+    };
+    // 只有单独进程的内嵌页面能接通，其他的在主页面里一起读到了
+    const inner = page.frames().filter(frame => frame !== page.mainFrame()).map(frame => context.newCDPSession(frame).then(words).catch(() => []));
+    return [...popups, ...(await Promise.all([words(devtools), ...inner])).flat()];
+  }
+
+  return { look, measure, read };
 }
