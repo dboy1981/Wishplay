@@ -226,7 +226,7 @@ async function prepareEntry(hub, github, tag, out) {
   const { entry, problems } = await buildEntry({ id, status: 'listed', release: { tag } }, github);
   if (!entry) throw Error([`${id} ${tag} 已经发布了，但还不能登记：`, ...problems].join('\n- '));
   if (site && !entry.web?.sameAsRelease) {
-    const advice = repo.has_pages ? '刚发布的话，过几分钟再来一次。'
+    const advice = repo.has_pages ? `刚发布的话，过几分钟再来一次。等了十分钟还不行，就运行 gh api --method POST repos/${id}/pages/builds ，让 GitHub 重新生成。`
       : `作者同意开的话，先运行 ${openSite(hub)} ，过几分钟再来一次；要是说没有 ${site} 分支，就换一个版本号重新发布。`;
     throw Error(`${id} ${tag} 已经发布了，网页版还不能用：${whyNotOnline(entry)}。${advice}不要网页版，就写明不要，再来一次`);
   }
