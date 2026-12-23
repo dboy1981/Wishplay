@@ -69,7 +69,7 @@ To have the game played for you and see whether a change broke it, run:
 npm start -- playtest ../my-game
 ```
 
-It follows `tests/playtest.json` in the game folder, once with a keyboard and once by touch, and saves screenshots, errors and the game's state. When you change how the game plays, change the steps too. [playtest.schema.json](packages/formats/playtest.schema.json) explains how to write them.
+It follows `tests/playtest.json` in the game folder, once with a keyboard and once by touch, and saves screenshots, errors and the game's state. When you change how the game plays, change the steps too. A step can also run code, for example to load a script that plays the game from start to finish. [playtest.schema.json](packages/formats/playtest.schema.json) explains how to write them.
 
 | Template | Sample game | Engine |
 | --- | --- | --- |
@@ -87,6 +87,8 @@ npm start -- prepare ../my-game --repo your-github-username/my-game --tag v1.0.0
 ```
 
 It checks the exact files that will be published, builds the package and takes a cover picture. Then it lists what will become public and the commands to run. It writes nothing to GitHub itself. Once you are happy with the list, run the commands one by one.
+
+The cover is taken after opening the game, clicking once and pressing a few keys. To change it, change what the game shows at the start. Running the command again prepares a new copy and deletes the last one for the same repository.
 
 You then have a public repository, a release, and a web version on GitHub Pages that anyone can play. Add `--no-web` if you do not want the web version. A published version cannot be changed, so use a new version number after changing the game.
 

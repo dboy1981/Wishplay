@@ -67,7 +67,7 @@ npm start -- preview ../my-game
 npm start -- playtest ../my-game
 ```
 
-它照游戏目录里的 `tests/playtest.json`，用键盘和触屏各玩一段，留下截图、报错和游戏状态。改了玩法，步骤也要跟着改，写法见 [playtest.schema.json](packages/formats/playtest.schema.json)。
+它照游戏目录里的 `tests/playtest.json`，用键盘和触屏各玩一段，留下截图、报错和游戏状态。改了玩法，步骤也要跟着改。步骤里还能运行一段代码，例如载入一个会自己玩的脚本，让它从头玩到尾。写法见 [playtest.schema.json](packages/formats/playtest.schema.json)。
 
 | 模板 | 样本游戏 | 引擎 |
 | --- | --- | --- |
@@ -85,6 +85,8 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 ```
 
 它先检查真正要发布的那一份，打好发布包，截好封面，然后列出会公开的内容和要运行的命令。它自己不往 GitHub 上写任何东西，你看过没有问题，再一条一条运行那些命令。
+
+封面是打开游戏、点一下、按几个键以后自动截的，想换就改开局那一屏。改过以后再运行一次，会重新备一份，同一个仓库上一次备好的就删掉了。
 
 运行完，GitHub 上会有一个公开仓库、一个版本，还有一个用 GitHub Pages 开的网页版，谁都能打开玩。不想开网页版，就加上 `--no-web`。发布过的版本不能再改，改过游戏要换一个版本号。
 
