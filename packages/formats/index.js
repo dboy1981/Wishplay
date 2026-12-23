@@ -1,12 +1,14 @@
-// 平台的三种数据格式：游戏名片、登记条目、上游登记。
+// 平台的四种数据格式：游戏名片、试玩步骤、登记条目、上游登记。
 // 每个函数返回问题列表，空数组表示通过。字段说明写在 schema 的 description 里，校验不通过时直接当提示用。
 import fs from 'node:fs';
 import { Ajv } from 'ajv';
 import { allowsRemix, isOpenSource } from './licenses.js';
 
 const read = name => JSON.parse(fs.readFileSync(new URL(`${name}.schema.json`, import.meta.url), 'utf8'));
+export const playtestFormat = read('playtest');
 const ajv = new Ajv({ allErrors: true, verbose: true }).addSchema(read('common'), 'common.schema.json');
-const validators = { game: ajv.compile(read('game')), entry: ajv.compile(read('entry')), upstreams: ajv.compile(read('upstreams')) };
+const validators = Object.fromEntries(Object.entries({ game: read('game'), playtest: playtestFormat, entry: read('entry'), upstreams: read('upstreams') })
+  .map(([name, schema]) => [name, ajv.compile(schema)]));
 
 function explain({ instancePath, keyword, message, params, parentSchema }) {
   const at = [...instancePath.split('/').slice(1), params.missingProperty ?? params.additionalProperty].filter(Boolean).join('.');
@@ -26,6 +28,7 @@ function schemaProblems(name, data) {
 }
 
 export const gameProblems = game => schemaProblems('game', game);
+export const playtestProblems = plan => schemaProblems('playtest', plan);
 
 // 说明和模板里，作者的 GitHub 用户名先写成这个。发布前必须换掉
 export const placeholderAuthor = 'your-github-name';

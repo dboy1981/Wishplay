@@ -67,6 +67,16 @@ function entryPage(files) {
   }
 }
 
+// 找到游戏目录、会发布的文件和入口页面
+export function findGame(directory) {
+  const dir = path.resolve(directory);
+  if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${dir}`);
+  const files = publicFiles(dir);
+  const entry = entryPage(files);
+  if (!files.has(entry)) throw Error(`找不到入口页面：${path.join(dir, entry)}`);
+  return { dir, files, entry };
+}
+
 // 会发布的文件现在是什么样，改过就会变。正好有文件在增减、没读成时返回 null
 function fingerprint(dir) {
   try {
@@ -95,12 +105,7 @@ const timer = setInterval(async () => {
 // 在本机打开游戏目录，改了代码页面会自己刷新。只监听 127.0.0.1，不改游戏的文件。
 // 能读到的和发布出去的一样多，大小写写错、放在 node_modules 里的，在这里就会打不开
 export async function previewGame(directory, { port = 0 } = {}) {
-  const dir = path.resolve(directory);
-  if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${dir}`);
-  const files = publicFiles(dir);
-  const entry = entryPage(files);
-  if (!files.has(entry)) throw Error(`找不到入口页面：${path.join(dir, entry)}`);
-
+  const { dir, entry } = findGame(directory);
   const app = new Hono();
   let host;
   app.use(async (c, next) => {

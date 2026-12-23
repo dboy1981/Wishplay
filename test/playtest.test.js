@@ -1,0 +1,177 @@
+// 照步骤自动试玩。需要 Chrome 或 Edge，全程不联网。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { playtestProblems } from '../packages/formats/index.js';
+import { describePlaytest, playtest } from '../packages/projects/playtest.js';
+import { change, copyGame, goodGame, tempDir } from './helpers.js';
+
+// 把收到的按键和触摸都记下来的游戏，从 __GAME__.state() 里读得到
+function recorder(t, script = '') {
+  const dir = copyGame(t);
+  fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>html { touch-action: none } body { margin: 0 } canvas { display: block } button { position: absolute; left: 300px; top: 400px; width: 40px; height: 20px }</style>
+    <canvas width="300" height="200"></canvas><button id="go">Go</button><script>
+    document.querySelector('canvas').getContext('2d').fillRect(0, 0, 50, 50);
+    const log = [];
+    let repeats = 0;
+    for (const type of ['keydown', 'keyup']) addEventListener(type, event => { if (event.repeat) repeats += 1; else log.push(type + ' ' + event.code); });
+    for (const type of ['pointerdown', 'pointerup']) addEventListener(type, event => log.push([type, event.pointerType, Math.round(event.clientX), Math.round(event.clientY), event.target.id].join(' ').trim()));
+    let last = '';
+    addEventListener('pointermove', event => { last = [event.clientX, event.clientY].map(Math.round).join(); });
+    window.__GAME__ = { api: 1, state: () => ({ log, repeats, last, size: [innerWidth, innerHeight, devicePixelRatio], phone: /Mobile/.test(navigator.userAgent) }) };
+    ${script}</script>`);
+  return dir;
+}
+
+async function play(t, dir, screen, ...steps) {
+  const report = await playtest(dir, { screen, steps, out: tempDir(t) });
+  return { ...report.runs[0], ok: report.ok, text: describePlaytest(report) };
+}
+
+test('试玩步骤的格式：写错时说得出是哪一步', () => {
+  const plan = { schema: 1, runs: [{ name: '键盘', screen: 'phone', steps: [{ hold: 'ArrowRight', until: 'state.x > 3', seconds: 5, shot: '到了' }, { drag: ['1,2', '#go'], tap: '#go' }] }] };
+  assert.deepEqual(playtestProblems(plan), []);
+  for (const [edit, expected] of [
+    [p => { p.runs = []; }, /^runs：要玩几段/],
+    [p => { p.runs[0].screen = 'tv'; }, /^runs\.0\.screen：在哪种屏幕上玩/],
+    [p => { p.runs[0].steps[1] = {}; }, /^runs\.0\.steps\.1：每一步至少写一样/],
+    [p => { p.runs[0].steps[1].jump = 1; }, /^runs\.0\.steps\.1\.jump：不认识的字段/],
+    [p => { p.runs[0].steps[0].seconds = 61; }, /^runs\.0\.steps\.0\.seconds：.*0 到 60/],
+    [p => { p.runs[0].steps[1].drag = ['1,2']; }, /^runs\.0\.steps\.1\.drag：按住拖动/]
+  ]) assert.match(playtestProblems(change(plan, edit)).join('\n'), expected);
+});
+
+// 同时跑 3 条，慢的排在前面
+describe('自动试玩', { concurrency: 3 }, () => {
+  for (const [title, freeze, step, expected] of [
+    ['按键时卡死', "addEventListener('keydown', () => { for (;;); });", {}, [0, ['第 1 步没有做到：页面卡住了，没有反应'], []]],
+    ['做完以后卡死', "addEventListener('keydown', () => setTimeout(() => { for (;;); }, 200));", {}, [1, ['页面卡住了，没有反应'], []]],
+    ['要截图时卡死', "addEventListener('keydown', () => setTimeout(() => { for (;;); }, 200));", { shot: '卡住以后' }, [1, ['页面卡住了，没有反应'], []]]
+  ]) {
+    test(`${title}，不算玩完`, async t => {
+      const { done, problems, shots } = await play(t, recorder(t, freeze), 'computer', { press: 'Space', seconds: 0.5, ...step });
+      assert.deepEqual([done, problems, shots], expected);
+    });
+  }
+
+  test('没有出画面不算玩完', async t => {
+    const dir = copyGame(t);
+    fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><canvas></canvas>');
+    const { done, problems, shots } = await play(t, dir, 'computer', { press: 'Space' });
+    assert.deepEqual([done, problems, shots.length], [0, ['10 秒内没有出画面，或者画面一直只有一种颜色'], 1]);
+  });
+
+  test('键盘和鼠标：下一步还写着的键不松开，按久了会重复', async t => {
+    const { ok, state, shots, text } = await play(t, recorder(t), 'computer',
+      { hold: 'KeyW', press: 'Space' },
+      { hold: 'KeyW ArrowUp', seconds: 1 },
+      { hold: 'ArrowUp', press: 'ShiftLeft KeyX' },
+      { tap: '#go' },
+      { drag: ['10,20', '110,60'], shot: '拖着' },
+      { drag: ['10,20', '#go'], until: "state.last === '320,410'" },
+      { move: '50,60', until: "state.last === '50,60'" });
+    assert.equal(ok, true, text);
+    assert.deepEqual(state.log, [
+      'keydown KeyW', 'keydown Space', 'keyup Space', 'keydown ArrowUp', 'keyup KeyW',
+      'keydown ShiftLeft', 'keydown KeyX', 'keyup ShiftLeft', 'keyup KeyX', 'keyup ArrowUp',
+      'pointerdown mouse 320 410 go', 'pointerup mouse 320 410 go', 'pointerdown mouse 10 20', 'pointerup mouse 320 410 go'
+    ]);
+    assert.ok(state.repeats >= 2, `重复了 ${state.repeats} 次`);
+    assert.deepEqual([state.size, state.phone], [[1280, 720, 1], false]);
+    assert.deepEqual(shots.map(({ name }) => name), ['试玩：拖着', '试玩：最后的画面']);
+    for (const { file } of shots) assert.equal(fs.readFileSync(file).subarray(0, 3).toString('hex'), 'ffd8ff'); // JPEG
+    assert.match(text, /^✓ 试玩（电脑）：7 步都做完了\n {4}最后的状态：\{"log":.*\n截图在 .*\n {4}01\.jpg 试玩：拖着\n {4}02\.jpg 试玩：最后的画面\n玩完了，没有发现问题。$/);
+  });
+
+  test('手机：一根手指拖着，另一根可以点别的地方', async t => {
+    const { ok, state, text } = await play(t, recorder(t), 'phone',
+      { drag: ['100,500', '160,500'] },
+      { drag: ['100,500', '100,560'], tap: '#go' },
+      { tap: '50, 60.5' });
+    assert.equal(ok, true, text);
+    assert.deepEqual(state.log, [
+      'pointerdown touch 100 500', 'pointerdown touch 320 410 go', 'pointerup touch 320 410 go', 'pointerup touch 100 560', 'pointerdown touch 50 61', 'pointerup touch 50 61'
+    ]);
+    assert.deepEqual([state.size, state.phone], [[393, 659, 2], true]);
+  });
+
+  test('手机：玩到一半可以转屏幕，转的时候手指会松开', async t => {
+    const { ok, state, text } = await play(t, recorder(t), 'phone',
+      { drag: ['100,500', '160,500'] },
+      { turn: true, tap: '700,300' },
+      { turn: true, tap: '300,600' },
+      { turn: true });
+    assert.equal(ok, true, text);
+    assert.deepEqual(state.log, ['pointerdown touch 100 500', 'pointerup touch 160 500', 'pointerdown touch 700 300', 'pointerup touch 700 300', 'pointerdown touch 300 600', 'pointerup touch 300 600']);
+    assert.deepEqual(state.size, [734, 343, 2]);
+    const landscape = await play(t, recorder(t), 'phone-landscape');
+    assert.deepEqual(landscape.state.size, [734, 343, 2]);
+    assert.match(landscape.text, /^✓ 试玩（手机横着拿）：没有写步骤，只打开看了一眼\n/);
+  });
+
+  test('有一步没做到就停下，说清楚是哪一步、为什么，并截下当时的画面', async t => {
+    const dir = recorder(t);
+    for (const [screen, step, expected] of [
+      ['computer', { until: 'state.level > 1', seconds: 0.5 }, '等了 0.5 秒，没有等到 state.level > 1'],
+      ['computer', { until: 'state.boss.hp < 1', seconds: 0.5 }, "等了 0.5 秒，没有等到 state.boss.hp < 1（TypeError: Cannot read properties of undefined (reading 'hp')）"],
+      ['computer', { until: 'state. >' }, "until 写得不对：SyntaxError: Unexpected token '>'"],
+      ['computer', { press: 'Jump' }, '不认识的键 Jump，写法例如 Space、ArrowUp、KeyW'],
+      ['computer', { tap: '1281,10' }, '1281,10 在屏幕外面，屏幕是 1280×720'],
+      ['computer', { tap: '#go', move: '1,1' }, '电脑上只有一个鼠标，drag、move 和 tap 要分成几步写'],
+      ['computer', { turn: true }, '电脑不能转，screen 写成 phone 才能用 turn'],
+      ['phone', { move: '1,1' }, '手机上没有鼠标，把 move 换成 tap 或 drag'],
+      ['phone', { turn: true, tap: '300,600' }, '300,600 在屏幕外面，屏幕是 734×343']
+    ]) {
+      const { ok, done, problems, shots, text } = await play(t, dir, screen, { seconds: 0 }, step, { press: 'Space' });
+      assert.equal(ok, false);
+      assert.deepEqual([done, problems, shots.map(({ name }) => name)], [1, [`第 2 步没有做到：${expected}`], ['试玩：停下时的画面']]);
+      assert.match(text, /^✗ 试玩（.*）：做完 1 步，一共 3 步\n {4}第 2 步没有做到：[^]*\n有问题，看上面标出来的地方。$/);
+    }
+    const { problems } = await play(t, dir, 'computer', { tap: '#nope' });
+    assert.deepEqual(problems, ['第 1 步没有做到：等了 5 秒，页面上没有看到 #nope']);
+  });
+
+  test('报错、缺失的文件和外部请求都列出来，引擎的启动横幅不列', async t => {
+    const { ok, problems, external, console, text } = await play(t, recorder(t, `
+      console.log('%cEngine v1.0 run: npx something', 'color: red');
+      console.warn('low\\nmemory');
+      for (const url of ['nope.png', '/root.png', 'https://cdn.example/x.png']) new Image().src = url;
+      setTimeout(() => { throw Error('boom'); });
+    `), 'computer', { seconds: 0.5 });
+    assert.equal(ok, false);
+    assert.deepEqual(problems, ['报错：boom', '找不到文件 nope.png', '用到了 /root.png，换一个目录就找不到，请改成游戏目录里的相对路径']);
+    assert.deepEqual([external, console], [['cdn.example'], ['[warning] low memory']]);
+    assert.match(text, /想访问 cdn\.example，试玩时不联网，已经拦下\n {4}控制台 \[warning\] low memory\n/);
+  });
+
+  test('照 tests/playtest.json 玩几段；时间用完就停下', async t => {
+    const dir = recorder(t);
+    const write = plan => {
+      fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'tests', 'playtest.json'), typeof plan === 'string' ? plan : JSON.stringify(plan));
+    };
+    write({ schema: 1, runs: [{ name: '键盘', steps: [{ press: 'KeyA', shot: '按过 A' }] }, { name: '触屏', screen: 'phone', steps: [{ tap: '#go' }] }] });
+    const out = path.join(tempDir(t), '截图');
+    const { ok, shotsDir, runs } = await playtest(dir, { out });
+    assert.equal(ok, true);
+    assert.deepEqual(runs.map(({ name, screen, done, state }) => [name, screen, done, state.log.length]), [['键盘', 'computer', 1, 2], ['触屏', 'phone', 1, 2]]); // 每一段都是新打开的
+    assert.deepEqual([shotsDir, fs.readdirSync(out)], [out, ['01.jpg', '02.jpg']]);
+
+    const late = await playtest(dir, { seconds: 0.1, out });
+    assert.deepEqual(late.runs.map(({ problems }) => problems), [['第 1 步没有做到：一次最多玩 0.1 秒，时间用完了'], ['没有玩到：一次最多玩 0.1 秒，时间用完了']]);
+
+    write({ schema: 1, runs: [{ name: '键盘', steps: [{ jump: true }] }] });
+    await assert.rejects(playtest(dir), /tests\/playtest\.json 有写错的地方：\n- runs\.0\.steps\.0\.jump：不认识的字段$/);
+    write('{');
+    await assert.rejects(playtest(dir), /tests\/playtest\.json 读不出来：/);
+  });
+
+  test('没写步骤也没有步骤文件，就在电脑和手机上各打开看一眼', async t => {
+    const { ok, runs } = await playtest(goodGame, { out: tempDir(t) });
+    assert.equal(ok, true);
+    assert.deepEqual(runs.map(({ name, screen, shots, state }) => [name, screen, shots.length, state]), [['打开看看', 'computer', 1, { lit: false, done: false }], ['打开看看', 'phone', 1, { lit: false, done: false }]]);
+    await assert.rejects(playtest(`${goodGame}-nope`), /找不到游戏目录/);
+  });
+});

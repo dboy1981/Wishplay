@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { checkGame, describeReport, publicFiles } from '../packages/checks/index.js';
-import { openBrowser } from '../packages/checks/play.js';
-import { createGame, previewGame } from '../packages/projects/index.js';
+import { createGame } from '../packages/projects/index.js';
+import { describePlaytest, playtest } from '../packages/projects/playtest.js';
 import { readUpstreams } from '../packages/upstreams/index.js';
 import { buildMap } from '../templates/2d/src/tiles.js';
 import { flag } from '../templates/3d/src/level.js';
@@ -136,69 +136,15 @@ test('3D 关卡：从起点一路跳得到终点，12 枚金币都捡得到', ()
   assert.deepEqual(coins.map((_, i) => [...reached].some(from => can(from, run => run.coins[i], run => run.coins[i].takenAt !== null))), Array(12).fill(true));
 });
 
-const until = (page, check, ...args) => page.waitForFunction(check, args, { timeout: 30_000 });
-
-// 用真的触摸和按键玩一小段。没有显卡的电脑一秒只有几帧，所以每一步都等到有结果，不数时间
-async function playBothWays(t, template) {
-  const site = await previewGame(createGame(path.join(tempDir(t), '试玩'), { template, title: '试玩', author: 'octocat' }));
-  t.after(() => site.close());
-  const { browser, page } = await openBrowser(async browser => ({
-    browser, page: await browser.newPage({ viewport: { width: 393, height: 659 }, hasTouch: true, isMobile: true })
-  }));
-  t.after(() => browser.close());
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  const phase = name => until(page, ([name]) => document.documentElement.dataset.phase === name, name);
-  const beyond = (x, way) => until(page, ([x, way]) => (window.__GAME__.state().player.x - x) * way > 0, x, way);
-  const startX = () => page.evaluate(() => window.__GAME__.state().player.x);
-
-  await page.goto(site.url);
-  await phase('ready');
-  await page.touchscreen.tap(196, 300);
-  await phase('playing');
-  const x = await startX();
-  const step = template === '2d' ? 16 : 0.5;
-
-  // 一根手指按着摇杆往右走，另一根手指按动作键
-  const { x: left, y: top, width, height } = await page.locator('#action').boundingBox();
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
-  const stick = { x: 160, y: 500, id: 1 };
-  const second = { x: left + width / 2, y: top + height / 2, id: 2 };
-  await touch('touchStart', { ...stick, x: 100 });
-  await touch('touchMove', stick);
-  await beyond(x + step, 1);
-  await touch('touchStart', stick, second);
-  await until(page, () => document.querySelector('#action.down'));
-  if (template === '3d') await until(page, () => window.__GAME__.state().player.y > 0.3); // 边走边跳起来了
-  await touch('touchEnd', second);
-  await until(page, () => !document.querySelector('#action.down'));
-  await touch('touchEnd');
-
-  // 换成键盘，屏幕上的动作键收起来
-  await page.keyboard.down('ArrowLeft');
-  await beyond(x - step, -1);
-  await page.keyboard.up('ArrowLeft');
-  assert.equal(await page.locator('#action').isVisible(), false);
-  await page.keyboard.press('Escape');
-  await phase('paused');
-  assert.equal(await page.locator('#paused').isVisible(), true);
-  await page.keyboard.press('Escape');
-  await phase('playing');
-
-  // 把手机横过来，画面仍然铺满
-  await page.setViewportSize({ width: 659, height: 393 });
-  await until(page, () => {
-    const { left, top, right, bottom } = document.querySelector('canvas').getBoundingClientRect();
-    return left <= 0 && top <= 0 && right >= innerWidth && bottom >= innerHeight && right < innerWidth + 8;
-  });
-  assert.deepEqual(errors, []);
-}
-
 describe('新建的游戏', { concurrency: 2 }, () => {
-  test('2D：触屏和键盘都能玩', { timeout: 120_000 }, t => playBothWays(t, '2d'));
-  test('3D：触屏和键盘都能玩', { timeout: 120_000 }, t => playBothWays(t, '3d'));
+  // 没有显卡的电脑一秒只有几帧，所以步骤里都写等到什么结果，不数时间
+  for (const template of ['2d', '3d']) {
+    test(`${template.toUpperCase()}：照自带的步骤，键盘和触屏都能玩`, { timeout: 180_000 }, async t => {
+      const report = await playtest(createGame(path.join(tempDir(t), '试玩'), { template, title: '试玩', author: 'octocat' }), { out: tempDir(t) });
+      assert.equal(report.ok, true, describePlaytest(report));
+      assert.deepEqual(report.runs.map(({ screen }) => screen), ['computer', 'phone']);
+    });
+  }
 
   test('2D：写了作者就能通过全部检查', async t => {
     const report = await checkGame(createGame(path.join(tempDir(t), '新游戏'), { template: '2d', title: '新游戏', author: 'octocat' }));

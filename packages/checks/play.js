@@ -74,13 +74,12 @@ async function serveGame(files) {
 }
 
 // 陌生代码可能让页面卡死，所以每一步都有时限，到时间返回 null
-const atMost = (ms, work) => Promise.race([work, sleep(ms, null, { ref: false })]);
+export const atMost = (ms, work) => Promise.race([work, sleep(ms, null, { ref: false })]);
 
-// page 用来打开游戏，只能通过代理联网。judge 是另一个空白页面，用来看截图。
-// 有的游戏看到触屏才支持触摸，所以固定按有触屏来，结果也不会因为电脑不同而变
-async function openPages(browser, proxy) {
+// page 用来打开游戏，只能通过代理联网。judge 是另一个空白页面，用来看截图
+async function openPages(browser, proxy, screen) {
   const judge = await browser.newPage();
-  const context = await browser.newContext({ proxy: { server: proxy }, acceptDownloads: false, hasTouch: true });
+  const context = await browser.newContext({ ...screen, proxy: { server: proxy }, acceptDownloads: false });
   const page = await context.newPage();
   return { browser, judge, context, page, ...await inspectPage(context, page) };
 }
@@ -197,46 +196,56 @@ async function takeCover({ page, look }) {
   return best;
 }
 
-async function tryGame(pages, address, wantCover) {
-  const { context, page, read } = pages;
-  const errors = new Set();
-  context.on('weberror', error => errors.add(String(error.error()?.message ?? error.error())));
-  page.on('crash', () => errors.add('页面崩溃了'));
-
-  const started = performance.now();
-  await page.goto(address, { waitUntil: 'commit', timeout: frameLimit }).catch(() => {});
-  const stage = await atMost(frameLimit, waitForPicture(pages));
-  const waited = performance.now() - started;
-  // 打开时和玩过以后各读一次页面上的字，没读到就是 null
-  const texts = [await atMost(5_000, read().catch(() => null))];
-  let traits = null;
-  let cover = null;
-  if (stage) {
-    const finished = await atMost(15_000, tryControls(pages, stage).then(() => true, () => true));
-    if (!finished) errors.add('页面卡住了，点击和按键都没有反应');
-    else traits = await atMost(5_000, readTraits(pages, stage, waited).catch(() => null));
-    texts.push(finished ? await atMost(5_000, read().catch(() => null)) : null);
-    if (wantCover && finished) cover = await atMost(30_000, takeCover(pages).catch(() => null));
-  }
-  return { picture: Boolean(stage), errors: [...errors], traits, texts, cover };
-}
-
-async function playOnce(files, entry, cover) {
+// 准备好断网的浏览器，交给 play 去玩，玩完全部关掉。play 里先用 open 打开游戏，拿到画面的位置和等了多久，10 秒没出画面时位置是 null。
+// 除了 play 的结果，还带回报错和请求。screen 是 Playwright 的屏幕设置
+export async function withGame(files, entry, screen, play) {
   const site = await serveGame(files);
   try {
-    const { browser, ...pages } = await openBrowser(browser => openPages(browser, site.origin));
+    const { browser, ...pages } = await openBrowser(browser => openPages(browser, site.origin, screen));
     try {
-      const played = await tryGame(pages, site.home + entry.split('/').map(encodeURIComponent).join('/'), cover);
-      const seen = site.seen();
-      // 声音可能还没放出来，读过声音文件也算有
-      if (seen.used.some(name => getMimeType(name)?.startsWith('audio/')) && played.traits) played.traits.audio = true;
-      return { ...played, ...seen };
+      const { context, page } = pages;
+      const errors = new Set();
+      context.on('weberror', error => errors.add(String(error.error()?.message ?? error.error())));
+      page.on('crash', () => errors.add('页面崩溃了'));
+      async function open() {
+        const started = performance.now();
+        await page.goto(site.home + entry.split('/').map(encodeURIComponent).join('/'), { waitUntil: 'commit', timeout: frameLimit }).catch(() => {});
+        const stage = await atMost(frameLimit, waitForPicture(pages));
+        return { stage, waited: performance.now() - started };
+      }
+      const played = await play({ ...pages, open, errors });
+      return { ...played, errors: [...errors], ...site.seen() };
     } finally {
       await browser.close();
     }
   } finally {
     site.close();
   }
+}
+
+async function tryGame(game, wantCover) {
+  const { stage, waited } = await game.open();
+  const read = () => atMost(5_000, game.read().catch(() => null));
+  // 打开时和玩过以后各读一次页面上的字，没读到就是 null
+  const texts = [await read()];
+  let traits = null;
+  let cover = null;
+  if (stage) {
+    const finished = await atMost(15_000, tryControls(game, stage).then(() => true, () => true));
+    if (!finished) game.errors.add('页面卡住了，点击和按键都没有反应');
+    else traits = await atMost(5_000, readTraits(game, stage, waited).catch(() => null));
+    texts.push(finished ? await read() : null);
+    if (wantCover && finished) cover = await atMost(30_000, takeCover(game).catch(() => null));
+  }
+  return { picture: Boolean(stage), traits, texts, cover };
+}
+
+async function playOnce(files, entry, cover) {
+  // 有的游戏看到触屏才支持触摸，所以固定按有触屏来，结果也不会因为电脑不同而变
+  const played = await withGame(files, entry, { hasTouch: true }, game => tryGame(game, cover));
+  // 声音可能还没放出来，读过声音文件也算有
+  if (played.traits && played.used.some(name => getMimeType(name)?.startsWith('audio/'))) played.traits.audio = true;
+  return played;
 }
 
 // cover 为 true 时多玩几秒，截一张封面

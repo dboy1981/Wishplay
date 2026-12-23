@@ -12,6 +12,8 @@ wishplay new <新目录>                用模板新建一个能直接玩的游�
     [--author GitHub用户名]          写进许可证和游戏名片，不写就先空着
 wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，改了代码页面会自己刷新
     [--port 端口]
+wishplay playtest <游戏目录> [--json] 照 tests/playtest.json 里的步骤自动玩一遍，没有就只打开看看
+    [--out 截图目录]                 默认放在临时目录
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
 wishplay entry <作者/仓库>           从 GitHub 上已经公开的版本生成登记条目
     [--tag 标签] [--asset 压缩包]    默认用最新发布里的压缩包，没有就用仓库里的文件
@@ -46,6 +48,13 @@ const commands = {
     const { previewGame } = await import('../packages/projects/index.js');
     const { url } = await previewGame(dir, { port: portNumber(port) });
     console.log(`在这台电脑的浏览器里打开：\n${url}\n改了代码，页面会自己刷新。按 Ctrl+C 停止。`);
+  },
+  async playtest({ out, json }, dir) {
+    if (!dir) throw Error(usage);
+    const { describePlaytest, playtest } = await import('../packages/projects/playtest.js');
+    const report = await playtest(dir, { out });
+    console.log(json ? JSON.stringify(report, null, 2) : describePlaytest(report));
+    if (!report.ok) process.exitCode = 1;
   },
   async check({ json }, dir) {
     if (!dir) throw Error(usage);

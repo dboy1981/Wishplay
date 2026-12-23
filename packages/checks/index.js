@@ -65,23 +65,20 @@ function license({ dir, game }) {
   return problems;
 }
 
+const wrongPaths = ({ outside }) => outside.map(address => `用到了 ${address}，换一个目录就找不到，请改成游戏目录里的相对路径`);
+const failures = (files, { errors, missing }) => [...errors.map(message => `报错：${message}`), ...missing.map(name => `找不到文件 ${name}${whyMissing(files, name)}`)];
+
 // 下面五项共用一次试玩
 const play = context => context.play ??= playGame(context.files, context.game.entry, context.options);
 
-async function portable(context) {
-  const { outside } = await play(context);
-  return outside.map(address => `用到了 ${address}，换一个目录就找不到，请改成游戏目录里的相对路径`);
-}
+const portable = async context => wrongPaths(await play(context));
 
 async function firstFrame(context) {
   const { picture } = await play(context);
   return picture ? [] : ['10 秒内没有出画面，或者画面一直只有一种颜色'];
 }
 
-async function runtime(context) {
-  const { errors, missing } = await play(context);
-  return [...errors.map(message => `报错：${message}`), ...missing.map(name => `找不到文件 ${name}${whyMissing(context.files, name)}`)];
-}
+const runtime = async context => failures(context.files, await play(context));
 
 async function network(context) {
   const { external } = await play(context);
@@ -109,10 +106,13 @@ const checks = [
 ];
 
 // 报错和网址来自陌生代码，去掉控制字符，太长太多时只留前面的
-function tidy(problems) {
-  const lines = problems.map(problem => problem.replace(/\p{C}+/gu, ' ').slice(0, 300));
+export function tidy(problems, length = 300) {
+  const lines = problems.map(problem => problem.replace(/\p{C}+/gu, ' ').slice(0, length));
   return lines.length > 10 ? [...lines.slice(0, 10), `另外还有 ${lines.length - 10} 个`] : lines;
 }
+
+// 玩一遍出的问题，给自动试玩用
+export const playProblems = (files, played) => tidy([...failures(files, played), ...wrongPaths(played)]);
 
 async function runCheck({ needs, run }, context, results) {
   const blocker = results.find(({ id, status }) => id === needs && status !== 'passed');

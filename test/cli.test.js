@@ -27,7 +27,7 @@ test('命令行：说明、版本、上游列表和错误提示', t => {
   assert.match(run(['--help'], { cwd }).stdout, /wishplay check <游戏目录>/);
   assert.equal(run(['--version'], { cwd }).stdout.trim(), pkg.version);
   assert.match(run(['upstreams'], { cwd }).stdout, /Piskel（像素画）master @ 514a02fa4d，Apache-2\.0/);
-  for (const [args, expected] of [[['nope'], /没有这个命令：nope/], [['--nope'], /参数不对/], [['check'], /wishplay check/], [['new'], /wishplay new/], [['preview'], /wishplay preview/],
+  for (const [args, expected] of [[['nope'], /没有这个命令：nope/], [['--nope'], /参数不对/], [['check'], /wishplay check/], [['playtest'], /wishplay playtest/], [['new'], /wishplay new/], [['preview'], /wishplay preview/],
     [['--port', '99999'], /端口要写/], [['preview', '.', '--port', 'x'], /端口要写/]]) {
     const result = run(args, { cwd });
     assert.equal(result.status, 1, args.join(' '));
@@ -43,6 +43,18 @@ test('命令行：检查结果决定退出码', t => {
   const bad = run(['check', copyGame(t, game => { delete game.title; })]);
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /✗ 游戏名片格式正确\n {4}title：缺少这一项/);
+});
+
+test('命令行：自动试玩的结果决定退出码，截图放进指定的目录', t => {
+  const out = path.join(tempDir(t), 'shots');
+  const good = run(['playtest', goodGame, '--out', out, '--json']);
+  assert.equal(good.status, 0, good.stderr);
+  assert.deepEqual(JSON.parse(good.stdout).runs.map(({ ok, screen, shots }) => [ok, screen, shots[0].file]), [[true, 'computer', path.join(out, '01.jpg')], [true, 'phone', path.join(out, '02.jpg')]]);
+  const dir = copyGame(t);
+  fs.appendFileSync(path.join(dir, 'game.js'), "new Image().src = 'nope.png';");
+  const bad = run(['playtest', dir, '--out', out]);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /^✗ 打开看看（电脑）：没有写步骤，只打开看了一眼\n {4}找不到文件 nope\.png\n/);
 });
 
 test('命令行：打不开浏览器时，要试玩的几项标为没检查，不算通过', t => {
@@ -93,13 +105,13 @@ test('智能体断开以后，预览跟着关掉，进程自己退出', { timeou
   await assert.rejects(fetch(url));
 });
 
-test('智能体通过 MCP 新建游戏、打开预览、做发布前检查', { timeout: 60_000 }, async t => {
+test('智能体通过 MCP 新建游戏、打开预览、自动试玩、做发布前检查', { timeout: 60_000 }, async t => {
   const client = new Client({ name: 'wishplay-test', version: '1.0.0' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'] }));
   t.after(() => client.close());
 
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations.readOnlyHint]), [['project_create', false], ['preview', true], ['publish_check', true]]);
+  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations.readOnlyHint]), [['project_create', false], ['preview', true], ['playtest', true], ['publish_check', true]]);
 
   const dir = path.join(tempDir(t), 'game');
   const create = options => client.callTool({ name: 'project_create', arguments: { dir, template: '2d', title: '新游戏', ...options } });
@@ -120,6 +132,16 @@ test('智能体通过 MCP 新建游戏、打开预览、做发布前检查', { t
   assert.match(await (await fetch(url)).text(), /<title>第二个<\/title>/);
   assert.equal(await preview(path.join(dir, '..', 'game2')), url);
   assert.notEqual(await preview(dir), url);
+
+  // 截图直接带回来，步骤写错时说得出是哪一步
+  const play = steps => client.callTool({ name: 'playtest', arguments: { dir: goodGame, screen: 'phone', steps } });
+  const { content: [{ text }, ...pictures] } = await play([{ shot: '开始' }, { tap: 'canvas', until: 'state.lit', shot: '点亮了' }]);
+  assert.match(text, /^✓ 试玩（手机竖着拿）：2 步都做完了\n[^]*01\.jpg 试玩：开始\n[^]*02\.jpg 试玩：点亮了\n玩完了/);
+  assert.deepEqual(pictures.map(({ type, mimeType, data }) => [type, mimeType, Buffer.from(data, 'base64').subarray(0, 2).toString('hex')]), Array(2).fill(['image', 'image/jpeg', 'ffd8']));
+  fs.rmSync(text.match(/截图在 (.*)/)[1], { recursive: true });
+  const wrong = await play([{ jump: true }]);
+  assert.equal(wrong.isError, true);
+  assert.match(wrong.content[0].text, /steps/);
 
   const call = dir => client.callTool({ name: 'publish_check', arguments: { dir } });
   const good = await call(goodGame);

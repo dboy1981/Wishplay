@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "runs": [
+    {
+      "name": "键盘",
+      "screen": "computer",
+      "steps": [
+        { "until": "state.phase === 'ready'", "shot": "开始" },
+        { "press": "Enter", "until": "state.phase === 'playing'" },
+        { "hold": "ArrowRight", "until": "state.collected === 1", "seconds": 30, "shot": "点亮第一盏灯" },
+        { "hold": "ArrowLeft", "press": "Space", "seconds": 0.5 },
+        { "press": "Escape", "until": "state.phase === 'paused'", "shot": "暂停" },
+        { "press": "Escape", "until": "state.phase === 'playing'" }
+      ]
+    },
+    {
+      "name": "触屏",
+      "screen": "phone",
+      "steps": [
+        { "until": "state.phase === 'ready'", "shot": "开始" },
+        { "turn": true, "shot": "开始，横着拿" },
+        { "turn": true },
+        { "tap": "#start button", "until": "state.phase === 'playing'" },
+        { "drag": ["100,500", "160,500"], "seconds": 1 },
+        { "drag": ["100,500", "160,500"], "tap": "#action", "until": "state.collected === 1", "seconds": 30, "shot": "点亮第一盏灯" },
+        { "turn": true, "until": "(box => box.left <= 0 && box.top <= 0 && box.right >= innerWidth && box.bottom >= innerHeight)(document.querySelector('canvas').getBoundingClientRect())", "shot": "玩到一半横过来" },
+        { "hold": "ArrowLeft", "until": "!document.querySelector('#action').checkVisibility()", "shot": "换成键盘，屏幕上的按钮收起来" }
+      ]
+    }
+  ]
+}

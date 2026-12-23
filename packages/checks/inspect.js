@@ -94,6 +94,7 @@ export async function inspectPage(context, page) {
   devtools.on('Page.javascriptDialogOpening', ({ message }) => { if (popups.length < 100) popups.push(message); });
   await Promise.all(['WebAudio', 'Media', 'Page'].map(domain => devtools.send(`${domain}.enable`)));
 
+  // 在游戏自己的环境里算一个表达式，能看到游戏的变量
   async function evaluate(expression, contextId) {
     const { result, exceptionDetails: failure } = await devtools.send('Runtime.evaluate', { expression, contextId, awaitPromise: true, returnByValue: true });
     if (failure) throw Error(failure.exception?.description ?? failure.text);
@@ -149,5 +150,5 @@ export async function inspectPage(context, page) {
     return [...popups, ...(await Promise.all([words(devtools), ...inner])).flat()];
   }
 
-  return { look, measure, read };
+  return { evaluate, look, measure, read };
 }

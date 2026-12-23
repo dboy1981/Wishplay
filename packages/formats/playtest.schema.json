@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "试玩步骤 tests/playtest.json",
+  "type": "object",
+  "required": ["schema", "runs"],
+  "additionalProperties": false,
+  "description": "试玩步骤必须是一个 JSON 对象",
+  "properties": {
+    "schema": { "const": 1, "description": "格式版本，目前固定写 1" },
+    "runs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "description": "要玩几段，1 到 10 段，每段都重新打开游戏",
+      "items": {
+        "type": "object",
+        "required": ["name", "steps"],
+        "additionalProperties": false,
+        "description": "每一段要写 name 和 steps",
+        "properties": {
+          "name": { "type": "string", "pattern": "\\S", "maxLength": 50, "description": "这一段叫什么，最多 50 字，例如 键盘" },
+          "screen": {
+            "type": "string",
+            "enum": ["computer", "phone", "phone-landscape"],
+            "description": "在哪种屏幕上玩：computer（电脑，1280×720，用鼠标）、phone（手机竖着拿，393×659，用手指）、phone-landscape（手机横着拿，734×343，用手指）。默认 computer"
+          },
+          "steps": {
+            "type": "array",
+            "maxItems": 100,
+            "description": "一步一步怎么玩，最多 100 步。每一步先转屏幕 turn，再按住 hold 和 drag，再做 move、tap 和 press，然后等到 until 成立或者过了 seconds 秒，最后截图。有一步没做到就停下",
+            "items": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "description": "每一步至少写一样：press、hold、tap、drag、move、turn、until、seconds、shot",
+              "properties": {
+                "press": { "type": "string", "pattern": "\\S", "maxLength": 100, "description": "按一下的键，例如 Space、Enter、Escape、ArrowUp、KeyW。几个键一起按，用空格隔开" },
+                "hold": { "type": "string", "pattern": "\\S", "maxLength": 100, "description": "这一步一直按住的键，几个键用空格隔开。下一步还写着就不松开，没写就松开" },
+                "tap": { "type": "string", "pattern": "\\S", "maxLength": 300, "description": "点一下哪里。写 CSS 选择器就点它的正中间；写 x,y 就是从左上角数的位置，例如 196,300，和截图上的位置一样" },
+                "drag": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "type": "string", "pattern": "\\S", "maxLength": 300, "description": "位置的写法和 tap 一样" },
+                  "description": "按住拖动，写 [从哪里, 到哪里]，位置的写法和 tap 一样。到了以后不松开，下一步写同一个起点就接着拖，没写就松开"
+                },
+                "move": { "type": "string", "pattern": "\\S", "maxLength": 300, "description": "把鼠标移到哪里，不按下，只有电脑能用。位置的写法和 tap 一样" },
+                "turn": { "type": "boolean", "description": "写 true 就把手机转一下，竖着变横着，横着变竖着。只有手机能用" },
+                "until": { "type": "string", "pattern": "\\S", "maxLength": 1000, "description": "等到这个 JavaScript 表达式成立，在游戏页面里计算。state 是 window.__GAME__.state() 的结果，游戏没有提供就是 null。例如 state.phase === 'playing'" },
+                "seconds": { "type": "number", "minimum": 0, "maximum": 60, "description": "这一步几秒，0 到 60，默认 0.3。写了 until 就是最多等几秒，默认 10" },
+                "shot": { "type": "string", "pattern": "\\S", "maxLength": 50, "description": "做完这一步截一张图，写图的名字，最多 50 字" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
