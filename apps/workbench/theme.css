@@ -1,15 +1,30 @@
 /* 工作台和展示站共用的颜色和文字 */
 :root {
   color-scheme: light dark;
-  --page: light-dark(#f2f0eb, #15131d);
-  --panel: light-dark(#fff, #201d2b);
-  --line: light-dark(#dcd8cf, #3a3650);
-  --text: light-dark(#1f1c18, #efedf6);
-  --muted: light-dark(#6f6859, #aca6bf);
-  --accent: light-dark(#322b63, #b9adf5);
-  --on-accent: light-dark(#fff, #1b1730);
-  --good: light-dark(#23683f, #7fd6a0);
-  --bad: light-dark(#a3341f, #ff9d88);
+  --page: #f2f0eb;
+  --panel: #fff;
+  --line: #dcd8cf;
+  --text: #1f1c18;
+  --muted: #6f6859;
+  --accent: #322b63;
+  --on-accent: #fff;
+  --good: #23683f;
+  --bad: #a3341f;
+}
+
+/* 不用 light-dark()：停在 iOS 16 的手机不认识它，整页会没有颜色 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #15131d;
+    --panel: #201d2b;
+    --line: #3a3650;
+    --text: #efedf6;
+    --muted: #aca6bf;
+    --accent: #b9adf5;
+    --on-accent: #1b1730;
+    --good: #7fd6a0;
+    --bad: #ff9d88;
+  }
 }
 
 * { box-sizing: border-box; }

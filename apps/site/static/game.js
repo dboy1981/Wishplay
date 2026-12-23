@@ -3,7 +3,7 @@ const notice = document.getElementById('notice');
 
 // 作者随时能改自己的网页，打开之前先核对首页和检查过的是不是一样。有问题时返回原因
 async function verify() {
-  const response = await fetch(play.href, { cache: 'no-cache', signal: AbortSignal.timeout(15_000) });
+  const response = await fetch(play.href, { cache: 'no-cache', signal: AbortSignal.timeout?.(15_000) }); // 旧浏览器没有 timeout，就不限时间
   if (!response.ok) return '作者的网页版打不开了，过一阵再来看看。';
   if (!crypto.subtle) return ''; // 不是 https 的预览地址算不了，以生成网站时查到的为准
   const digest = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());

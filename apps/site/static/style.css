@@ -70,3 +70,9 @@ dd { margin: 0; }
 .ask { width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 20px; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
 .ask::backdrop { background: rgb(0 0 0 / .5); }
 blockquote { margin: 0; padding: 12px 16px; background: var(--page); border-radius: 10px; }
+
+/* 旧手机不支持弹窗，内容会直接显示在页面里，开关按钮就用不上了 */
+@supports not selector(:popover-open) {
+  [popovertarget] { display: none; }
+  .ask { width: auto; margin-bottom: 20px; }
+}
