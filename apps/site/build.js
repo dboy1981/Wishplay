@@ -2,8 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gameFolder } from '../../packages/registry/entry.js';
 import { coverFile } from './library.js';
-import { gameFolder, gamePage, homePage, lostPage } from './pages.js';
+import { gamePage, homePage, lostPage } from './pages.js';
 
 const local = address => fileURLToPath(import.meta.resolve(address));
 const shared = {

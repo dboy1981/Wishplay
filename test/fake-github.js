@@ -4,12 +4,25 @@ import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { zipSync } from 'fflate';
-import { tempDir } from './helpers.js';
+import { preparePublish } from '../packages/projects/publish.js';
+import { createGitHub } from '../packages/registry/github.js';
+import { change, copyGame, tempDir } from './helpers.js';
 
 export const sha256 = data => createHash('sha256').update(data).digest('hex');
 export const pack = files => Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([name, data]) => [name, Buffer.from(data)]))));
+
+// 核对流程跑完以后，GitHub 发来的事件
+export const finished = ({ repository, pull_request: { head } }, edit) => change({
+  repository,
+  workflow_run: {
+    event: 'pull_request', path: '.github/workflows/check.yml', conclusion: 'success',
+    head_sha: head.sha, head_branch: head.label.split(':')[1], head_repository: { owner: { login: head.label.split(':')[0] } }
+  }
+}, edit ?? (() => {}));
 
 const identity = { GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.com' };
 
@@ -17,6 +30,7 @@ class Repo {
   releases = [];
   pulls = [];
   pages = null; // 网页版的文件，null 表示没开
+  pagesFrom = { build_type: 'legacy', source: { branch: 'gh-pages', path: '/' }, cname: null };
   private = false;
   stars = 0;
 
@@ -24,6 +38,7 @@ class Repo {
     Object.assign(this, { dir, id, name, parent });
     if (parent) execFileSync('git', ['-c', 'core.autocrlf=false', 'clone', '-q', parent.dir, dir]);
     else execFileSync('git', ['init', '-q', '-b', 'main', dir]);
+    this.git('config', 'receive.denyCurrentBranch', 'updateInstead'); // 能往这里推送
   }
 
   git(...args) {
@@ -62,14 +77,24 @@ class Repo {
     this.releases.unshift({ tag, immutable: true, assets: Object.entries(assets).map(([name, data]) => ({ name, data, digest: `sha256:${sha256(data)}` })) });
   }
 
+  // 一个分支里的全部文件
+  files(ref) {
+    const names = this.git('ls-tree', '-r', '-z', '--name-only', ref).toString().split('\0').filter(Boolean);
+    return Object.fromEntries(names.map(name => [name, this.git('cat-file', 'blob', `${ref}:${name}`)]));
+  }
+
   read(ref, name) {
     const [, mode, type, sha] = this.git('ls-tree', ref, '--', name).toString().match(/^(\d+) (\w+) (\w+)\t/) ?? [];
     return type === 'blob' ? { mode, sha, data: this.git('cat-file', 'blob', sha) } : null;
   }
 }
 
-export function fakeGitHub(t) {
+// 登录的账号是 user。accounts 里是别的账号
+export function fakeGitHub(t, { user = { login: 'lamp', id: 42, type: 'User' }, accounts = [] } = {}) {
   const root = tempDir(t);
+  // git 用这份设置时，访问 GitHub 上的仓库就是访问这里的
+  const gitConfig = path.join(root, 'gitconfig');
+  fs.writeFileSync(gitConfig, `[url "${pathToFileURL(root).href}/"]\n\tinsteadOf = https://github.com/\n`);
   const repos = new Map();
   let created = 0;
   const calls = [];
@@ -78,7 +103,8 @@ export function fakeGitHub(t) {
   function describe(repo) {
     return {
       id: repo.id, full_name: repo.name, private: repo.private, stargazers_count: repo.stars, fork: Boolean(repo.parent), has_pages: Boolean(repo.pages), default_branch: 'main',
-      owner: { login: repo.name.split('/')[0] }, ...repo.parent && { parent: { full_name: repo.parent.name } }
+      owner: { login: repo.name.split('/')[0] }, permissions: { push: repo.name.toLowerCase().startsWith(`${user.login.toLowerCase()}/`) },
+      ...repo.parent && { parent: { full_name: repo.parent.name } }
     };
   }
 
@@ -88,7 +114,7 @@ export function fakeGitHub(t) {
   });
 
   const describePull = ({ number, author, from, branch, draft = false }) => ({
-    number, draft, state: 'open', user: { login: author }, base: { ref: 'main' }, head: { sha: from.sha(branch), label: `${from.name.split('/')[0]}:${branch}` }
+    number, draft, state: 'open', html_url: `https://github.com/pull/${number}`, user: { login: author }, base: { ref: 'main' }, head: { sha: from.sha(branch), label: `${from.name.split('/')[0]}:${branch}` }
   });
 
   function compare(repo, range) {
@@ -111,6 +137,9 @@ export function fakeGitHub(t) {
       const repo = [...repos.values()].find(repo => repo.id === Number(id));
       return repo && describe(repo);
     }
+    if (url.pathname === '/user') return user;
+    const [, account] = url.pathname.match(/^\/users\/([^/]+)$/) ?? [];
+    if (account) return [user, ...accounts].find(({ login }) => login.toLowerCase() === account.toLowerCase());
     const [, owner, name, rest] = url.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/?(.*)$/);
     const repo = find(`${owner}/${name}`);
     if (!repo) return null;
@@ -128,6 +157,7 @@ export function fakeGitHub(t) {
     }
     switch (kind) {
       case '': return describe(repo);
+      case 'pages': return repo.pages && repo.pagesFrom;
       case 'releases': {
         const release = detail === 'latest' ? repo.releases[0] : repo.releases.find(({ tag }) => `tags/${tag}` === detail);
         return release && describeRelease(repo, release);
@@ -159,8 +189,59 @@ export function fakeGitHub(t) {
     return pages?.[parts.slice(1).join('/').replace(/(^|\/)$/, '$1index.html')];
   }
 
-  return {
-    calls,
+  // gh 命令，只认准备发布会给出的这几种写法
+  const gh = {
+    'repo create': ([name], { public: open }) => {
+      if (!open || find(name)) throw Error(`建不了仓库 ${name}`);
+      hub.repo(name);
+    },
+    'repo fork': ([name], { clone }) => {
+      if (clone !== 'false') throw Error('会在当前目录里多出一份');
+      hub.repo(`${user.login}/${name.split('/')[1]}`, null, { fork: name });
+    },
+    'release create': ([tag, ...assets], { repo: name, 'verify-tag': verify, title, 'notes-file': notes }, cwd) => {
+      const repo = find(name);
+      if (!verify || !repo.sha(`refs/tags/${tag}`)) throw Error(`线上没有标签 ${tag}`);
+      const read = file => fs.readFileSync(path.resolve(cwd, file));
+      repo.releases.unshift({ tag, title, notes: read(notes).toString(), immutable: Boolean(repo.immutable), assets: assets.map(read).map((data, i) => ({ name: path.basename(assets[i]), data, digest: `sha256:${sha256(data)}` })) });
+    },
+    'pr create': ([], { repo: name, base, head, title }) => {
+      const [owner, branch] = head.split(':');
+      const repo = find(name);
+      const from = find(`${owner}/${name.split('/')[1]}`);
+      if (base !== 'main' || !from.sha(branch)) throw Error(`提不了 PR ${head}`);
+      return hub.pull(repo, from, branch, user.login, { title });
+    },
+    api: ([address], { method, f: fields = [] }) => {
+      const [, name, kind] = address.match(/^repos\/([^/]+\/[^/]+)\/(.+)$/);
+      const repo = find(name);
+      if (method === 'PUT' && kind === 'immutable-releases') repo.immutable = true;
+      else if (method === 'POST' && kind === 'pages' && fields.join() === 'build_type=legacy,source[branch]=gh-pages' && repo.sha('gh-pages')) repo.pages = {};
+      else throw Error(`没有这个接口：${method} ${address}`);
+    }
+  };
+
+  const hub = {
+    calls, gitConfig,
+
+    // 运行准备发布给出的命令。git 是真的，推送到这里的仓库；gh 是假的
+    run(command, cwd) {
+      const [program, ...words] = command.match(/(?:"[^"]*"|\S)+/g).map(word => word.replaceAll('"', ''));
+      if (program === 'git') return execFileSync('git', words, { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: gitConfig }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const kind = words[0] === 'api' ? words.shift() : words.splice(0, 2).join(' ');
+      const rest = [];
+      const options = {};
+      while (words.length) {
+        const word = words.shift();
+        if (!word.startsWith('-')) rest.push(word);
+        else if (word === '-f') (options.f ??= []).push(words.shift());
+        else {
+          const [name, value] = word.slice(2).split('=');
+          options[name] = value ?? (['public', 'verify-tag'].includes(name) || words.shift());
+        }
+      }
+      return gh[kind](rest, options, cwd);
+    },
 
     // 给子进程用的环境变量：换掉它的 fetch，请求都转到这里
     async env(t) {
@@ -173,14 +254,15 @@ export function fakeGitHub(t) {
       t.after(() => server.close());
       const code = `const { fetch } = globalThis;
         globalThis.fetch = (url, options) => fetch('http://127.0.0.1:${server.address().port}', { ...options, headers: { ...options.headers, 'x-url': url } });`;
-      return { ...process.env, GITHUB_TOKEN: 'secret-token', NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` };
+      return { ...process.env, GIT_CONFIG_GLOBAL: gitConfig, GITHUB_TOKEN: 'secret-token', NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` };
     },
 
+    find,
     remove: name => repos.delete(name.toLowerCase()),
 
     repo(name, files, { fork } = {}) {
       const parent = fork && find(fork);
-      const repo = new Repo(path.join(root, String(++created)), 1000 + created, name, parent);
+      const repo = new Repo(path.join(root, `${name}.git`), 1000 + ++created, name, parent);
       repos.set(name.toLowerCase(), repo);
       if (files) repo.commit(files);
       return repo;
@@ -204,5 +286,23 @@ export function fakeGitHub(t) {
       const result = answer(method, url, body && JSON.parse(body)) ?? { status: 404, body: { message: 'Not Found' } };
       return Response.json(result.body ?? result, { status: typeof result.status === 'number' ? result.status : 200 });
     }
+  };
+  return hub;
+}
+
+// 一个准备发布的点灯游戏，和一个空的登记库。备好的东西都放进这个测试自己的临时目录
+export function readyToPublish(t, { publisher = 'Lamp', edit = () => {}, ...accounts } = {}) {
+  const tmp = tempDir(t);
+  t.mock.method(os, 'tmpdir', () => tmp);
+  const hub = fakeGitHub(t, accounts);
+  process.env.GIT_CONFIG_GLOBAL = hub.gitConfig;
+  const registry = hub.repo('dboy1981/wishplay-registry', { 'README.md': '登记库', '.github/workflows/check.yml': 'name: check' });
+  const dir = copyGame(t, game => { game.publishers = [publisher]; edit(game); });
+  const github = createGitHub({ token: 'secret-token', fetch: hub.fetch });
+  return {
+    hub, github, registry, dir,
+    prepare: options => preparePublish(dir, { repo: 'lamp/lamp-game', tag: 'v1.0.0', ...options }, github),
+    run: ({ commands, cwd }) => commands.map(command => hub.run(command, cwd)),
+    leftovers: () => fs.readdirSync(tmp).filter(name => name.startsWith('wishplay-publish-'))
   };
 }

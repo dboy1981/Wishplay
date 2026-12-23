@@ -15,6 +15,9 @@ wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，
 wishplay playtest <游戏目录> [--json] 照 tests/playtest.json 里的步骤自动玩一遍，没有就只打开看看
     [--out 截图目录]                 默认放在临时目录
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
+wishplay prepare <游戏目录>          准备发布：列出会公开的内容和要运行的命令，不会自己公开
+    --repo 作者/仓库 --tag v1.0.0    发布到哪个 GitHub 仓库，和版本号。发布完再来一次，就准备登记
+    [--no-web]                       不开网页版，别人只能下载到本机玩
 wishplay entry <作者/仓库>           从 GitHub 上已经公开的版本生成登记条目
     [--tag 标签] [--asset 压缩包]    默认用最新发布里的压缩包，没有就用仓库里的文件
     [--out 登记库目录]               写进登记库，不加就直接显示
@@ -63,6 +66,12 @@ const commands = {
     console.log(json ? JSON.stringify(report, null, 2) : describeReport(report));
     if (!report.ok) process.exitCode = 1;
   },
+  async prepare({ repo, tag, 'no-web': offline }, dir) {
+    if (!dir || !repo || !tag) throw Error(usage);
+    const { describePublish, preparePublish } = await import('../packages/projects/publish.js');
+    const { createGitHub, localToken } = await import('../packages/registry/github.js');
+    console.log(describePublish(await preparePublish(dir, { repo, tag, web: !offline }, createGitHub({ token: localToken() }))));
+  },
   async entry({ tag, asset, out }, target) {
     if (!target) throw Error(usage);
     const { describeReport } = await import('../packages/checks/index.js');
@@ -103,6 +112,8 @@ try {
     options: {
       port: { type: 'string' },
       json: { type: 'boolean' },
+      repo: { type: 'string' },
+      'no-web': { type: 'boolean' },
       tag: { type: 'string' },
       asset: { type: 'string' },
       out: { type: 'string' },

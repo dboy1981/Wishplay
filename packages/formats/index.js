@@ -6,7 +6,8 @@ import { allowsRemix, isOpenSource } from './licenses.js';
 
 const read = name => JSON.parse(fs.readFileSync(new URL(`${name}.schema.json`, import.meta.url), 'utf8'));
 export const playtestFormat = read('playtest');
-const ajv = new Ajv({ allErrors: true, verbose: true }).addSchema(read('common'), 'common.schema.json');
+const common = read('common');
+const ajv = new Ajv({ allErrors: true, verbose: true }).addSchema(common, 'common.schema.json');
 const validators = Object.fromEntries(Object.entries({ game: read('game'), playtest: playtestFormat, entry: read('entry'), upstreams: read('upstreams') })
   .map(([name, schema]) => [name, ajv.compile(schema)]));
 
@@ -26,6 +27,9 @@ function schemaProblems(name, data) {
     .filter(e => e.keyword !== 'propertyNames' && (e.keyword === 'anyOf' || !nested.has(e.instancePath)))
     .map(explain))];
 }
+
+// 是不是 作者/仓库名
+export const isRepoId = text => new RegExp(common.definitions.repoId.pattern).test(text);
 
 export const gameProblems = game => schemaProblems('game', game);
 export const playtestProblems = plan => schemaProblems('playtest', plan);

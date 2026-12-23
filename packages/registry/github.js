@@ -61,6 +61,8 @@ export function createGitHub({ token, fetch = globalThis.fetch } = {}) {
   }
 
   return {
+    // 登录的账号，没有登录时是 null
+    me: async () => token ? call('GET', '/user') : null,
     get: path => call('GET', path),
     put: (path, body) => call('PUT', path, body),
 

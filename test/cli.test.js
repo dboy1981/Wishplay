@@ -8,6 +8,7 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import pkg from '../package.json' with { type: 'json' };
+import { fakeGitHub } from './fake-github.js';
 import { copyGame, goodGame, root, tempDir } from './helpers.js';
 
 const bin = path.join(root, 'bin', 'wishplay.js');
@@ -27,7 +28,7 @@ test('命令行：说明、版本、上游列表和错误提示', t => {
   assert.match(run(['--help'], { cwd }).stdout, /wishplay check <游戏目录>/);
   assert.equal(run(['--version'], { cwd }).stdout.trim(), pkg.version);
   assert.match(run(['upstreams'], { cwd }).stdout, /Piskel（像素画）master @ 514a02fa4d，Apache-2\.0/);
-  for (const [args, expected] of [[['nope'], /没有这个命令：nope/], [['--nope'], /参数不对/], [['check'], /wishplay check/], [['playtest'], /wishplay playtest/], [['new'], /wishplay new/], [['preview'], /wishplay preview/],
+  for (const [args, expected] of [[['nope'], /没有这个命令：nope/], [['--nope'], /参数不对/], [['check'], /wishplay check/], [['playtest'], /wishplay playtest/], [['new'], /wishplay new/], [['preview'], /wishplay preview/], [['prepare', '.'], /wishplay prepare/],
     [['--port', '99999'], /端口要写/], [['preview', '.', '--port', 'x'], /端口要写/]]) {
     const result = run(args, { cwd });
     assert.equal(result.status, 1, args.join(' '));
@@ -105,13 +106,14 @@ test('智能体断开以后，预览跟着关掉，进程自己退出', { timeou
   await assert.rejects(fetch(url));
 });
 
-test('智能体通过 MCP 新建游戏、打开预览、自动试玩、做发布前检查', { timeout: 60_000 }, async t => {
+test('智能体通过 MCP 新建游戏、打开预览、自动试玩、检查、准备发布', { timeout: 120_000 }, async t => {
+  const hub = fakeGitHub(t);
   const client = new Client({ name: 'wishplay-test', version: '1.0.0' });
-  await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'] }));
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], env: await hub.env(t) }));
   t.after(() => client.close());
 
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations.readOnlyHint]), [['project_create', false], ['preview', true], ['playtest', true], ['publish_check', true]]);
+  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations.readOnlyHint]), [['project_create', false], ['preview', true], ['playtest', true], ['publish_check', true], ['publish_prepare', true]]);
 
   const dir = path.join(tempDir(t), 'game');
   const create = options => client.callTool({ name: 'project_create', arguments: { dir, template: '2d', title: '新游戏', ...options } });
@@ -152,4 +154,15 @@ test('智能体通过 MCP 新建游戏、打开预览、自动试玩、做发布
     assert.equal(bad.isError, true, dir);
     assert.match(bad.content[0].text, expected);
   }
+
+  // 封面直接带回来，GitHub 上还什么都没有
+  const prepare = options => client.callTool({ name: 'publish_prepare', arguments: { dir: copyGame(t, game => { game.publishers = ['lamp']; }), repo: 'lamp/lamp-game', tag: 'v1.0.0', ...options } });
+  const { content: [{ text: plan }, cover] } = await prepare({ web: false });
+  assert.match(plan, /^lamp\/lamp-game v1\.0\.0 备好了，还没有公开任何东西。\n[^]*- 网页版：不开/);
+  assert.deepEqual([cover.type, cover.mimeType], ['image', 'image/webp']);
+  assert.equal(hub.find('lamp/lamp-game'), undefined);
+  fs.rmSync(path.dirname(plan.match(/同意以后，到 (.*) 里/)[1]), { recursive: true });
+  const refused = await prepare({ tag: '1.0' });
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /版本号要写成 v1\.0\.0 这样/);
 });

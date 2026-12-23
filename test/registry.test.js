@@ -1,7 +1,5 @@
 // 登记库：生成条目、核对 PR、自动合并。GitHub 用 fake-github.js 代替，全程不联网。
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -10,8 +8,8 @@ import { buildEntry, formatEntry, playsOnPhone, whyNotOnline } from '../packages
 import { createGitHub } from '../packages/registry/github.js';
 import { checkPull, mergePull } from '../packages/registry/review.js';
 import { unpack } from '../packages/registry/unpack.js';
-import { fakeGitHub, pack, sha256 } from './fake-github.js';
-import { change, goodGame, readJson, root, tempDir } from './helpers.js';
+import { fakeGitHub, finished, pack, sha256 } from './fake-github.js';
+import { change, goodGame, readJson, runNode, tempDir } from './helpers.js';
 
 const goodFiles = Object.fromEntries(fs.readdirSync(goodGame).map(name => [name, fs.readFileSync(path.join(goodGame, name))]));
 const inFolder = (folder, files) => Object.fromEntries(Object.entries(files).map(([name, data]) => [`${folder}/${name}`, data]));
@@ -60,15 +58,6 @@ function submit({ hub, registry, fork }, files, { branch = 'add', author = 'lamp
   fork.commit(files, branch);
   return hub.pull(registry, fork, branch, author, options);
 }
-
-// 核对流程跑完以后，GitHub 发来的事件
-const finished = ({ repository, pull_request: { head } }, edit) => change({
-  repository,
-  workflow_run: {
-    event: 'pull_request', path: '.github/workflows/check.yml', conclusion: 'success',
-    head_sha: head.sha, head_branch: head.label.split(':')[1], head_repository: { owner: { login: head.label.split(':')[0] } }
-  }
-}, edit ?? (() => {}));
 
 describe('生成登记条目', { concurrency: 3 }, () => {
   test('作者登记：介绍来自包里的 game.json，其余都重新查和实测', async t => {
@@ -313,18 +302,11 @@ describe('自动合并', () => {
   });
 });
 
-// 用真的子进程跑，GitHub 换成假的
-async function run(args, env) {
-  const child = spawn(process.execPath, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  const [stdout, stderr, [status]] = await Promise.all([...[child.stdout, child.stderr].map(async stream => Buffer.concat(await Array.fromAsync(stream)).toString()), once(child, 'close')]);
-  return { status, stdout, stderr };
-}
-
 test('命令行：生成条目并写进登记库', async t => {
   const context = setup(t);
   const env = await context.hub.env(t);
   const dir = tempDir(t);
-  const { status, stdout, stderr } = await run(['bin/wishplay.js', 'entry', 'Lamp/lamp-game', '--out', dir], env);
+  const { status, stdout, stderr } = await runNode(['bin/wishplay.js', 'entry', 'Lamp/lamp-game', '--out', dir], env);
   assert.equal(status, 0, stderr);
   assert.match(stdout, /^已写入 .*lamp-game\.json\n$/);
   assert.match(stderr, /9 项检查全部通过。\n别人只能下载到本机玩：没有找到 GitHub Pages 上的网页版。/);
@@ -337,7 +319,7 @@ test('命令行：生成条目并写进登记库', async t => {
     [['lamp-game'], /仓库要写成 作者\/仓库名/],
     [[file, '--tag', 'v1.0'], /以文件里写的为准/]
   ]) {
-    const refused = await run(['bin/wishplay.js', 'entry', ...args], env);
+    const refused = await runNode(['bin/wishplay.js', 'entry', ...args], env);
     assert.equal(refused.status, 1);
     assert.equal(refused.stdout, '');
     assert.match(refused.stderr, expected);
@@ -349,7 +331,7 @@ test('登记库的自动流程：从事件文件读取 PR，用退出码表示�
   const env = { ...await context.hub.env(t), GITHUB_EVENT_PATH: path.join(tempDir(t), 'event.json') };
   const flow = (step, event) => {
     fs.writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(event));
-    return run(['packages/registry/workflow.js', step], env);
+    return runNode(['packages/registry/workflow.js', step], env);
   };
   const bad = await flow('check', submit(context, { [lampFile]: '{}' }, { branch: 'bad' }));
   assert.equal(bad.status, 1, bad.stderr);

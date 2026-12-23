@@ -148,6 +148,12 @@ async function runChecks(context, skip = []) {
   };
 }
 
+// 没通过的原因。没检查的项目多半是被没通过的挡住了，先只说没通过的
+export function listProblems(results) {
+  const failed = results.filter(({ status }) => status === 'failed');
+  return (failed.length ? failed : results).flatMap(({ title, problems }) => problems.map(problem => `${title}：${problem}`));
+}
+
 // 检查本机的游戏目录，只看会发布的文件
 export async function checkGame(directory) {
   const dir = path.resolve(directory);

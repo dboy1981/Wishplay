@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -17,6 +19,13 @@ export const raw = (url, options) => new Promise((resolve, reject) => {
     response.on('end', () => resolve(response.statusCode));
   }).on('error', reject);
 });
+
+// 在另一个进程里运行，不挡住这边的假 GitHub 回答
+export async function runNode(args, env) {
+  const child = spawn(process.execPath, args, { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const [stdout, stderr, [status]] = await Promise.all([...[child.stdout, child.stderr].map(async stream => Buffer.concat(await Array.fromAsync(stream)).toString()), once(child, 'close')]);
+  return { status, stdout, stderr };
+}
 
 // 改一份副本，不动原样本
 export function change(value, edit) {

@@ -1,0 +1,83 @@
+// 准备发布：给出的 git 命令真的运行，推送到本机的仓库；GitHub 和 gh 用 fake-github.js 代替，全程不联网。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { describePublish, preparePublish } from '../packages/projects/publish.js';
+import { createGitHub } from '../packages/registry/github.js';
+import { readyToPublish } from './fake-github.js';
+import { runNode } from './helpers.js';
+
+test('更新已有的仓库：接在线上的内容后面，中途断了只给剩下的命令', { timeout: 120_000 }, async t => {
+  const { hub, dir, prepare, run } = readyToPublish(t, { edit: game => { game.entry = 'play/index.html'; } });
+  fs.mkdirSync(path.join(dir, 'play'));
+  for (const name of ['index.html', 'game.js']) fs.renameSync(path.join(dir, name), path.join(dir, 'play', name));
+  fs.writeFileSync(path.join(dir, 'lines.txt'), '一\r\n二\n');
+  const repo = hub.repo('lamp/lamp-game', { '.github/workflows/ci.yml': 'name: ci', '.gitattributes': '* text eol=lf\n', '.gitignore': '*.js\n', 'game.json': '{}', 'old.css': '' });
+  repo.commit({ 'index.html': '旧的网页版' }, 'gh-pages');
+  repo.pages = {};
+  const tips = [repo.sha('main'), repo.sha('gh-pages')];
+
+  const plan = await prepare({ tag: 'v1.1.0' });
+  assert.deepEqual(plan.commands, [
+    'git push origin main',
+    'git push origin gh-pages v1.1.0',
+    'gh api --method PUT repos/lamp/lamp-game/immutable-releases',
+    'gh release create v1.1.0 ../lamp-game-v1.1.0.zip ../cover.webp --repo lamp/lamp-game --verify-tag --title v1.1.0 --notes-file ../notes.md'
+  ]);
+  assert.match(describePublish(plan), /- 仓库：更新 https:[^]*会换掉那里现在的内容\n[^]*- 仓库里会改动 7 个文件：\n {2}新增 LICENSE\n {2}修改 game\.json\n {2}新增 lines\.txt\n {2}删掉 old\.css\n {2}新增 play\/\.nojekyll\n {2}新增 play\/game\.js\n {2}新增 play\/index\.html\n/);
+
+  hub.run(plan.commands[0], plan.cwd);
+  const rest = await prepare({ tag: 'v1.1.0' });
+  assert.deepEqual(rest.commands, plan.commands.slice(1));
+  assert.match(describePublish(rest), /仓库里的文件和线上一样，没有改动/);
+  run(rest);
+  const files = repo.files('main');
+  assert.deepEqual(Object.keys(files), ['.gitattributes', '.github/workflows/ci.yml', '.gitignore', 'LICENSE', 'game.json', 'lines.txt', 'play/.nojekyll', 'play/game.js', 'play/index.html']);
+  assert.equal(files['lines.txt'].toString(), '一\r\n二\n');
+  // 入口页面在子目录里，网页版只放那个目录
+  assert.deepEqual(Object.keys(repo.files('gh-pages')), ['.nojekyll', 'game.js', 'index.html']);
+  assert.deepEqual([repo.sha('main^'), repo.sha('gh-pages^')], tips);
+
+  // 标签推上去了，还没有发布，又改了游戏
+  repo.releases = [];
+  fs.writeFileSync(path.join(dir, 'lines.txt'), '三');
+  await assert.rejects(prepare({ tag: 'v1.1.0' }), /标签 v1\.1\.0 在 lamp\/lamp-game 里已经用在别的内容上了，换一个版本号/);
+});
+
+test('不能发布时说明原因，不留下东西', { timeout: 60_000 }, async t => {
+  const { hub, dir, prepare, leftovers } = readyToPublish(t, { accounts: [{ login: 'oak', type: 'User' }, { login: 'studio', type: 'Organization' }] });
+  await assert.rejects(preparePublish(dir, { repo: 'lamp/lamp-game', tag: 'v1.0.0' }, createGitHub({ fetch: hub.fetch })), /还没有登录 GitHub，或者找不到 gh 命令/);
+  hub.repo('lamp/diary', { 'a.txt': '' }).private = true;
+  hub.repo('oak/tree', { 'a.txt': '' });
+  const other = hub.repo('lamp/other', { LICENSE: '别的项目', 'main.py': '' });
+  other.pages = {};
+  other.pagesFrom = { build_type: 'workflow', source: { branch: 'main', path: '/' } };
+  for (const [options, expected] of [
+    [{ repo: 'lamp' }, /仓库要写成 作者\/仓库名/],
+    [{ repo: 'lamp/x;rm' }, /仓库要写成 作者\/仓库名/],
+    [{ tag: '1.0' }, /版本号要写成 v1\.0\.0 这样/],
+    [{ tag: 'v1.0.0 --help' }, /版本号要写成 v1\.0\.0 这样/],
+    [{ repo: 'oak/lamp-game' }, /登录的账号是 lamp，不能在 oak 下面建仓库。可以发布到 lamp\/lamp-game/],
+    [{ repo: 'nobody/lamp-game' }, /不能在 nobody 下面建仓库/],
+    [{ repo: 'lamp/diary' }, /lamp\/diary 是私有仓库/],
+    [{ repo: 'oak/tree' }, /登录的账号 lamp 不能往 oak\/tree 推送/],
+    [{ repo: 'lamp/other' }, /lamp\/other 的网页版用了自己的域名，或者不是从分支的根目录发布的/],
+    [{ repo: 'lamp/other', web: false }, /lamp\/other 里已经有别的内容，发布会删掉其中 1 个文件，例如 main\.py。先看看仓库名有没有写错/]
+  ]) await assert.rejects(prepare(options), expected);
+
+  // 命令行用同样的说法报错
+  const env = await hub.env(t);
+  const { status, stdout, stderr } = await runNode(['bin/wishplay.js', 'prepare', dir, '--repo', 'lamp/diary', '--tag', 'v1.0.0'], env);
+  assert.deepEqual([status, stdout], [1, '']);
+  assert.match(stderr, /^lamp\/diary 是私有仓库/);
+
+  // 检查的是真正会发布的内容，本机能打开的文件也可能没放进去
+  fs.writeFileSync(path.join(dir, '.gitignore'), '*.html\n');
+  await assert.rejects(prepare({ repo: 'studio/lamp-game' }), /入口页面 index\.html 被 \.gitignore 排除了/);
+  fs.writeFileSync(path.join(dir, '.gitignore'), '*.js\n');
+  fs.writeFileSync(path.join(dir, 'game.json'), fs.readFileSync(path.join(dir, 'game.json'), 'utf8').replace('Lamp"]', 'oak"]'));
+  await assert.rejects(prepare({ repo: 'studio/lamp-game' }), /^Error: 还不能发布：\n[^]*找不到文件 game\.js\n- 登录的账号 lamp 不在 game\.json 的 publishers 里，发布以后没法登记\n- \.gitignore 排除的没有放进发布包：game\.js$/);
+  assert.deepEqual(leftovers(), []);
+  assert.ok(hub.calls.every(({ method }) => method === 'GET'));
+});

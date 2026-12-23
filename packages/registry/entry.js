@@ -4,12 +4,14 @@ import { hash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkPackage } from '../checks/index.js';
+import { checkPackage, listProblems } from '../checks/index.js';
 import { entryProblems } from '../formats/index.js';
 import { encodePath } from './github.js';
-import { unpack } from './unpack.js';
+import { limits, unpack } from './unpack.js';
 
-const maxDownload = 200_000_000;
+// 登记库在 GitHub 上的位置，和每个游戏在展示站上的目录
+export const registry = 'dboy1981/wishplay-registry';
+export const gameFolder = id => `games/${id.toLowerCase()}/`;
 
 export const formatEntry = entry => `${JSON.stringify(entry, null, 2)}\n`;
 
@@ -46,7 +48,7 @@ async function download(github, repo, wanted, file) {
   const commit = await findCommit(github, repo, { tag, commit: wanted.commit });
   const asset = pickAsset(published, wanted.asset);
   const url = asset?.browser_download_url ?? `https://github.com/${repo.full_name}/archive/${commit}.zip`;
-  const saved = await github.download(url, { file, limit: maxDownload });
+  const saved = await github.download(url, { file, limit: limits.packed });
   if (!saved) throw Error(`下载不了 ${url}`);
   if (asset?.digest && asset.digest !== `sha256:${saved.sha256}`) throw Error(`${asset.name} 和 GitHub 记录的校验值不一致，请重试`);
   // 仓库文件的压缩方式可能会变，锁定提交号就够了，不记校验值
@@ -59,17 +61,22 @@ function onlyFolder(dir) {
   return items.length === 1 && items[0].isDirectory() ? items[0].name : '';
 }
 
+// 仓库在 GitHub Pages 上的默认网址
+export function siteUrl(id) {
+  const [owner, name] = id.split('/');
+  const host = `${owner.toLowerCase()}.github.io`;
+  return `https://${host}/${name.toLowerCase() === host ? '' : `${name}/`}`;
+}
+
 // 作者的网页版，只认 GitHub Pages。试玩时用到的每个文件都和线上的比一遍
 async function findWeb(github, repo, entry, used) {
   if (!repo.has_pages) return;
-  const [owner, name] = repo.full_name.split('/');
-  const host = `${owner.toLowerCase()}.github.io`;
-  const site = `https://${host}/${name.toLowerCase() === host ? '' : `${name}/`}`;
+  const site = siteUrl(repo.full_name);
   const folder = entry.slice(0, entry.lastIndexOf('/') + 1);
   const address = file => site + encodePath(file.slice(folder.length)).replace(/^index\.html$/, '');
   const read = (file, limit) => github.download(address(file), { limit, redirect: 'manual' }).catch(() => null);
 
-  const opened = await read(entry, maxDownload);
+  const opened = await read(entry, limits.packed);
   if (!opened) return;
   const isSame = async (name, file) => {
     if (!name.startsWith(folder)) return false;
@@ -128,10 +135,8 @@ async function build(draft, github, workDir, options) {
   const fixed = listed ? undefined : { entry: draft.release?.entry ?? 'index.html' };
   const { report, game, used, measured, cover } = await checkPackage(path.join(root, folder), fixed, options);
 
-  // 有没声明的外部请求也能登记，只是不能在网页上直接玩。没检查的项目多半是被前面没通过的挡住了，先只说没通过的
-  const blocking = report.results.filter(({ id, status }) => status !== 'passed' && id !== 'network');
-  const failed = blocking.filter(({ status }) => status === 'failed');
-  const problems = (failed.length ? failed : blocking).flatMap(({ title, problems }) => problems.map(problem => `${title}：${problem}`));
+  // 有没声明的外部请求也能登记，只是不能在网页上直接玩
+  const problems = listProblems(report.results.filter(({ id }) => id !== 'network'));
   const detected = (await github.get(`/repos/${repo.full_name}/license?ref=${release.commit}`))?.license?.spdx_id;
   const license = game?.license?.code ?? detected;
   if (!detected || detected === 'NOASSERTION') problems.push('GitHub 在这个版本里没有认出许可证，请在仓库根目录放一份标准的 LICENSE 全文');

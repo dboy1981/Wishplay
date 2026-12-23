@@ -1,17 +1,15 @@
 // 展示站的网页。条目里的文字来自陌生人，一律放在 html`` 里，由 Hono 转义。
 // 链接都用相对路径，放在哪个网址目录下都能用。root 是从这一页回到首页的相对路径。
 import { html } from 'hono/html';
-import { playsOnPhone } from '../../packages/registry/entry.js';
+import { gameFolder, playsOnPhone, registry } from '../../packages/registry/entry.js';
 import { encodePath } from '../../packages/registry/github.js';
 
-const registry = 'https://github.com/dboy1981/wishplay-registry';
-const guide = `${registry}/blob/main/README.zh-CN.md#登记你的游戏`;
+const library = `https://github.com/${registry}`;
+const guide = `${library}/blob/main/README.zh-CN.md#登记你的游戏`;
 const tagline = '开源网页小游戏，点开就玩';
 
 // 页面只能加载自己的文件。读作者的网页，是为了在打开之前核对内容
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://*.github.io; base-uri 'none'; form-action 'self'";
-
-export const gameFolder = id => `games/${id.toLowerCase()}/`;
 
 // 优先用中文，其次英文，都没有就用作者写的第一种
 const say = text => text[Object.keys(text).find(language => /^zh\b/.test(language))] ?? text.en ?? Object.values(text)[0];
@@ -157,7 +155,7 @@ export function gamePage(game, games, url) {
   const { id, web, authored: { title, summary, tags, confirmedByAuthor }, offline } = game;
   const [owner] = id.split('/');
   const name = say(title);
-  const issue = about => `${registry}/issues/new?title=${encodeURIComponent(`${about} ${id}`)}`;
+  const issue = about => `${library}/issues/new?title=${encodeURIComponent(`${about} ${id}`)}`;
   return page({
     root,
     title: `${name} - 如意 Wishplay`,
