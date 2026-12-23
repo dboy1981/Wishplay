@@ -21,12 +21,20 @@
 | `assets/` | 模型、图片和声音 |
 | `credits.json` | `assets/` 和 `vendor/` 里每个文件的作者、许可证和来源 |
 | `vendor/` | 引擎和摇杆的官方文件，不要改 |
+| `tests/playtest.json` | 自动试玩的步骤，改了玩法要跟着改 |
 
 `level.js`、`player.js` 和 `run.js` 只算数，不画画，也不依赖浏览器，可以直接在 Node.js 里导入，让程序试跑整关。
 
-## 运行
+## 运行和试玩
 
-没有安装和构建，改完刷新页面就行。但 `index.html` 不能双击打开，要经过本机的网页服务器：有 Wishplay 就用 `wishplay preview .`，没有就用 `python3 -m http.server 8000`。
+没有安装和构建。但 `index.html` 不能双击打开，要经过本机的网页服务器。有 Wishplay 就用它的两个工具：
+
+- `preview`，命令是 `wishplay preview .`：在浏览器里打开，改了代码页面会自己刷新。
+- `playtest`，命令是 `wishplay playtest .`：照 `tests/playtest.json` 里的步骤，用键盘和触屏各玩一段，带回截图、报错和游戏状态。每改好一处就试一遍，截图也要看，没有报错不等于画面是对的。
+
+没有 Wishplay 就用 `python3 -m http.server 8000`，改完自己刷新。
+
+改了玩法、按键或面板，`tests/playtest.json` 也要改。键盘一段，触屏一段，都要玩到有进展，例如捡到第一枚金币。要等游戏进行到哪一步，就写 `until`，用 `window.__GAME__.state()` 里的值，例如 `state.collected === 1`。不要靠数秒数，电脑有快有慢。
 
 ## 常见的改法
 
@@ -62,7 +70,8 @@
 
 ## 发布之前
 
-1. 键盘一遍，触屏一遍，都从头玩到尾。电脑上可以用浏览器的开发者工具模拟手机。
+1. 键盘一遍，触屏一遍，都从头玩到尾。自带的试玩步骤只玩开头一段。电脑上可以用浏览器的开发者工具模拟手机。
 2. 改 `game.json`：标题、简介、标签、适合的设备。`publishers` 写作者的 GitHub 用户名，`LICENSE` 里的名字也换掉。
 3. `README.md` 和 `design.md` 跟着新玩法改。
-4. 有 Wishplay 就用它检查，全部通过才算完。命令是 `wishplay check .`，智能体可以用 `publish_check` 工具。
+4. 有 Wishplay 就用 `publish_check` 检查，命令是 `wishplay check .`。全部通过才算完。
+5. 要发布到 GitHub，就用 `publish_prepare`，命令是 `wishplay prepare . --repo 作者/仓库名 --tag v1.0.0`。它只列出会公开的内容和要运行的命令，自己不会公开。先给作者看，作者明确同意，才能运行那些命令。

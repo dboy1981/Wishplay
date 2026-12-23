@@ -36,9 +36,9 @@
 - `bin/`：命令行入口。
 - `apps/service/` 与 `apps/workbench/`：本机服务、MCP 入口与浏览器工作台。
 - `apps/site/`：资源库的展示网站，由登记条目生成，不放进安装包。
-- `packages/formats/`：游戏名片、登记条目、上游登记三种数据格式。
+- `packages/formats/`：游戏名片、试玩步骤、登记条目、上游登记四种数据格式。
 - `packages/checks/`：发布前检查。
-- `packages/projects/`：用模板新建游戏，在本机试玩。
+- `packages/projects/`：用模板新建游戏，在本机打开，自动试玩，准备发布。
 - `templates/`：两个游戏模板，每个都是完整的小游戏。
 - `packages/registry/`：生成登记条目，核对和合并资源库收到的 PR。
 - `packages/upstreams/` 与 `upstreams.yaml`：登记开源工具，并从锁定的源码编译。
@@ -68,7 +68,7 @@ node --test test/service.test.js
 npm run build:upstream -- piskel
 ```
 
-改了模板的玩法、操作或界面时，用键盘和触屏各从头玩到尾，手机横着、竖着都看一遍。`boot.js`、`controls.js`、`shell.js`、`style.css` 和 nipplejs 是两个模板共用的，要改就一起改。
+改了模板的玩法、操作或界面时，`tests/playtest.json` 里的步骤也要改，再用键盘和触屏各从头玩到尾，手机横着、竖着都看一遍。`boot.js`、`controls.js`、`shell.js`、`style.css` 和 nipplejs 是两个模板共用的，要改就一起改。
 
 升级 Phaser 或 Three.js 时，把 `templates/*/vendor/` 里的文件换成同一个版本的官方文件，再改模板的 `game.json`、`credits.json`、说明，以及 `test/templates.test.js` 里的校验值。
 

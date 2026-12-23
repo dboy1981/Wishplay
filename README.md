@@ -9,6 +9,7 @@
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="#run-from-source">Run from source</a> ·
   <a href="#make-a-new-game">Make a new game</a> ·
+  <a href="#publish-to-github">Publish to GitHub</a> ·
   <a href="#connect-an-agent">Connect an agent</a> ·
   <a href="#what-a-game-needs">What a game needs</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -16,11 +17,11 @@
 
 Wishplay has two parts: a workbench that runs on the creator's computer, and an open-source game library on GitHub. Agents make the games, and Wishplay provides the tools, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** The foundation works today: the data formats, nine local publishing checks, a local workbench page, two game templates, two MCP tools for agents, and source builds of five open-source tools. Five of the checks run the game in an offline browser. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). The art and sound tools in the workbench, and publishing, are not built yet.
+> **Early development.** With five MCP tools, an agent can already start a game from a template, playtest it while changing it, pass nine local checks and prepare everything needed to publish it on GitHub. Nothing goes public until the author agrees. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). Five open-source tools can be built from source, but the art and sound tools in the workbench are not there yet.
 
 ## Run from source
 
-You need Node.js 22.13+ and git. Checking a game also needs Chrome or Edge.
+You need Node.js 22.13+ and git. Checking or playtesting a game also needs Chrome or Edge.
 
 ```sh
 git clone https://github.com/dboy1981/Wishplay.git
@@ -36,7 +37,9 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm start` | Starts the workbench |
 | `npm start -- new ../my-game` | Creates a game from a template |
 | `npm start -- preview ../my-game` | Serves a game folder on this computer so you can play it |
+| `npm start -- playtest ../my-game` | Plays the game by written steps and saves screenshots |
 | `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample |
+| `npm start -- prepare ../my-game --repo owner/repository --tag v1.0.0` | Prepares a release on GitHub, listing what will be public and the commands to run |
 | `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry |
 | `npm run site -- preview path/to/registry` | Generates the library's website and serves it on this computer. Clone the registry first |
 | `npm start -- upstreams` | Lists the registered open-source tools |
@@ -45,9 +48,9 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 
 The command line, the workbench, the templates and the library's website are in Chinese for now.
 
-Checks use the installed Chrome, or Edge if Chrome will not start. To use a browser in another location, set `WISHPLAY_BROWSER` to the full path of its executable. On Linux, also install fonts for the languages your game uses, such as `fonts-noto-cjk` for Chinese. Without them the text does not show, and a screen with only text counts as blank.
+Checks and playtests use the installed Chrome, or Edge if Chrome will not start. To use a browser in another location, set `WISHPLAY_BROWSER` to the full path of its executable. On Linux, also install fonts for the languages your game uses, such as `fonts-noto-cjk` for Chinese. Without them the text does not show, and a screen with only text counts as blank.
 
-`entry` and `site` only read public data from GitHub and never change a repository. GitHub allows 60 requests an hour without signing in, and many more once you sign in with the [GitHub CLI](https://cli.github.com/).
+`prepare`, `entry` and `site` only read from GitHub and never change a repository. GitHub allows 60 requests an hour without signing in, and many more once you sign in with the [GitHub CLI](https://cli.github.com/).
 
 ## Make a new game
 
@@ -58,7 +61,15 @@ npm start -- new ../my-game --template 2d --title "My Game" --author your-github
 npm start -- preview ../my-game
 ```
 
-Open the link printed in the terminal in a browser on the same computer. After changing the code, refresh the page to see it.
+Open the link printed in the terminal in a browser on the same computer. The page reloads by itself when you change the code.
+
+To have the game played for you and see whether a change broke it, run:
+
+```sh
+npm start -- playtest ../my-game
+```
+
+It follows `tests/playtest.json` in the game folder, once with a keyboard and once by touch, and saves screenshots, errors and the game's state. When you change how the game plays, change the steps too. [playtest.schema.json](packages/formats/playtest.schema.json) explains how to write them.
 
 | Template | Sample game | Engine |
 | --- | --- | --- |
@@ -66,6 +77,20 @@ Open the link printed in the terminal in a browser on the same computer. After c
 | `3d` | Cloud Hopper: jump between platforms in the clouds, pick up coins and reach the flag | Three.js r188 |
 
 Both can be played from start to finish with a keyboard or a touch screen, with the phone upright or on its side. The engine, art and sounds are all in the game folder. Its `AGENTS.md` is written for agents: what each file does, how to make common changes, and what to do before publishing.
+
+## Publish to GitHub
+
+Install the [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`. Then run:
+
+```sh
+npm start -- prepare ../my-game --repo your-github-username/my-game --tag v1.0.0
+```
+
+It checks the exact files that will be published, builds the package and takes a cover picture. Then it lists what will become public and the commands to run. It writes nothing to GitHub itself. Once you are happy with the list, run the commands one by one.
+
+You then have a public repository, a release, and a web version on GitHub Pages that anyone can play. Add `--no-web` if you do not want the web version. A published version cannot be changed, so use a new version number after changing the game.
+
+Run the same command again to check what is on GitHub and prepare the pull request that adds the game to the library. That one is also yours to submit. This only works for games without a build step.
 
 ## Connect an agent
 
@@ -82,10 +107,13 @@ Wishplay offers its tools to agents over MCP (stdio). Add this to your MCP clien
 }
 ```
 
-There are two tools so far:
+There are five tools so far:
 
 - `project_create` creates a game from a template in the new folder you name. It never touches a folder that already has files in it.
+- `preview` returns a link that opens the game in a browser on this computer. The page reloads by itself when the code changes.
+- `playtest` plays the game by written steps with keys, a mouse or touch, in a sandboxed browser with no network access. It returns screenshots, errors and the game's state.
 - `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths, requests to other sites, and pages that tell players to copy a command and run it. It also looks for secrets left in the files.
+- `publish_prepare` prepares a release and returns the cover, what will become public and the commands to run. It publishes nothing itself, and the author must agree before those commands are run.
 
 ## What a game needs
 
@@ -129,7 +157,7 @@ These five tools are registered in [upstreams.yaml](upstreams.yaml), locked to e
 
 The two templates also use the touch joystick from [nipplejs](https://github.com/yoannmoinet/nipplejs), and art, models and sounds by [Kenney](https://kenney.nl) (CC0).
 
-The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list), [secretlint](https://github.com/secretlint/secretlint), [yauzl](https://github.com/thejoshwolfe/yauzl) and [Playwright](https://github.com/microsoft/playwright). Search on the library's website uses [Fuse.js](https://github.com/krisk/Fuse).
+The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list), [secretlint](https://github.com/secretlint/secretlint), [yauzl](https://github.com/thejoshwolfe/yauzl), [fflate](https://github.com/101arrowz/fflate) and [Playwright](https://github.com/microsoft/playwright). Search on the library's website uses [Fuse.js](https://github.com/krisk/Fuse).
 
 ## License
 

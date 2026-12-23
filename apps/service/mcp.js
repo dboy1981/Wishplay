@@ -28,7 +28,7 @@ function createServer() {
 
   server.registerTool('project_create', {
     title: '用模板新建游戏',
-    description: '新建一个能直接玩的小游戏，再照着用户的想法改。不用安装和构建，引擎、图片、声音都在目录里，键盘和触屏都能玩，手机横着竖着拿都行。只往指定的新目录里写，目录里已经有东西就不动它。建好以后先读目录里的 AGENTS.md，里面写了每个文件管什么、怎么改；改完用 publish_check 检查。',
+    description: '新建一个能直接玩的小游戏，再照着用户的想法改。不用安装和构建，引擎、图片、声音都在目录里，键盘和触屏都能玩，手机横着竖着拿都行。只往指定的新目录里写，目录里已经有东西就不动它。建好以后先读目录里的 AGENTS.md，里面写了每个文件管什么、怎么改。每改好一处就用 playtest 看效果，全部改完用 publish_check 检查。',
     inputSchema: z.object({
       dir: fullPath.describe('新游戏放在哪里，写完整路径。没有这个目录会自动建'),
       template: z.enum(Object.keys(templates)).describe(`从哪个小游戏改起。${Object.entries(templates).map(([id, about]) => `${id}：${about}`).join('；')}`),

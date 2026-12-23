@@ -67,6 +67,7 @@ jobs:
           wishplay="$RUNNER_TEMP/trial/node_modules/.bin/wishplay"
           "$wishplay" new "$RUNNER_TEMP/trial/game" --template 3d --author octocat
           "$wishplay" check "$RUNNER_TEMP/trial/game"
+          "$wishplay" playtest "$RUNNER_TEMP/trial/game"
       - name: Upload tested package
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
