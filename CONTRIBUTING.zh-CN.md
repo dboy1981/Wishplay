@@ -34,7 +34,7 @@
 ## 目录说明
 
 - `bin/`：命令行入口。
-- `apps/service/` 与 `apps/workbench/`：本机服务、MCP 入口与浏览器工作台。
+- `apps/service/` 与 `apps/workbench/`：本机服务、MCP 入口与本机检查页面。
 - `apps/site/`：资源库的展示网站，由登记条目生成，不放进安装包。
 - `packages/formats/`：游戏名片、试玩步骤、登记条目、上游登记四种数据格式。
 - `packages/checks/`：发布前检查。
@@ -65,7 +65,7 @@ node --test test/service.test.js
 改了 `upstreams.yaml` 或编译脚本时，把受影响的工具编译一遍，产物在 `dist/upstreams/`：
 
 ```sh
-npm run build:upstream -- piskel
+npm run build:upstream -- jsfxr
 ```
 
 改了模板的玩法、操作或界面时，`tests/playtest.json` 里的步骤也要改，再用键盘和触屏各从头玩到尾，手机横着、竖着都看一遍。`boot.js`、`controls.js`、`shell.js`、`style.css` 和 nipplejs 是两个模板共用的，要改就一起改。

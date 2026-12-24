@@ -34,7 +34,7 @@ Changes reach `main` through pull requests that a maintainer approves. Maintaine
 ## Repository layout
 
 - `bin/`: command line entry point.
-- `apps/service/` and `apps/workbench/`: local service, MCP entry point and browser workbench.
+- `apps/service/` and `apps/workbench/`: local service, MCP entry point and local check page.
 - `apps/site/`: the library's website, generated from library entries. It is not part of the package.
 - `packages/formats/`: the four data formats: game manifest, playtest steps, library entry and upstream registry.
 - `packages/checks/`: checks that run before a game is published.
@@ -65,7 +65,7 @@ node --test test/service.test.js
 If you change `upstreams.yaml` or the build scripts, rebuild the affected tool. The result goes to `dist/upstreams/`:
 
 ```sh
-npm run build:upstream -- piskel
+npm run build:upstream -- jsfxr
 ```
 
 If you change how a template plays, how it is controlled or how it looks, update its `tests/playtest.json`. Then play it from start to finish with a keyboard and again with touch, and look at it on an upright phone and on its side. Both templates share `boot.js`, `controls.js`, `shell.js`, `style.css` and nipplejs, so change them together.

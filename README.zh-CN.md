@@ -15,9 +15,9 @@
   <a href="CONTRIBUTING.zh-CN.md">参与贡献</a>
 </p>
 
-如意由两部分组成：跑在创作者电脑上的工作台，和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供工具、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
+如意由两部分组成：跑在创作者电脑上的本机工具与服务（通过插件、MCP 或命令行使用），和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供模板、预览、自动试玩、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
 
-> **目前处于早期开发阶段。** 智能体已经能用五个 MCP 工具，从模板新建游戏，一边改一边自动试玩，通过九项本机检查，再备好发布到 GitHub 要用的一切。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。五个开源工具可以从源码编译，但工作台里的画图、做音效这些工具还没有做。
+> **目前处于早期开发阶段。** 智能体已经能通过五个 MCP 工具（以及 Cindy 和 DeepSeek Harness 插件），从模板新建游戏，一边改一边自动试玩，通过九项本机检查，再备好发布到 GitHub 要用的一切。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。如意聚焦智能体工具链与开源游戏资源库，不做独立的重型可视化编辑器。
 
 ## 从源码运行
 
@@ -34,7 +34,7 @@ npm start
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm start` | 启动工作台 |
+| `npm start` | 启动本机检查页面 |
 | `npm start -- new ../my-game` | 用模板新建一个游戏 |
 | `npm start -- preview ../my-game` | 在本机打开一个游戏目录来玩 |
 | `npm start -- playtest ../my-game` | 照写好的步骤自动玩一遍，留下截图 |
@@ -43,7 +43,7 @@ npm start
 | `npm start -- entry 作者/仓库` | 下载 GitHub 上已经公开的游戏，检查后生成登记条目 |
 | `npm run site -- preview 登记库目录` | 生成展示资源库的网站，在本机打开看。登记库要先克隆到电脑上 |
 | `npm start -- upstreams` | 列出已登记的开源工具 |
-| `npm run build:upstream -- piskel` | 从锁定的源码编译其中一个工具 |
+| `npm run build:upstream -- jsfxr` | 从锁定的源码编译其中一个工具 |
 | `npm run build:plugins` | 打包 Cindy（`.cindy`）和 DeepSeek Harness（`.tgz`）插件到 `dist/plugins/` |
 | `npm test` | 运行测试 |
 
@@ -150,14 +150,12 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 
 ## 用到的开源项目
 
-下面五个工具登记在 [upstreams.yaml](upstreams.yaml)，锁定到具体提交，可以从源码编译。后续会接进工作台。
+下面三个工具登记在 [upstreams.yaml](upstreams.yaml)，锁定到具体提交，可以从源码编译。
 
 | 项目 | 用途 | 许可证 |
 | --- | --- | --- |
 | [Phaser](https://github.com/phaserjs/phaser) | 2D 引擎 | MIT |
-| [Three.js](https://github.com/mrdoob/three.js) | 3D 引擎、场景编辑 | MIT |
-| [Piskel](https://github.com/piskelapp/piskel) | 像素画 | Apache-2.0 |
-| [Blockbench](https://github.com/JannisX11/blockbench) | 三维模型 | GPL-3.0-or-later |
+| [Three.js](https://github.com/mrdoob/three.js) | 3D 引擎 | MIT |
 | [jsfxr](https://github.com/chr15m/jsfxr) | 音效 | Unlicense |
 
 两个模板还用了 [nipplejs](https://github.com/yoannmoinet/nipplejs) 的触屏摇杆，和 [Kenney](https://kenney.nl) 的图片、模型和声音（CC0）。

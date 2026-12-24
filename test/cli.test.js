@@ -27,7 +27,7 @@ test('命令行：说明、版本、上游列表和错误提示', t => {
   const cwd = tempDir(t);
   assert.match(run(['--help'], { cwd }).stdout, /wishplay check <游戏目录>/);
   assert.equal(run(['--version'], { cwd }).stdout.trim(), pkg.version);
-  assert.match(run(['upstreams'], { cwd }).stdout, /Piskel（像素画）master @ 514a02fa4d，Apache-2\.0/);
+  assert.match(run(['upstreams'], { cwd }).stdout, /jsfxr（音效）master @ b7b6aa27d6，Unlicense/);
   for (const [args, expected] of [[['nope'], /没有这个命令：nope/], [['--nope'], /参数不对/], [['check'], /wishplay check/], [['playtest'], /wishplay playtest/], [['new'], /wishplay new/], [['preview'], /wishplay preview/], [['prepare', '.'], /wishplay prepare/],
     [['--port', '99999'], /端口要写/], [['preview', '.', '--port', 'x'], /端口要写/]]) {
     const result = run(args, { cwd });

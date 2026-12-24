@@ -9,9 +9,9 @@ import { buildUpstream } from '../packages/upstreams/build.js';
 import { readUpstreams } from '../packages/upstreams/index.js';
 import { change, tempDir } from './helpers.js';
 
-test('登记文件有效，五个上游都锁定到提交号', () => {
+test('登记文件有效，三个上游都锁定到提交号', () => {
   const upstreams = readUpstreams();
-  assert.deepEqual(upstreams.map(({ id }) => id), ['phaser', 'three', 'piskel', 'blockbench', 'jsfxr']);
+  assert.deepEqual(upstreams.map(({ id }) => id), ['phaser', 'three', 'jsfxr']);
   // 安装依赖时不运行第三方的安装脚本
   for (const { build } of upstreams) if (build.install) assert.match(build.install, /--ignore-scripts/);
 });

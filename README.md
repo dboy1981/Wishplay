@@ -15,9 +15,9 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-Wishplay has two parts: a workbench that runs on the creator's computer, and an open-source game library on GitHub. Agents make the games, and Wishplay provides the tools, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
+Wishplay has two parts: local tools and services that run on the creator's computer (via plugins, MCP or the command line), and an open-source game library on GitHub. Agents make the games, and Wishplay provides the templates, preview, playtesting, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** With five MCP tools, an agent can already start a game from a template, playtest it while changing it, pass nine local checks and prepare everything needed to publish it on GitHub. Nothing goes public until the author agrees. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). Five open-source tools can be built from source, but the art and sound tools in the workbench are not there yet.
+> **Early development.** With five MCP tools (and plugins for Cindy and DeepSeek Harness), an agent can already start a game from a template, playtest it while changing it, pass nine local checks and prepare everything needed to publish it on GitHub. Nothing goes public until the author agrees. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). Wishplay focuses on agent tooling and the open-source game library rather than a standalone heavy visual IDE.
 
 ## Run from source
 
@@ -34,7 +34,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 
 | Command | What it does |
 | --- | --- |
-| `npm start` | Starts the workbench |
+| `npm start` | Starts the local check page |
 | `npm start -- new ../my-game` | Creates a game from a template |
 | `npm start -- preview ../my-game` | Serves a game folder on this computer so you can play it |
 | `npm start -- playtest ../my-game` | Plays the game by written steps and saves screenshots |
@@ -43,7 +43,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry |
 | `npm run site -- preview path/to/registry` | Generates the library's website and serves it on this computer. Clone the registry first |
 | `npm start -- upstreams` | Lists the registered open-source tools |
-| `npm run build:upstream -- piskel` | Builds one of those tools from its locked source |
+| `npm run build:upstream -- jsfxr` | Builds one of those tools from its locked source |
 | `npm run build:plugins` | Builds the Cindy (`.cindy`) and DeepSeek Harness (`.tgz`) plugins into `dist/plugins/` |
 | `npm test` | Runs the tests |
 
@@ -152,14 +152,12 @@ The game folder needs an entry page, the full license text and a `game.json`:
 
 ## Built on open source
 
-These five tools are registered in [upstreams.yaml](upstreams.yaml), locked to exact commits, and can be built from source. They will be added to the workbench later.
+These three tools are registered in [upstreams.yaml](upstreams.yaml), locked to exact commits, and can be built from source.
 
 | Project | Used for | License |
 | --- | --- | --- |
 | [Phaser](https://github.com/phaserjs/phaser) | 2D engine | MIT |
-| [Three.js](https://github.com/mrdoob/three.js) | 3D engine and scene editor | MIT |
-| [Piskel](https://github.com/piskelapp/piskel) | Pixel art | Apache-2.0 |
-| [Blockbench](https://github.com/JannisX11/blockbench) | 3D models | GPL-3.0-or-later |
+| [Three.js](https://github.com/mrdoob/three.js) | 3D engine | MIT |
 | [jsfxr](https://github.com/chr15m/jsfxr) | Sound effects | Unlicense |
 
 The two templates also use the touch joystick from [nipplejs](https://github.com/yoannmoinet/nipplejs), and art, models and sounds by [Kenney](https://kenney.nl) (CC0).
