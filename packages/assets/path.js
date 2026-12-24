@@ -34,6 +34,15 @@ export function resolveInside(gameDir, relPath, { mustExist = false } = {}) {
   return { root: realRoot, rel: normalized, full };
 }
 
+// 新做的素材署游戏作者的名，也就是 game.json 里的第一个 publishers。没写作者才署 Wishplay
+export function assetAuthor(gameDir) {
+  try {
+    const [first] = JSON.parse(fs.readFileSync(path.join(path.resolve(gameDir), 'game.json'), 'utf8')).publishers;
+    if (typeof first === 'string' && first.trim()) return first.trim();
+  } catch {}
+  return 'Wishplay';
+}
+
 // 如果游戏目录里有 credits.json 数组，按模板相同的 files 数组格式登记或更新素材来源，不留下重复条目
 export function upsertCredit(gameDir, relFile, entry) {
   const creditsFile = path.join(path.resolve(gameDir), 'credits.json');

@@ -2,7 +2,7 @@
 // 相同预设、种子和参数在任意平台上产出完全一致的字节。
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveInside, upsertCredit } from './path.js';
+import { assetAuthor, resolveInside, upsertCredit } from './path.js';
 
 // 确定性伪随机数（Mulberry32）
 function createRng(seed) {
@@ -330,7 +330,7 @@ export function makeSound({ dir, file, preset = 'blip', seed = 1, params = {}, c
     const note = typeof credit === 'string' ? credit : `${preset} 预设（seed=${seed}）`;
     creditUpdated = upsertCredit(target.root, target.rel, {
       name: path.basename(target.rel, '.wav'),
-      author: 'Wishplay (jsfxr)',
+      author: assetAuthor(target.root),
       license: 'CC0-1.0',
       source: 'https://github.com/chr15m/jsfxr',
       changes: `由 sound_make 生成：${note}`

@@ -64,6 +64,21 @@ test('sound_make：9 种预设都能离线产出可复现 16-bit WAV，防越界
   }
 });
 
+test('新做的素材署游戏作者的名，没写作者才署 Wishplay', t => {
+  const dir = tempDir(t);
+  const make = () => {
+    fs.writeFileSync(path.join(dir, 'credits.json'), '[]\n');
+    makeSound({ dir, file: 'assets/a.wav', preset: 'jump', seed: 1 });
+    makeSprite({ dir, file: 'assets/a.png', palette: { R: '#e63946' }, frames: ['R'] });
+    return JSON.parse(fs.readFileSync(path.join(dir, 'credits.json'), 'utf8')).map(item => item.author);
+  };
+  assert.deepEqual(make(), ['Wishplay', 'Wishplay']); // 没有 game.json
+  fs.writeFileSync(path.join(dir, 'game.json'), JSON.stringify({ publishers: [] }));
+  assert.deepEqual(make(), ['Wishplay', 'Wishplay']);
+  fs.writeFileSync(path.join(dir, 'game.json'), JSON.stringify({ publishers: ['someone', 'other'] }));
+  assert.deepEqual(make(), ['someone', 'someone']);
+});
+
 test('sprite_make 与 sprite_inspect：离线生成多帧 PNG 精灵表，并生成放大标号索引图', { timeout: 60_000 }, async t => {
   const dir = tempDir(t);
   fs.writeFileSync(path.join(dir, 'credits.json'), '[]\n');

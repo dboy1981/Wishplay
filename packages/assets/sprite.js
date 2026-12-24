@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { zlibSync } from 'fflate';
 import { openBrowser } from '../checks/play.js';
-import { resolveInside, upsertCredit } from './path.js';
+import { assetAuthor, resolveInside, upsertCredit } from './path.js';
 
 // 标准 PNG CRC32 表
 const crcTable = new Uint32Array(256);
@@ -136,7 +136,7 @@ export function makeSprite({ dir, file, palette, frames, scale = 1, spacing = 0,
     const note = typeof credit === 'string' ? credit : `${normalizedFrames.length} 帧 ${scaledW}×${scaledH} 像素图`;
     creditUpdated = upsertCredit(target.root, target.rel, {
       name: path.basename(target.rel, '.png'),
-      author: 'Wishplay',
+      author: assetAuthor(target.root),
       license: 'CC0-1.0',
       source: 'local',
       changes: `由 sprite_make 绘制：${note}`
