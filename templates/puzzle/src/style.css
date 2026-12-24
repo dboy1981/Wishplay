@@ -124,6 +124,7 @@ h1 {
 }
 h2 { font-size: 26px; line-height: 1.3; }
 #say, dialog p { text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } /* 尽量在标点后面换行，每行差不多长 */
+@supports (font: -apple-system-body) { #say, dialog p { word-break: normal; } } /* 只有 Safari 认得这个字体。它的 keep-all 不在标点后面换行，会把一个字或者句号单独挤到下一行 */
 .small { font-size: 14px; opacity: .85; }
 
 /* 开始画面占满整页，点哪里都能开始。标题在上，按钮在下，中间留给画面 */

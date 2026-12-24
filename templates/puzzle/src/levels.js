@@ -7,7 +7,7 @@ const garden = text => text.raw[0].trim().split(/\s+/);
 export const levels = [
   // ---- 初更：铜镜 ----
   {
-    name: '推窗', least: 3, tip: '月光照到，花就开了。把右边那面铜镜往下推一格',
+    name: '推窗', least: 3, tip: '月光照到，花就开了。把右边铜镜往下推一格',
     rows: garden`
       ###v####
       #...@..#
@@ -18,7 +18,7 @@ export const levels = [
       ########`
   },
   {
-    name: '绕廊', least: 5, tip: '镜子只能推，不能拉。想往上推，就绕到它下面',
+    name: '绕廊', least: 5, tip: '镜子只能推，不能拉。想往上推，绕到它下面',
     rows: garden`
       #######
       #..@..#

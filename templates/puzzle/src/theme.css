@@ -85,6 +85,7 @@ dialog:not(#start) { border: 1px solid rgb(214 224 255 / .22); }
 #levels .list button::before { width: 20px; height: 20px; }
 #levels .list [data-moon="0"]::before { background: none; border: 1.5px dashed rgb(214 224 255 / .5); }
 #levels .list [aria-current] { background: rgb(255 231 171 / .28); }
+#won p span { display: inline-block; } /* 屏幕窄的时候，后半句整句换到下一行 */
 #won .pair { display: flex; gap: 10px; }
 #won .pair button { padding: 8px 18px; }
 
