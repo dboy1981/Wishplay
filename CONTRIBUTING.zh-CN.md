@@ -42,9 +42,10 @@
 - `packages/projects/`：用模板新建游戏，在本机打开，自动试玩，准备发布。
 - `templates/`：两个游戏模板，每个都是完整的小游戏。
 - `packages/registry/`：生成登记条目，核对和合并资源库收到的 PR，复查与筛选候选游戏，检索与准备 Fork。
-- `skills/`：面向外部工具与智能体的独立发布 Skill。
+- `skills/`：做游戏和发布两个技能，随 Claude Code 和 Codex 插件一起安装，也可以单独使用。
+- `plugins/`：Cindy、DeepSeek Harness，以及 Claude Code 和 Codex 插件各自的部分。
 - `packages/upstreams/` 与 `upstreams.yaml`：登记开源工具，并从锁定的源码编译。
-- `distribution/`：编译脚本。
+- `distribution/`：编译和打包插件的脚本。发布正式版本时，Claude Code 和 Codex 插件会自动更新到 `plugins` 分支，不要手动改那个分支。
 - `test/`：测试和样本。
 - `README.md` 与 `README.zh-CN.md`：使用方式或命令有变化时，请同步更新中英文说明。
 

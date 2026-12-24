@@ -42,9 +42,10 @@ Changes reach `main` through pull requests that a maintainer approves. Maintaine
 - `packages/projects/`: creates games from templates, serves and playtests them on this computer, and prepares them for publishing.
 - `templates/`: two game templates, each a complete small game.
 - `packages/registry/`: builds library entries, verifies and merges pull requests, refreshes and scans candidates, and searches or prepares forks.
-- `skills/`: standalone publishing Skill for external game tools and coding agents.
+- `skills/`: Skills for making and publishing games. They ship with the Claude Code and Codex plugins and also work on their own.
+- `plugins/`: the parts specific to the Cindy, DeepSeek Harness, and Claude Code and Codex plugins.
 - `packages/upstreams/` and `upstreams.yaml`: registered open-source tools and how to build them from locked source.
-- `distribution/`: build scripts.
+- `distribution/`: scripts that build upstream tools and package the plugins. Every stable release updates the Claude Code and Codex plugin on the `plugins` branch, so do not edit that branch by hand.
 - `test/`: tests and samples.
 - `README.md` and `README.zh-CN.md`: keep both updated when behavior or commands change.
 

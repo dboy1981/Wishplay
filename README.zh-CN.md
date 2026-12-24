@@ -17,7 +17,7 @@
 
 如意由两部分组成：跑在创作者电脑上的本机工具与服务（通过插件、MCP 或命令行使用），和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供模板、预览、自动试玩、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
 
-> **目前处于早期开发阶段。** 智能体已经能通过九个 MCP 工具（以及 Cindy 和 DeepSeek Harness 插件），从模板新建或从资源库搜索/准备 Fork 游戏，离线生成音效和像素精灵图，一边改一边自动试玩（支持布局自检与多图拼图），通过九项本机检查，再备好发布到 GitHub 要用的一切（同时支持免构建和带构建产物 `--dist` 的项目）。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。如意聚焦智能体工具链与开源游戏资源库，不做独立的重型可视化编辑器。
+> **目前处于早期开发阶段。** 智能体已经能通过九个 MCP 工具（以及 Cindy、DeepSeek Harness、Claude Code 和 Codex 插件），从模板新建或从资源库搜索/准备 Fork 游戏，离线生成音效和像素精灵图，一边改一边自动试玩（支持布局自检与多图拼图），通过九项本机检查，再备好发布到 GitHub 要用的一切（同时支持免构建和带构建产物 `--dist` 的项目）。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。如意聚焦智能体工具链与开源游戏资源库，不做独立的重型可视化编辑器。
 
 ## 从源码运行
 
@@ -50,7 +50,7 @@ npm start
 | `npm run site -- preview 登记库目录` | 生成展示资源库的网站，在本机打开看。登记库要先克隆到电脑上 |
 | `npm start -- upstreams` | 列出已登记的开源工具 |
 | `npm run build:upstream -- jsfxr` | 从锁定的源码编译其中一个工具 |
-| `npm run build:plugins` | 打包 Cindy（`.cindy`）和 DeepSeek Harness（`.tgz`）插件到 `dist/plugins/` |
+| `npm run build:plugins` | 打包 Cindy（`.cindy`）、DeepSeek Harness（`.tgz`）以及 Claude Code 和 Codex（`.zip`）插件到 `dist/plugins/` |
 | `npm test` | 运行测试 |
 
 检查和自动试玩用电脑上已装的 Chrome，打不开就换 Edge。浏览器装在别的位置时，把 `WISHPLAY_BROWSER` 设成它的可执行文件的完整路径。Linux 上还要有中文字体，例如 `fonts-noto-cjk`。没有字体时中文不会显示，只有文字的画面会被当成一片空白。
@@ -101,10 +101,25 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 
 ## 接入智能体
 
-可以在 **Cindy** 或 **DeepSeek Harness** 里装插件使用如意，也可以通过 MCP（stdio）接入其他智能体。
+可以在 **Cindy**、**DeepSeek Harness**、**Claude Code** 或 **Codex** 里装插件使用如意，也可以通过 MCP（stdio）接入其他智能体。
 
 - **Cindy 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/wishplay-0.1.0.cindy`（或从 GitHub Release 下载），在 Cindy 里导入即可。插件自带如意和两个游戏模板，预览会开在右侧栏，电脑上要有 Chrome 或 Edge。
 - **DeepSeek Harness 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/dsh-plugin-wishplay-0.1.0.tgz`（或用 GitHub Release 里的 `.tgz` 下载链接），在「插件」里填入本地路径或链接安装，然后启用。
+- **Claude Code 插件**：运行下面两条命令，再开一个新会话。
+
+  ```sh
+  claude plugin marketplace add dboy1981/Wishplay@plugins
+  claude plugin install wishplay@wishplay
+  ```
+
+- **Codex 插件**：运行下面两条命令，再开一个新会话。
+
+  ```sh
+  codex plugin marketplace add dboy1981/Wishplay@plugins
+  codex plugin add wishplay@wishplay
+  ```
+
+  这两个插件带着如意、两个游戏模板，以及做游戏和发布两个技能，装好后直接说想做什么游戏就行。电脑上要有 Node.js 22.13+，以及 Chrome 或 Edge。`plugins` 分支在发布正式版本时自动更新，第一个正式版本发布以后才有。想先用源码里的版本，就运行 `npm run build:plugins`，再把命令里的 `dboy1981/Wishplay@plugins` 换成 `./dist/plugins/coding-agents`。
 - **其他 MCP 客户端（stdio）**：在客户端里加入下面的配置，路径换成你电脑上的完整路径：
 
 ```json
@@ -130,7 +145,7 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 - `publish_prepare`：准备发布，带回封面、会公开的内容和要运行的命令（带构建步骤的项目可传 `dist`）。它自己不公开任何东西，那些命令要作者同意才能运行。
 - `library_search`：搜索如意开源游戏资源库；指定 `forkId` 和 `dir` 时，同时准备克隆已核对版本的命令和许可证提醒。
 
-如果你用其他工具（如 Vite、OpenGame、Claude Code）制作了 HTML5 游戏，也可以直接参考 [skills/publish-to-wishplay/SKILL.md](skills/publish-to-wishplay/SKILL.md) 完成检查与上架。
+做游戏的完整步骤写在 [skills/make-wishplay-game/SKILL.md](skills/make-wishplay-game/SKILL.md)。如果你用其他工具（如 Vite、OpenGame）制作了 HTML5 游戏，也可以直接参考 [skills/publish-to-wishplay/SKILL.md](skills/publish-to-wishplay/SKILL.md) 完成检查与上架。
 
 ## 游戏要满足什么
 

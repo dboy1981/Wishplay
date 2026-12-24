@@ -40,10 +40,11 @@ jobs:
           package="wishplay-$version.tgz"
           cindy="wishplay-$version.cindy"
           deepseek="dsh-plugin-wishplay-$version.tgz"
-          for file in "$package" "$cindy" "$deepseek"; do
+          agents="wishplay-coding-agents-$version.zip"
+          for file in "$package" "$cindy" "$deepseek" "$agents"; do
             test -s "$file"
           done
-          sha256sum "$package" "$cindy" "$deepseek" > SHA256SUMS
+          sha256sum "$package" "$cindy" "$deepseek" "$agents" > SHA256SUMS
           commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
           if [[ "$commit" != "$GITHUB_SHA" ]]; then
             echo "The release tag moved after verification." >&2
@@ -54,6 +55,7 @@ jobs:
 
           - **Cindy plugin:** download \`$cindy\` and import it in Cindy.
           - **DeepSeek Harness plugin:** in Plugins, add \`https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$deepseek\` (or download \`$deepseek\` and add its local path), then enable it.
+          - **Claude Code and Codex plugin:** see [Connect an agent](https://github.com/$GITHUB_REPOSITORY/blob/$tag/README.md#connect-an-agent). To install this exact version, unzip \`$agents\` and add the folder as a plugin marketplace.
           - **Command line (Node.js 22.13+):**
 
           \`\`\`sh
@@ -66,4 +68,45 @@ jobs:
           if [[ "$version" == *-* ]]; then
             flags+=(--prerelease)
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" "$package" "$cindy" "$deepseek" SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${flags[@]}" "$package" "$cindy" "$deepseek" "$agents" SHA256SUMS
+
+  # Claude Code and Codex install plugins from git, so the built plugin also goes to the plugins branch.
+  plugins:
+    needs: [verify, publish]
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: plugins-branch
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          merge-multiple: true
+          path: package
+          digest-mismatch: error
+      - name: Update the plugins branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          archive="$PWD/package/wishplay-coding-agents-${GITHUB_REF_NAME#v}.zip"
+          test -s "$archive"
+          gh auth setup-git
+          git init -q -b plugins branch
+          cd branch
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          # Keep the history, so people who already added the marketplace can update it.
+          existing=$(git ls-remote --heads origin refs/heads/plugins)
+          if [[ -n "$existing" ]]; then
+            git fetch -q --depth 1 origin refs/heads/plugins
+            git reset -q --soft FETCH_HEAD
+          fi
+          unzip -q "$archive"
+          git add -A -f
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q --allow-empty -m "Wishplay $GITHUB_REF_NAME ($GITHUB_SHA)"
+          git push -q origin plugins

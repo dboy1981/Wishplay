@@ -191,3 +191,48 @@ test('DeepSeek Harness 插件：解开安装包就能启动，和 Cindy 里的�
   assert.deepEqual(list(path.join(dir, 'wishplay')), list(path.join(cindyDir, 'wishplay')));
   assert.match(fs.readFileSync(path.join(dir, 'wishplay/THIRD-PARTY-NOTICES.txt'), 'utf8'), /^hono [\d.]+ \(MIT\)\n\nMIT License$/m);
 });
+
+test('Claude Code 和 Codex 插件：照两家的清单都能启动，技能和安装包齐全', { timeout: 60_000 }, async t => {
+  const market = path.join(out, 'coding-agents');
+  const read = (...names) => JSON.parse(fs.readFileSync(path.join(market, ...names), 'utf8'));
+  const claudeMarket = read('.claude-plugin/marketplace.json');
+  const codexMarket = read('.agents/plugins/marketplace.json');
+  const source = claudeMarket.plugins[0].source;
+  assert.equal(codexMarket.plugins[0].source.path, source);
+  const dir = path.join(market, source);
+  const claude = read(source, '.claude-plugin/plugin.json');
+  const codex = read(source, '.codex-plugin/plugin.json');
+  for (const { name, version } of [claude, codex]) assert.deepEqual([name, version], ['wishplay', pkg.version]);
+  for (const { name, plugins } of [claudeMarket, codexMarket]) assert.deepEqual([name, plugins.map(({ name }) => name)], ['wishplay', ['wishplay']]);
+  for (const file of [codex.skills, codex.mcpServers, codex.interface.logo, codex.interface.composerIcon, 'README.md', 'LICENSE']) assert.ok(fs.existsSync(path.join(dir, file)), file);
+
+  // Claude Code 把插件目录填进参数，从用户的项目里启动；Codex 不填，从插件目录启动
+  const { command, args } = claude.mcpServers.wishplay;
+  const { cwd, tool_timeout_sec: seconds, ...codexServer } = read(source, codex.mcpServers).mcpServers.wishplay;
+  assert.ok(seconds > 600);
+  for (const server of [
+    { command, args: args.map(arg => arg.replace('${CLAUDE_PLUGIN_ROOT}', dir)), cwd: tempDir(t) },
+    { command: codexServer.command, args: codexServer.args, cwd: path.join(dir, cwd) }
+  ]) {
+    const client = await connect(t, new StdioClientTransport(server));
+    assert.deepEqual((await client.listTools()).tools.map(({ name }) => name), toolNames);
+    const made = await client.callTool({ name: 'project_create', arguments: { dir: path.join(tempDir(t), 'game'), template: '2d', title: '新游戏' } });
+    assert.match(made.content[0].text, /^建好了：/);
+  }
+
+  // 技能的名字和目录一样，写到的工具都真的有
+  const skills = path.join(dir, codex.skills);
+  assert.deepEqual(fs.readdirSync(skills).sort(), ['make-wishplay-game', 'publish-to-wishplay']);
+  for (const name of fs.readdirSync(skills)) {
+    const text = fs.readFileSync(path.join(skills, name, 'SKILL.md'), 'utf8');
+    const [, title, description] = text.match(/^---\nname: (.+)\ndescription: (.+)\n---\n/);
+    assert.equal(title, name);
+    assert.ok(description.length <= 1024, name);
+    for (const [, tool] of text.matchAll(/`([a-z]+_[a-z]+)`/g)) assert.ok(toolNames.includes(tool), `${name} 写了没有的工具 ${tool}`);
+  }
+
+  const list = dir => [...publicFiles(dir)].map(([name, file]) => [name, fs.statSync(file).size]).sort();
+  assert.deepEqual(list(path.join(dir, 'wishplay')), list(path.join(cindyDir, 'wishplay')));
+  const files = fs.readdirSync(market, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => path.relative(market, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
+  assert.deepEqual(Object.keys(unzipSync(fs.readFileSync(path.join(out, `wishplay-coding-agents-${pkg.version}.zip`)))).sort(), files.sort());
+});

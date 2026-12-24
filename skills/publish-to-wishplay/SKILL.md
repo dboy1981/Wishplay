@@ -7,6 +7,8 @@ description: Check any HTML5 web game (no-build or Vite/bundled) and prepare it 
 
 无论游戏是用 Phaser、Three.js、原生 Canvas、Vite、OpenGame 还是其他工具做的，只要符合如意格式规范，就可以按以下三步完成检查、发布到作者自己的 GitHub 仓库并登记到 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)。
 
+有如意的 MCP 工具时直接用工具：`publish_check` 对应下面的 `wishplay check`，`publish_prepare` 对应 `wishplay prepare`，参数 `repo`、`tag`、`dist` 的意思相同，目录写完整路径。没有工具时用命令行。
+
 ## 1. 准备元数据与许可证
 
 在游戏根目录放齐两份文件（带构建步骤的项目，源码根目录放 `game.json` 与 `LICENSE`，构建时请确保使用相对路径，例如 Vite 设 `base: './'`）：

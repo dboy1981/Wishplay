@@ -1,5 +1,5 @@
-// 打包两个插件：Cindy 用的 .cindy，DeepSeek Harness 用的 .tgz，放在 dist/plugins/，旁边留着没有压缩的目录。
-// 两边装的是同一份如意，依赖都带上了，装好就能用，不会再下载东西。
+// 打包插件：Cindy 用的 .cindy，DeepSeek Harness 用的 .tgz，Claude Code 和 Codex 共用的 .zip，放在 dist/plugins/，旁边留着没有压缩的目录。
+// 几边装的是同一份如意，依赖都带上了，装好就能用，不会再下载东西。
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -109,12 +109,104 @@ function buildCindy(dir, { tools, instructions }) {
   fs.writeFileSync(path.join(out, `wishplay-${pkg.version}.cindy`), zipSync(files));
 }
 
+// Claude Code 和 Codex 共用一个目录：外层是插件市场，里面是插件。两家的清单各写各的，技能和如意是同一份。
+// 发版时这个目录整个放到 plugins 分支，用户从那里安装
+function buildCodingAgents(dir) {
+  const plugin = path.join(dir, 'plugins/wishplay');
+  const writeJson = (name, value) => {
+    const file = path.join(dir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+  };
+  copy('skills', path.join(plugin, 'skills'));
+  copy('plugins/deepseek/server.js', path.join(plugin, 'server.mjs'));
+  copy('plugins/icon.png', path.join(plugin, 'icon.png'));
+  for (const target of [dir, plugin]) {
+    copy('plugins/coding-agents/README.md', path.join(target, 'README.md'));
+    copy('LICENSE', path.join(target, 'LICENSE'));
+  }
+
+  const description = 'Make, play and publish small web games: templates, offline playtests, sound and sprite tools, and release checks.';
+  const about = {
+    name: 'wishplay',
+    version: pkg.version,
+    description,
+    author: { name: 'Wishplay', url: 'https://github.com/dboy1981/Wishplay' },
+    homepage: pkg.homepage,
+    repository: 'https://github.com/dboy1981/Wishplay',
+    license: pkg.license,
+    keywords: ['game', 'html5', 'phaser', 'threejs', 'playtest']
+  };
+  const category = 'Creativity';
+
+  // Claude Code 会把 ${CLAUDE_PLUGIN_ROOT} 换成插件装在哪里，skills/ 不用写也会读
+  writeJson('.claude-plugin/marketplace.json', {
+    name: 'wishplay',
+    description,
+    owner: { name: 'Wishplay' },
+    plugins: [{ name: 'wishplay', source: './plugins/wishplay', description, category }]
+  });
+  writeJson('plugins/wishplay/.claude-plugin/plugin.json', {
+    ...about,
+    displayName: 'Wishplay',
+    mcpServers: { wishplay: { command: 'node', args: ['--no-warnings', '${CLAUDE_PLUGIN_ROOT}/server.mjs'] } }
+  });
+
+  // Codex 从插件目录启动后台，只传写明的环境变量。自动试玩最多 600 秒，它默认等不了这么久
+  writeJson('.agents/plugins/marketplace.json', {
+    name: 'wishplay',
+    interface: { displayName: 'Wishplay' },
+    plugins: [{
+      name: 'wishplay',
+      source: { source: 'local', path: './plugins/wishplay' },
+      policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' },
+      category
+    }]
+  });
+  writeJson('plugins/wishplay/.codex-plugin/plugin.json', {
+    ...about,
+    skills: './skills/',
+    mcpServers: './codex.mcp.json',
+    interface: {
+      displayName: 'Wishplay',
+      shortDescription: 'Make and play small web games',
+      longDescription: description,
+      developerName: 'Wishplay',
+      category,
+      capabilities: ['Read', 'Write'],
+      websiteURL: about.repository,
+      defaultPrompt: ['Make a small web game that works on phones', 'Playtest my web game and fix what you find'],
+      composerIcon: './icon.png',
+      logo: './icon.png'
+    }
+  });
+  writeJson('plugins/wishplay/codex.mcp.json', {
+    mcpServers: {
+      wishplay: {
+        command: 'node',
+        args: ['--no-warnings', './server.mjs'],
+        cwd: '.',
+        env_vars: ['WISHPLAY_BROWSER', 'GITHUB_TOKEN', 'GH_TOKEN', 'HTTPS_PROXY'],
+        startup_timeout_sec: 30,
+        tool_timeout_sec: 660
+      }
+    }
+  });
+
+  fs.writeFileSync(path.join(dir, '.gitattributes'), '* -text\n'); // 从 git 装到 Windows 上时，不改换行
+
+  // publicFiles 不收点开头的目录，清单正好在里面，所以自己列
+  const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => path.join(entry.parentPath, entry.name));
+  fs.writeFileSync(path.join(out, `wishplay-coding-agents-${pkg.version}.zip`), zipSync(Object.fromEntries(files.map(file => [path.relative(dir, file).split(path.sep).join('/'), fs.readFileSync(file)]))));
+}
+
 fs.rmSync(out, { recursive: true, force: true });
-const [cindy, deepseek] = ['cindy', 'deepseek'].map(name => path.join(out, name));
+const [cindy, deepseek, codingAgents] = ['cindy', 'deepseek', 'coding-agents'].map(name => path.join(out, name));
 await buildWishplay(path.join(deepseek, 'wishplay'));
-fs.cpSync(path.join(deepseek, 'wishplay'), path.join(cindy, 'wishplay'), { recursive: true });
+for (const dir of [cindy, path.join(codingAgents, 'plugins/wishplay')]) fs.cpSync(path.join(deepseek, 'wishplay'), path.join(dir, 'wishplay'), { recursive: true });
 buildDeepSeek(deepseek);
 buildCindy(cindy, await askTools(deepseek));
-for (const file of fs.readdirSync(out).filter(name => /\.(cindy|tgz)$/.test(name))) {
+buildCodingAgents(codingAgents);
+for (const file of fs.readdirSync(out).filter(name => /\.(cindy|tgz|zip)$/.test(name))) {
   console.log(`${path.join(out, file)} ${(fs.statSync(path.join(out, file)).size / 1e6).toFixed(1)} MB`);
 }

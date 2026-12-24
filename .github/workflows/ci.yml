@@ -98,7 +98,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/package" "$RUNNER_TEMP/trial"
           npm pack --pack-destination "$RUNNER_TEMP/package"
-          cp dist/plugins/wishplay-*.cindy dist/plugins/dsh-plugin-wishplay-*.tgz "$RUNNER_TEMP/package/"
+          cp dist/plugins/wishplay-*.cindy dist/plugins/dsh-plugin-wishplay-*.tgz dist/plugins/wishplay-coding-agents-*.zip "$RUNNER_TEMP/package/"
           npm install --prefix "$RUNNER_TEMP/trial" --ignore-scripts "$RUNNER_TEMP"/package/wishplay-*.tgz
           wishplay="$RUNNER_TEMP/trial/node_modules/.bin/wishplay"
           "$wishplay" new "$RUNNER_TEMP/trial/game" --template 3d --author octocat
