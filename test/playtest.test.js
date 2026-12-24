@@ -200,9 +200,9 @@ describe('自动试玩', { concurrency: 3 }, () => {
     const steps = Array(100).fill({ seconds: 0.02, shot: '一张' });
     const { runs: [busy] } = await playtest(dir, { steps, seconds: 3, out });
     assert.match(busy.problems.join(), /^第 \d+ 步没有做到：一次最多玩 3 秒，时间用完了$/);
-    // 对方不等了，马上停下
-    const { runs: [stopped] } = await playtest(dir, { steps, signal: AbortSignal.timeout(3_000), out });
-    assert.ok(stopped.done < 100, `做完了 ${stopped.done} 步`);
+    // 对方不等了，这一步没做完也马上停下
+    const { runs: [stopped] } = await playtest(dir, { steps: [{ seconds: 60 }], signal: AbortSignal.timeout(3_000), out });
+    assert.equal(stopped.done, 0);
 
     write({ schema: 1, runs: [{ name: '键盘', steps: [{ jump: true }] }] });
     await assert.rejects(playtest(dir), /tests\/playtest\.json 有写错的地方：\n- runs\.0\.steps\.0\.jump：不认识的字段$/);

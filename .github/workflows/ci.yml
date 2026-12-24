@@ -89,11 +89,16 @@ jobs:
           package-manager-cache: false
       - name: Check tracked files, version and package contents
         run: npm run check:distribution
+      - name: Install dependencies and build plugins
+        run: |
+          npm ci --ignore-scripts
+          npm run build:plugins
       - name: Pack and try the package outside the repository
         run: |
           mkdir -p "$RUNNER_TEMP/package" "$RUNNER_TEMP/trial"
           npm pack --pack-destination "$RUNNER_TEMP/package"
-          npm install --prefix "$RUNNER_TEMP/trial" --ignore-scripts "$RUNNER_TEMP"/package/*.tgz
+          cp dist/plugins/wishplay-*.cindy dist/plugins/dsh-plugin-wishplay-*.tgz "$RUNNER_TEMP/package/"
+          npm install --prefix "$RUNNER_TEMP/trial" --ignore-scripts "$RUNNER_TEMP"/package/wishplay-*.tgz
           wishplay="$RUNNER_TEMP/trial/node_modules/.bin/wishplay"
           "$wishplay" new "$RUNNER_TEMP/trial/game" --template 3d --author octocat
           "$wishplay" check "$RUNNER_TEMP/trial/game"

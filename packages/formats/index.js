@@ -1,15 +1,16 @@
 // 平台的四种数据格式：游戏名片、试玩步骤、登记条目、上游登记。
 // 每个函数返回问题列表，空数组表示通过。字段说明写在 schema 的 description 里，校验不通过时直接当提示用。
-import fs from 'node:fs';
 import { Ajv } from 'ajv';
+import common from './common.schema.json' with { type: 'json' };
+import entry from './entry.schema.json' with { type: 'json' };
+import game from './game.schema.json' with { type: 'json' };
+import playtest from './playtest.schema.json' with { type: 'json' };
+import upstreams from './upstreams.schema.json' with { type: 'json' };
 import { allowsRemix, isOpenSource } from './licenses.js';
 
-const read = name => JSON.parse(fs.readFileSync(new URL(`${name}.schema.json`, import.meta.url), 'utf8'));
-export const playtestFormat = read('playtest');
-const common = read('common');
+export const playtestFormat = playtest;
 const ajv = new Ajv({ allErrors: true, verbose: true }).addSchema(common, 'common.schema.json');
-const validators = Object.fromEntries(Object.entries({ game: read('game'), playtest: playtestFormat, entry: read('entry'), upstreams: read('upstreams') })
-  .map(([name, schema]) => [name, ajv.compile(schema)]));
+const validators = Object.fromEntries(Object.entries({ game, playtest, entry, upstreams }).map(([name, schema]) => [name, ajv.compile(schema)]));
 
 function explain({ instancePath, keyword, message, params, parentSchema }) {
   const at = [...instancePath.split('/').slice(1), params.missingProperty ?? params.additionalProperty].filter(Boolean).join('.');

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 3,
+  "minCindyVersion": "0.1.203",
+  "id": "wishplay",
+  "name": "如意 Wishplay",
+  "description": "说一句话就能做出网页小游戏，先在电脑上试玩，再发布到你自己的 GitHub。",
+  "whenToUse": "用户想做网页小游戏或 HTML5 游戏，修改、试玩、检查已有的网页游戏，把游戏发布到 GitHub 或登记到如意资源库，或者提到如意、Wishplay 时",
+  "icon": "icon.png",
+  "readme": {
+    "en": "README.md",
+    "zh-CN": "README.zh-CN.md"
+  },
+  "locales": {
+    "en": "locales/en.json",
+    "zh-CN": "locales/zh-CN.json"
+  },
+  "entry": "main.js",
+  "command": "如意",
+  "tools": [
+    {
+      "name": "preview",
+      "description": "在电脑的右侧栏里打开游戏给用户玩，改了代码页面会自己刷新。能打开的文件和发布出去的一样多，大小写写错、放在 node_modules 里的会打不开。用户在手机上看不到右侧栏，要把 playtest 的截图发给他们。"
+    }
+  ],
+  "manual": {
+    "items": [
+      {
+        "dir": "manual/making-games",
+        "name": "making-games",
+        "description": "从一个想法到发布的顺序，怎样把画面给用户看，用户在手机上时怎么办"
+      }
+    ]
+  },
+  "node": {
+    "entry": "node/worker.cjs",
+    "protocol": "mcp-stdio",
+    "lifecycle": "on-demand",
+    "idleTimeoutSeconds": 3600
+  },
+  "preview": {
+    "hosts": [
+      "127.0.0.1"
+    ]
+  },
+  "sessionContext": true
+}

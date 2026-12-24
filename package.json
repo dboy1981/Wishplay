@@ -30,6 +30,7 @@
     "test": "node --test --test-timeout=300000 \"test/*.test.js\"",
     "site": "node apps/site/cli.js",
     "build:upstream": "node distribution/build-upstream.mjs",
+    "build:plugins": "node distribution/build-plugins.mjs",
     "check:distribution": "node .github/scripts/check-distribution.mjs"
   },
   "dependencies": {
@@ -47,6 +48,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.5.0",
+    "esbuild": "0.28.2",
     "fuse.js": "7.5.0"
   }
 }

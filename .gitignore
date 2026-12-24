@@ -8,6 +8,7 @@
 node_modules/
 coverage/
 *.tgz
+*.cindy
 *.log
 
 # Local credentials, project state and developer settings

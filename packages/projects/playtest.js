@@ -191,7 +191,7 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
   };
 }
 
-// 玩一段。clock.left() 是还能玩多少毫秒
+// 玩一段。clock.left() 是还能玩多少毫秒，对方不等了，clock.stopped 就会有结果
 async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot) {
   const options = await browserScreen(screens[screen]);
   const playOnce = () => withGame(files, entry, options, async game => {
@@ -225,7 +225,7 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
       if (problem) break;
       const left = clock.left();
       const limit = Math.min(left, (step.seconds ?? 10) * 1_000 + 8_000);
-      const outcome = limit > 0 ? await atMost(limit, play(step).then(value => ({ value }), error => ({ failure: firstLine(error) }))) : null;
+      const outcome = limit > 0 ? await Promise.race([clock.stopped, atMost(limit, play(step).then(value => ({ value }), error => ({ failure: firstLine(error) })))]) : null;
       if (!outcome || outcome.failure) {
         problem = `第 ${done + 1} 步没有做到：${outcome?.failure ?? (limit < left ? stuck : clock.over)}`;
         break;
@@ -273,7 +273,11 @@ export async function playtest(directory, { screen, steps, out, seconds = 600, s
   fs.mkdirSync(shotsDir, { recursive: true });
 
   const end = performance.now() + seconds * 1_000;
-  const clock = { left: () => signal?.aborted ? 0 : end - performance.now(), over: `一次最多玩 ${seconds} 秒，时间用完了` };
+  const clock = {
+    left: () => signal?.aborted ? 0 : end - performance.now(),
+    stopped: new Promise(stop => signal?.addEventListener('abort', () => stop(null))),
+    over: `一次最多玩 ${seconds} 秒，时间用完了`
+  };
   let count = 0;
   // 图的大小和屏幕一样，图上的位置可以直接用来点。没有显卡的电脑画一帧 3D 可能要好几秒，所以 5 秒没截到时，页面还有反应就接着等
   async function shoot(page, answers) {

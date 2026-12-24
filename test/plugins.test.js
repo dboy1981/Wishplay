@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import test, { after, before } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import vm from 'node:vm';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { unzipSync } from 'fflate';
+import pkg from '../package.json' with { type: 'json' };
+import { publicFiles } from '../packages/checks/index.js';
+import { fakeGitHub } from './fake-github.js';
+import { copyGame, goodGame, root, tempDir } from './helpers.js';
+
+const toolNames = ['project_create', 'preview', 'playtest', 'publish_check', 'publish_prepare'];
+
+// 打包到仓库外面，里面少带了什么，用的时候就会出错
+const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-test-')), 'plugins');
+const cindyDir = path.join(out, 'cindy');
+before(() => execFileSync(process.execPath, [path.join(root, 'distribution', 'build-plugins.mjs'), out], { stdio: ['ignore', 'ignore', 'inherit'] }));
+after(() => fs.rmSync(path.dirname(out), { recursive: true, force: true, maxRetries: 3 }));
+
+async function connect(t, transport) {
+  const client = new Client({ name: 'wishplay-test', version: '1.0.0' });
+  await client.connect(transport);
+  t.after(() => client.close());
+  return client;
+}
+
+const run = file => ['-e', `require(${JSON.stringify(file)})`];
+
+// 照 Cindy 的做法运行插件：main.js 在沙箱里，只能通过 cindy 办事；worker.cjs 在另一个进程里。返回调用工具的函数
+async function runCindy(t, env, preview) {
+  const transport = new StdioClientTransport({ command: process.execPath, args: run(path.join(cindyDir, 'node', 'worker.cjs')), env });
+  const send = transport.send.bind(transport);
+  transport.send = message => send(message.method === 'tools/call' ? { ...message, cindy: { cancelWithCall: true } } : message);
+  const worker = await connect(t, transport);
+  let receive;
+  const waiting = new Map();
+  const cindy = {
+    preview,
+    onHostMessage: listener => { receive = listener; },
+    send: ({ type, callId, ...message }) => type === 'tool-result' && waiting.get(callId)(message),
+    node: {
+      async request({ method, params, timeoutMs, maxTotalMs }) {
+        assert.equal(method, 'tools/call');
+        assert.ok(timeoutMs <= 120_000 && maxTotalMs <= 900_000);
+        return { ok: true, result: await worker.callTool(params) };
+      }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(cindyDir, 'main.js'), 'utf8'), { cindy, setInterval, clearInterval });
+  return (tool, args, task) => new Promise(resolve => {
+    const callId = `call-${waiting.size + 1}`;
+    waiting.set(callId, resolve);
+    receive({ type: 'tool-call', tool, callId, args: { ...args, session_context: { session_id: 'task', workdir_is_local: true, workdir_is_read_only: false, ...task } } });
+  });
+}
+
+test('Cindy 插件：五个工具都能用，文字和画面都交回去', { timeout: 180_000 }, async t => {
+  const hub = fakeGitHub(t);
+  const opened = [];
+  const call = await runCindy(t, await hub.env(t), async request => {
+    opened.push(request);
+    return { ok: opened.length === 1, message: '太快了' };
+  });
+  const workdir = tempDir(t);
+
+  // 相对路径从任务的工作目录算起
+  const made = await call('project_create', { dir: 'game', template: '3d', title: '云上灯塔', author: 'lamp' }, { workdir });
+  assert.equal(made.ok, true, made.message);
+  const game = path.join(workdir, 'game');
+  assert.match(fs.readFileSync(path.join(game, 'AGENTS.md'), 'utf8'), /《云上灯塔》/);
+
+  const { result: { url, text } } = await call('preview', { dir: game }, { workdir });
+  assert.match(await (await fetch(url)).text(), /<title>云上灯塔<\/title>/);
+  assert.deepEqual({ ...opened[0] }, { url, sessionId: 'task', reuseExisting: true });
+  assert.match(text, /^已经在电脑的右侧栏里打开/);
+  assert.match((await call('preview', { dir: game }, { workdir })).result.text, /^右侧栏没有打开：太快了。/);
+
+  const played = await call('playtest', { dir: goodGame, screen: 'phone', steps: [{ shot: '一' }, { shot: '二' }, { shot: '三' }] });
+  assert.match(played.result.text, /^✓ 试玩（手机竖着拿）：3 步都做完了\n[^]*图片太多，下面只附最后 2 张，其他的看文件。$/);
+  assert.deepEqual(Array.from(played.images, ({ data }) => Buffer.from(data, 'base64').subarray(0, 2).toString('hex')), ['ffd8', 'ffd8']);
+  fs.rmSync(played.result.text.match(/截图在 (.*)/)[1], { recursive: true, force: true, maxRetries: 3 });
+
+  assert.match((await call('publish_check', { dir: goodGame })).result.text, /9 项检查全部通过。$/);
+  const prepared = await call('publish_prepare', { dir: copyGame(t, game => { game.publishers = ['lamp']; }), repo: 'lamp/lamp-game', tag: 'v1.0.0' });
+  assert.match(prepared.result.text, /^lamp\/lamp-game v1\.0\.0 备好了，还没有公开任何东西。/);
+  assert.equal(prepared.images.length, 1);
+  fs.rmSync(path.dirname(prepared.result.text.match(/同意以后，到 (.*) 里/)[1]), { recursive: true, force: true, maxRetries: 3 });
+
+  // 用不了的时候说清楚。文件不在这台电脑上，或者不能改，就不去碰
+  for (const [tool, args, task, expected] of [
+    ['publish_check', { dir: 'game' }, {}, /请传完整路径$/],
+    ['publish_check', { dir: `${goodGame}-nope` }, {}, /^找不到游戏目录/],
+    ['publish_check', { dir: 'game' }, { workdir, workdir_is_local: false }, /文件在另一台电脑上/],
+    ['project_create', { dir: 'game2', template: '2d', title: '新' }, { workdir, workdir_is_read_only: true }, /不能改文件/]
+  ]) {
+    const { ok, message } = await call(tool, args, task);
+    assert.equal(ok, false);
+    assert.match(message, expected);
+  }
+  assert.deepEqual(fs.readdirSync(workdir), ['game']);
+});
+
+test('Cindy 插件的后台把消息换成标准的 MCP 写法，停止时补一条取消通知', { timeout: 20_000 }, async t => {
+  const dir = tempDir(t);
+  fs.cpSync(path.join(cindyDir, 'node'), path.join(dir, 'node'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'wishplay/apps/service'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'wishplay/apps/service/mcp.mjs'), 'export const startMcp = ({ input }) => input.pipe(process.stdout);');
+  const [flag, code] = run(path.join(dir, 'node', 'worker.cjs'));
+  const child = spawn(process.execPath, [flag, `globalThis.__CINDY_NODE__ = { bindHostServices: () => ({ signal: AbortSignal.timeout(500) }) }; ${code}`], { stdio: ['pipe', 'pipe', 'inherit'] });
+  t.after(() => child.kill());
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const next = async () => JSON.parse((await lines.next()).value);
+  const message = { jsonrpc: '2.0', id: '7', method: 'tools/call', params: { name: 'playtest', arguments: { dir: '/游戏' } } };
+  child.stdin.write(`${JSON.stringify({ ...message, cindy: { cancelWithCall: true } })}\n`);
+  assert.deepEqual([await next(), await next()], [message, { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: '7' } }]);
+});
+
+test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () => {
+  const read = name => fs.readFileSync(path.join(cindyDir, name), 'utf8');
+  const ghost = JSON.parse(read('ghost.json'));
+  const en = JSON.parse(read('locales/en.json'));
+  assert.equal(ghost.version, pkg.version);
+  assert.deepEqual(ghost.tools.map(({ name }) => name), toolNames);
+  assert.deepEqual(Object.keys(en.tools), toolNames);
+  for (const { name, description, parameters } of ghost.tools) {
+    for (const text of [description, en.tools[name].description]) assert.ok(text.length <= 1024, name);
+    assert.ok(Buffer.byteLength(JSON.stringify(parameters)) <= 16_384, name);
+    assert.match(parameters.properties.dir.description, /从任务的工作目录算起$/);
+  }
+  for (const { description, whenToUse } of [ghost, en]) assert.ok(description.length <= 300 && whenToUse.length <= 300);
+  assert.match(read('manual/making-games/MANUAL.md'), /\n1\. project_create [^]*\n## 在 Cindy 里要注意\n/);
+
+  const files = [...publicFiles(cindyDir).keys()].sort();
+  for (const file of [ghost.entry, ghost.icon, ghost.node.entry, ...Object.values(ghost.readme), ...Object.values(ghost.locales)]) assert.ok(files.includes(file), file);
+  assert.deepEqual(Object.keys(unzipSync(fs.readFileSync(path.join(out, `wishplay-${pkg.version}.cindy`)))).sort(), files);
+});
+
+test('DeepSeek Harness 插件：解开安装包就能启动，和 Cindy 里的是同一份', { timeout: 60_000 }, async t => {
+  const installed = tempDir(t);
+  execFileSync('tar', ['-xzf', path.join(out, `dsh-plugin-wishplay-${pkg.version}.tgz`), '-C', installed]);
+  const dir = path.join(installed, 'package');
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  assert.equal(manifest.version, pkg.version);
+  for (const file of [manifest.main, manifest.icon, manifest.dsh.bundle.patch, 'locale/zh.json', 'locale/en.json', 'README.md', 'LICENSE']) assert.ok(fs.existsSync(path.join(dir, file)), file);
+  assert.match(fs.readFileSync(path.join(dir, 'cordis.patch.yml'), 'utf8'), new RegExp(`name: ${manifest.name}$`, 'm'));
+
+  const plugin = await import(pathToFileURL(path.join(dir, manifest.main)));
+  assert.deepEqual(plugin.inject, ['mcpManager']);
+  const servers = [];
+  plugin.apply({ mcpManager: { register: (...server) => servers.push(server) } });
+  const [[name, { transport, command, args, env, toolCallTimeoutMs }]] = servers;
+  assert.deepEqual([servers.length, name, transport, toolCallTimeoutMs > 600_000], [1, 'wishplay', 'stdio', true]);
+  const client = await connect(t, new StdioClientTransport({ command, args, env }));
+  assert.deepEqual((await client.listTools()).tools.map(({ name }) => name), toolNames);
+  assert.match(client.getInstructions(), /^用户想做 HTML 小游戏/);
+  const made = await client.callTool({ name: 'project_create', arguments: { dir: path.join(tempDir(t), 'game'), template: '2d', title: '新游戏' } });
+  assert.match(made.content[0].text, /^建好了：/);
+
+  const list = dir => [...publicFiles(dir)].map(([name, file]) => [name, fs.statSync(file).size]).sort();
+  assert.deepEqual(list(path.join(dir, 'wishplay')), list(path.join(cindyDir, 'wishplay')));
+  assert.match(fs.readFileSync(path.join(dir, 'wishplay/THIRD-PARTY-NOTICES.txt'), 'utf8'), /^hono [\d.]+ \(MIT\)\n\nMIT License$/m);
+});

@@ -44,6 +44,7 @@ npm start
 | `npm run site -- preview 登记库目录` | 生成展示资源库的网站，在本机打开看。登记库要先克隆到电脑上 |
 | `npm start -- upstreams` | 列出已登记的开源工具 |
 | `npm run build:upstream -- piskel` | 从锁定的源码编译其中一个工具 |
+| `npm run build:plugins` | 打包 Cindy（`.cindy`）和 DeepSeek Harness（`.tgz`）插件到 `dist/plugins/` |
 | `npm test` | 运行测试 |
 
 检查和自动试玩用电脑上已装的 Chrome，打不开就换 Edge。浏览器装在别的位置时，把 `WISHPLAY_BROWSER` 设成它的可执行文件的完整路径。Linux 上还要有中文字体，例如 `fonts-noto-cjk`。没有字体时中文不会显示，只有文字的画面会被当成一片空白。
@@ -94,7 +95,11 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 
 ## 接入智能体
 
-如意通过 MCP（stdio）把工具提供给智能体。在 MCP 客户端里加入下面的配置，路径换成你电脑上的完整路径：
+可以在 **Cindy** 或 **DeepSeek Harness** 里装插件使用如意，也可以通过 MCP（stdio）接入其他智能体。
+
+- **Cindy 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/wishplay-0.1.0.cindy`（或从 GitHub Release 下载），在 Cindy 里导入即可。插件自带如意和两个游戏模板，预览会开在右侧栏，电脑上要有 Chrome 或 Edge。
+- **DeepSeek Harness 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/dsh-plugin-wishplay-0.1.0.tgz`（或用 GitHub Release 里的 `.tgz` 下载链接），在「插件」里填入本地路径或链接安装，然后启用。
+- **其他 MCP 客户端（stdio）**：在客户端里加入下面的配置，路径换成你电脑上的完整路径：
 
 ```json
 {
@@ -157,7 +162,7 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 
 两个模板还用了 [nipplejs](https://github.com/yoannmoinet/nipplejs) 的触屏摇杆，和 [Kenney](https://kenney.nl) 的图片、模型和声音（CC0）。
 
-平台自身使用 [Hono](https://github.com/honojs/hono)、[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)、[Ajv](https://github.com/ajv-validator/ajv)、[yaml](https://github.com/eemeli/yaml)、[Zod](https://github.com/colinhacks/zod)、[spdx-license-list](https://github.com/sindresorhus/spdx-license-list)、[secretlint](https://github.com/secretlint/secretlint)、[yauzl](https://github.com/thejoshwolfe/yauzl)、[fflate](https://github.com/101arrowz/fflate) 和 [Playwright](https://github.com/microsoft/playwright)，展示网站的搜索使用 [Fuse.js](https://github.com/krisk/Fuse)。
+平台自身使用 [Hono](https://github.com/honojs/hono)、[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)、[Ajv](https://github.com/ajv-validator/ajv)、[yaml](https://github.com/eemeli/yaml)、[Zod](https://github.com/colinhacks/zod)、[spdx-license-list](https://github.com/sindresorhus/spdx-license-list)、[secretlint](https://github.com/secretlint/secretlint)、[yauzl](https://github.com/thejoshwolfe/yauzl)、[fflate](https://github.com/101arrowz/fflate) 和 [Playwright](https://github.com/microsoft/playwright)，展示网站的搜索使用 [Fuse.js](https://github.com/krisk/Fuse)，插件打包使用 [esbuild](https://github.com/evanw/esbuild)。
 
 ## 许可证
 

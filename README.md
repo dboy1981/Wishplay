@@ -44,6 +44,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm run site -- preview path/to/registry` | Generates the library's website and serves it on this computer. Clone the registry first |
 | `npm start -- upstreams` | Lists the registered open-source tools |
 | `npm run build:upstream -- piskel` | Builds one of those tools from its locked source |
+| `npm run build:plugins` | Builds the Cindy (`.cindy`) and DeepSeek Harness (`.tgz`) plugins into `dist/plugins/` |
 | `npm test` | Runs the tests |
 
 The command line, the workbench, the templates and the library's website are in Chinese for now.
@@ -96,7 +97,11 @@ Run the same command again to check what is on GitHub and prepare the pull reque
 
 ## Connect an agent
 
-Wishplay offers its tools to agents over MCP (stdio). Add this to your MCP client, using the full path on your computer:
+You can use Wishplay as a plugin in **Cindy** or **DeepSeek Harness**, or connect it to any MCP client.
+
+- **Cindy plugin:** Run `npm run build:plugins` to build `dist/plugins/wishplay-0.1.0.cindy` (or download it from a GitHub Release), then import it in Cindy. It bundles Wishplay and both templates, opens previews in the right sidebar, and needs Chrome or Edge.
+- **DeepSeek Harness plugin:** Run `npm run build:plugins` to build `dist/plugins/dsh-plugin-wishplay-0.1.0.tgz` (or use a `.tgz` release download URL), add its path or URL in Plugins, and enable it.
+- **Any MCP client (stdio):** Add this to your MCP client, using the full path on your computer:
 
 ```json
 {
@@ -159,7 +164,7 @@ These five tools are registered in [upstreams.yaml](upstreams.yaml), locked to e
 
 The two templates also use the touch joystick from [nipplejs](https://github.com/yoannmoinet/nipplejs), and art, models and sounds by [Kenney](https://kenney.nl) (CC0).
 
-The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list), [secretlint](https://github.com/secretlint/secretlint), [yauzl](https://github.com/thejoshwolfe/yauzl), [fflate](https://github.com/101arrowz/fflate) and [Playwright](https://github.com/microsoft/playwright). Search on the library's website uses [Fuse.js](https://github.com/krisk/Fuse).
+The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list), [secretlint](https://github.com/secretlint/secretlint), [yauzl](https://github.com/thejoshwolfe/yauzl), [fflate](https://github.com/101arrowz/fflate) and [Playwright](https://github.com/microsoft/playwright). Search on the library's website uses [Fuse.js](https://github.com/krisk/Fuse), and plugin bundling uses [esbuild](https://github.com/evanw/esbuild).
 
 ## License
 

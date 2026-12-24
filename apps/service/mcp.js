@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
-import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import pkg from '../../package.json' with { type: 'json' };
 import { checkGame, describeReport } from '../../packages/checks/index.js';
@@ -13,11 +13,31 @@ import { describePublish, preparePublish } from '../../packages/projects/publish
 import { createGitHub, localToken } from '../../packages/registry/github.js';
 
 const { screen, steps } = playtestFormat.properties.runs.items.properties;
-const mostPictures = 10; // 图太多，有的智能体收不下
 z.config(z.locales.zhCN()); // 参数写错时，用中文说明
 
-function createServer() {
-  const server = new McpServer({ name: 'wishplay', title: '如意 Wishplay', version: pkg.version });
+// 几个工具按什么顺序用。每个工具自己怎么用，写在各自的说明里
+const instructions = `用户想做 HTML 小游戏、改做好的游戏，或者把游戏发布到 GitHub 时，用如意的工具，顺序是：
+1. project_create 用模板建一个能直接玩的游戏，读里面的 AGENTS.md，再照用户的想法改。
+2. 每改好一处就 playtest，看截图、报错和状态，改到没有问题，把试玩步骤存进 tests/playtest.json。
+3. 用 preview 打开，把链接写在回复里给用户玩。用户不在这台电脑前，就把 playtest 的截图发给他们。
+4. 用户想发布时，publish_check 通过以后再 publish_prepare，把会公开的内容和封面给用户看。用户明确同意了，才运行它列出的命令。`;
+
+// 有的智能体等一两分钟没有动静就当作失败。它要看进度时，每 10 秒说一声还在做
+async function reportWhile({ mcpReq: { _meta, notify } }, work) {
+  const progressToken = _meta?.progressToken;
+  if (progressToken === undefined) return work();
+  let progress = 0;
+  const timer = setInterval(() => notify({ method: 'notifications/progress', params: { progressToken, progress: progress += 10 } }).catch(() => {}), 10_000);
+  try {
+    return await work();
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+// pictures 是自动试玩最多附几张图。图太多，有的智能体收不下
+function createServer(pictures) {
+  const server = new McpServer({ name: 'wishplay', title: '如意 Wishplay', version: pkg.version }, { instructions });
   const fullPath = z.string().refine(path.isAbsolute, '请传完整路径');
   const gameDir = fullPath.describe('游戏目录的完整路径');
 
@@ -43,7 +63,7 @@ function createServer() {
 
   server.registerTool('preview', {
     title: '在本机打开游戏',
-    description: '返回一个链接，在这台电脑的浏览器里打开就能玩，改了代码页面会自己刷新。能打开的文件和发布出去的一样多，大小写写错、放在 node_modules 里的会打不开。同一个目录一直是同一个链接，智能体断开以后就失效。用户在手机或别的电脑上时打不开这个链接，改用 playtest 截图给用户看。',
+    description: '返回一个链接，把它写在回复里，用户在这台电脑的浏览器里打开就能玩，改了代码页面会自己刷新。能打开的文件和发布出去的一样多，大小写写错、放在 node_modules 里的会打不开。同一个目录一直是同一个链接，智能体断开以后就失效。用户在手机或别的电脑上时打不开这个链接，改用 playtest 截图给用户看。',
     inputSchema: z.object({ dir: gameDir }),
     annotations: { readOnlyHint: true, openWorldHint: false }
   }, async ({ dir }) => {
@@ -67,15 +87,15 @@ function createServer() {
       seconds: z.number().min(1).max(600).default(45).describe('一共最多玩几秒，默认 45，最多 600。不少智能体一次只等 60 秒，确定能等更久再加')
     }),
     annotations: { readOnlyHint: true, openWorldHint: false }
-  }, async ({ dir, ...options }, { mcpReq: { signal } }) => {
+  }, async ({ dir, ...options }, context) => {
     // 智能体不等了，就停下来。结果只放文字和图片，因为有的智能体看到 structuredContent 就不看图片了
-    const report = await playtest(dir, { ...options, signal });
+    const report = await reportWhile(context, () => playtest(dir, { ...options, signal: context.mcpReq.signal }));
     const shots = report.runs.flatMap(({ shots }) => shots);
-    const note = shots.length > mostPictures ? `\n图片太多，下面只附最后 ${mostPictures} 张，其他的看文件。` : '';
+    const note = shots.length > pictures ? `\n图片太多，下面只附最后 ${pictures} 张，其他的看文件。` : '';
     return {
       content: [
         { type: 'text', text: describePlaytest(report) + note },
-        ...shots.slice(-mostPictures).map(({ file }) => ({ type: 'image', data: fs.readFileSync(file, 'base64'), mimeType: 'image/jpeg' }))
+        ...shots.slice(-pictures).map(({ file }) => ({ type: 'image', data: fs.readFileSync(file, 'base64'), mimeType: 'image/jpeg' }))
       ]
     };
   });
@@ -85,8 +105,8 @@ function createServer() {
     description: '检查一个本地 HTML 游戏目录能不能发布。目录里要有 game.json、入口页面和许可证文件。会在断网的浏览器里打开游戏，点一下画面、按几个键，看有没有画面、报错、缺失的文件和外部请求，有没有让人复制命令去运行。还会找有没有夹带密钥，一般要几秒。电脑上要装 Chrome 或 Edge。结果里标为 skipped 的没有检查，不能当成通过。',
     inputSchema: z.object({ dir: gameDir }),
     annotations: { readOnlyHint: true, openWorldHint: false }
-  }, async ({ dir }) => {
-    const report = await checkGame(dir);
+  }, async ({ dir }, context) => {
+    const report = await reportWhile(context, () => checkGame(dir));
     return { content: [{ type: 'text', text: describeReport(report) }], structuredContent: report };
   });
 
@@ -100,8 +120,8 @@ function createServer() {
       web: z.boolean().optional().describe('要不要用 GitHub Pages 开网页版，默认要。不开的话，别人只能下载到本机玩')
     }),
     annotations: { readOnlyHint: true, openWorldHint: true }
-  }, async ({ dir, ...options }) => {
-    const plan = await preparePublish(dir, options, createGitHub({ token: localToken() }));
+  }, async ({ dir, ...options }, context) => {
+    const plan = await reportWhile(context, () => preparePublish(dir, options, createGitHub({ token: localToken() })));
     return {
       content: [
         { type: 'text', text: describePublish(plan) },
@@ -113,4 +133,5 @@ function createServer() {
   return server;
 }
 
-export const startMcp = () => serveStdio(createServer);
+// 默认从标准输入读消息，input 可以换成别的来源
+export const startMcp = ({ input, pictures = 10 } = {}) => serveStdio(() => createServer(pictures), { transport: new StdioServerTransport(input) });
