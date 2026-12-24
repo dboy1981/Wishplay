@@ -25,6 +25,16 @@ function recorder(t, script = '') {
   return dir;
 }
 
+// 从 JPEG 文件头里读出图有多大
+function jpegSize(file) {
+  const data = fs.readFileSync(file);
+  assert.equal(data.readUInt16BE(0), 0xffd8);
+  for (let at = 2; at < data.length; at += 2 + data.readUInt16BE(at + 2)) {
+    if ([0xffc0, 0xffc2].includes(data.readUInt16BE(at))) return { height: data.readUInt16BE(at + 5), width: data.readUInt16BE(at + 7) };
+  }
+  return null;
+}
+
 async function play(t, dir, screen, ...steps) {
   const report = await playtest(dir, { screen, steps, out: tempDir(t) });
   return { ...report.runs[0], ok: report.ok, text: describePlaytest(report) };
@@ -208,6 +218,13 @@ describe('自动试玩', { concurrency: 3 }, () => {
     await assert.rejects(playtest(dir), /tests\/playtest\.json 有写错的地方：\n- runs\.0\.steps\.0\.jump：不认识的字段$/);
     write('{');
     await assert.rejects(playtest(dir), /tests\/playtest\.json 读不出来：/);
+
+    // 也可以照放在别处的步骤文件玩，游戏目录里的那一份就不看了
+    const elsewhere = path.join(tempDir(t), '从头玩到尾.json');
+    await assert.rejects(playtest(dir, { planFile: elsewhere }), /从头玩到尾\.json 读不出来：/);
+    fs.writeFileSync(elsewhere, JSON.stringify({ schema: 1, runs: [{ name: '另一份', steps: [{ press: 'Space' }] }] }));
+    const other = await playtest(dir, { planFile: elsewhere, out });
+    assert.deepEqual([other.ok, other.runs.map(({ name, done }) => [name, done])], [true, [['另一份', 1]]]);
   });
 
   test('没写步骤也没有步骤文件，就在电脑和手机上各打开看一眼', async t => {
@@ -230,7 +247,7 @@ describe('自动试玩', { concurrency: 3 }, () => {
     const out = tempDir(t);
     const report = await playtest(dir, {
       screen: 'phone-small',
-      steps: [{ shot: '第一张', layout: true }, { seconds: 0.1, shot: '第二张' }],
+      steps: [{ shot: '第一张', layout: true }, { turn: true, seconds: 0.1, shot: '第二张' }, { turn: true, shot: '第三张，名字很长很长很长很长很长很长很长很长很长' }],
       checkLayout: true,
       contactSheet: true,
       out
@@ -240,7 +257,9 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.match(issues, /出界 #c\(出界按钮\)/);
     assert.match(issues, /重叠 #a\(按钮甲\) × #b\(按钮乙\)/);
     assert.ok(report.sheet && fs.existsSync(report.sheet));
-    assert.equal(fs.readFileSync(report.sheet).subarray(0, 2).toString('hex'), 'ffd8');
+    const { width, height } = jpegSize(report.sheet);
+    // 横的 568×320 夹在两张竖的 320×568 中间，正好排成一行，每张上面有一条 26 高的标题，四周隔开 10。截图的宽有时会差一两个像素
+    assert.ok(Math.abs(width - (320 + 568 + 320 + 4 * 10)) < 4 && Math.abs(height - (568 + 26 + 2 * 10)) < 4, `${width}×${height}`);
     assert.match(describePlaytest(report), /布局提醒[^]*拼图在/);
   });
 });

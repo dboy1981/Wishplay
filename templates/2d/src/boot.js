@@ -1,5 +1,5 @@
 // 最先运行，写法照顾旧浏览器。游戏打不开时告诉玩家原因，不让“正在载入”一直停在那里。
-// 两个模板用的是同一份。
+// 几个模板用的是同一份。
 (function () {
   var button = document.querySelector('#start button');
 

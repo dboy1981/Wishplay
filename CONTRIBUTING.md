@@ -40,7 +40,7 @@ Changes reach `main` through pull requests that a maintainer approves. Maintaine
 - `packages/formats/`: the four data formats: game manifest, playtest steps, library entry and upstream registry.
 - `packages/checks/`: checks that run before a game is published.
 - `packages/projects/`: creates games from templates, serves and playtests them on this computer, and prepares them for publishing.
-- `templates/`: two game templates, each a complete small game.
+- `templates/`: the game templates, each a complete small game.
 - `packages/registry/`: builds library entries, verifies and merges pull requests, refreshes and scans candidates, and searches or prepares forks.
 - `skills/`: Skills for making and publishing games. They ship with the Claude Code and Codex plugins and also work on their own.
 - `plugins/`: the parts specific to the Cindy, DeepSeek Harness, and Claude Code and Codex plugins.
@@ -71,7 +71,7 @@ If you change `upstreams.yaml` or the build scripts, rebuild the affected tool. 
 npm run build:upstream -- jsfxr
 ```
 
-If you change how a template plays, how it is controlled or how it looks, update its `tests/playtest.json`. Then play it from start to finish with a keyboard and again with touch, and look at it on an upright phone and on its side. Both templates share `boot.js`, `controls.js`, `shell.js`, `style.css` and nipplejs, so change them together.
+If you change how a template plays, how it is controlled or how it looks, update its `tests/playtest.json`. Then play it from start to finish with a keyboard and again with touch, and look at it on an upright phone and on its side. All templates share `boot.js`, `shell.js` and `style.css`, and the 2D and 3D ones also share `controls.js` and nipplejs, so change them together. After changing the rules or levels of the puzzle template, run `node templates/puzzle/tests/levels.js` to check every level.
 
 When you upgrade Phaser or Three.js, replace the files in `templates/*/vendor/` with the official files of the same version. Then update the template's `game.json`, `credits.json` and docs, and the checksums in `test/templates.test.js`.
 

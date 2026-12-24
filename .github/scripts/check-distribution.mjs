@@ -19,7 +19,7 @@ for (const [where, files] of [['git', tracked], ['安装包', packed]]) {
 }
 
 for (const file of packed) if (!tracked.includes(file)) problems.push(`安装包里有还没提交的文件：${file}`);
-for (const file of ['LICENSE', 'README.md', 'bin/wishplay.js', 'apps/workbench/index.html', 'packages/formats/game.schema.json', 'templates/2d/index.html', 'templates/3d/index.html', 'upstreams.yaml']) {
+for (const file of ['LICENSE', 'README.md', 'bin/wishplay.js', 'apps/workbench/index.html', 'packages/formats/game.schema.json', 'templates/2d/index.html', 'templates/3d/index.html', 'templates/puzzle/index.html', 'upstreams.yaml']) {
   if (!packed.includes(file)) problems.push(`安装包里缺少：${file}`);
 }
 

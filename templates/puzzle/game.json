@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "title": {
+    "zh": "引月",
+    "en": "Moonlight Mirrors"
+  },
+  "summary": {
+    "zh": "夜里的园子，推动铜镜让月光拐弯，照开每一朵昙花。24 关，不限时，可以一直撤销，卡住了有提示。",
+    "en": "Push bronze mirrors around a night garden to bend the moonlight until every flower blooms. 24 puzzles, no timer, unlimited undo, hints when you are stuck."
+  },
+  "tags": [
+    "解谜",
+    "推箱子",
+    "国风",
+    "放松"
+  ],
+  "devices": [
+    "phone",
+    "computer"
+  ],
+  "entry": "index.html",
+  "license": {
+    "code": "MIT",
+    "assets": "CC0-1.0"
+  },
+  "publishers": [
+    "your-github-name"
+  ]
+}

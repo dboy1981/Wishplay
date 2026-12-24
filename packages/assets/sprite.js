@@ -467,8 +467,9 @@ export function describeSpriteInspect(res) {
   return lines.join('\n');
 }
 
-// 把多张截图拼成一张带编号和标题的网格图（JPEG），方便智能体一次看全或发给手机用户
-export async function makeContactSheet(shots, outFile, { columns = 2, maxCellWidth = 640 } = {}) {
+// 把多张截图拼成一张带编号和标题的图（JPEG），方便智能体一次看全或发给手机用户。
+// 从左往右排，一行放不下就换行，手机和电脑的截图混在一起也不会留出大片空白
+export async function makeContactSheet(shots, outFile, { maxWidth = 1310, maxCellWidth = 640 } = {}) {
   if (!shots.length) return null;
   const items = shots.map(({ name, file }, index) => {
     const ext = path.extname(file).slice(1).toLowerCase();
@@ -478,11 +479,10 @@ export async function makeContactSheet(shots, outFile, { columns = 2, maxCellWid
       dataUrl: `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`
     };
   });
-  const cols = Math.max(1, Math.min(columns, items.length));
   const { browser, page } = await openBrowser(async b => ({ browser: b, page: await b.newPage() }));
   let jpeg;
   try {
-    jpeg = await page.evaluate(async ({ items, cols, maxCellWidth }) => {
+    jpeg = await page.evaluate(async ({ items, maxWidth, maxCellWidth }) => {
       const loaded = await Promise.all(items.map(async item => {
         const img = new Image();
         img.src = item.dataUrl;
@@ -490,33 +490,39 @@ export async function makeContactSheet(shots, outFile, { columns = 2, maxCellWid
         const ratio = Math.min(1, maxCellWidth / img.naturalWidth);
         return { label: item.label, img, w: Math.round(img.naturalWidth * ratio), h: Math.round(img.naturalHeight * ratio) };
       }));
-      const cellW = Math.max(...loaded.map(x => x.w));
-      const cellH = Math.max(...loaded.map(x => x.h));
       const titleH = 26;
       const gap = 10;
-      const rows = Math.ceil(loaded.length / cols);
+      let [x, y, tallest, widest] = [gap, gap, 0, 0];
+      for (const cell of loaded) {
+        if (x > gap && x + cell.w + gap > maxWidth) {
+          x = gap;
+          y += tallest + titleH + gap;
+          tallest = 0;
+        }
+        Object.assign(cell, { x, y });
+        x += cell.w + gap;
+        tallest = Math.max(tallest, cell.h);
+        widest = Math.max(widest, x);
+      }
       const canvas = document.createElement('canvas');
-      canvas.width = cols * (cellW + gap) + gap;
-      canvas.height = rows * (cellH + titleH + gap) + gap;
+      canvas.width = widest;
+      canvas.height = y + tallest + titleH + gap;
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#24292f';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.font = 'bold 14px sans-serif';
       ctx.textBaseline = 'middle';
-      for (let i = 0; i < loaded.length; i++) {
-        const { label, img, w, h } = loaded[i];
-        const x = gap + (i % cols) * (cellW + gap);
-        const y = gap + Math.floor(i / cols) * (cellH + titleH + gap);
+      for (const { label, img, x, y, w, h } of loaded) {
         ctx.fillStyle = '#11161b';
-        ctx.fillRect(x, y, cellW, titleH + cellH);
+        ctx.fillRect(x, y, w, titleH + h);
         ctx.fillStyle = '#f0f6fc';
-        ctx.fillText(label.slice(0, 48), x + 8, y + titleH / 2);
-        const ox = x + Math.floor((cellW - w) / 2);
-        const oy = y + titleH + Math.floor((cellH - h) / 2);
-        ctx.drawImage(img, ox, oy, w, h);
+        let text = label;
+        while (text.length > 1 && ctx.measureText(text).width > w - 16) text = `${text.replace(/…$/, '').slice(0, -1)}…`;
+        ctx.fillText(text, x + 8, y + titleH / 2);
+        ctx.drawImage(img, x, y + titleH, w, h);
       }
       return canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
-    }, { items, cols, maxCellWidth });
+    }, { items, maxWidth, maxCellWidth });
   } finally {
     await browser.close().catch(() => {});
   }

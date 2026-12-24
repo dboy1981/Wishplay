@@ -1,8 +1,8 @@
 // 玩法以外的部分：开始、暂停和结束面板，上方的数字，提示，声音开关，存档。
 // 面板和文字都写在 index.html 里，这里只管什么时候出现：
-//   data-do="start"      按下去做什么。start 是开始或重来，还有 pause、resume、sound
+//   data-do="start"      按下去做什么。start 是开始或重来，还有 pause、resume、sound、back
 //   data-show="lamps"    显示一个数字或一句话，用 shell.show({ lamps: 3 }) 改
-// 两个模板用的是同一份。
+// 几个模板用的是同一份。
 
 const folder = location.pathname.replace(/[^/]*$/, ''); // 同一个网站上可能有好几个游戏，存档按目录分开
 
@@ -25,8 +25,9 @@ export const saved = {
 // 把秒数写成 1:05
 export const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-// 游戏要提供四个函数：start() 开始新的一局，pause()，resume()，mute(要不要静音)
-export function createShell({ start, pause, resume, mute }) {
+// 游戏要提供四个函数：start() 开始新的一局，pause()，resume()，mute(要不要静音)。
+// 按钮还要做别的事，就多写几个函数。例如多写一个 undo(按下的按钮)，页面上写 data-do="undo"
+export function createShell({ start, pause, resume, mute, ...more }) {
   const page = document.documentElement;
   const speech = document.getElementById('say');
   const soundButton = document.querySelector('[data-do="sound"]');
@@ -52,6 +53,9 @@ export function createShell({ start, pause, resume, mute }) {
     panel.showModal();
   }
 
+  // 叠在最上面的那一层，例如选关。没有就是空的
+  const sheet = () => [...document.querySelectorAll('dialog[open]')].findLast(dialog => dialog !== panel);
+
   const actions = {
     start() {
       if (phase === 'loading' || phase === 'playing') return;
@@ -76,7 +80,11 @@ export function createShell({ start, pause, resume, mute }) {
       muted = !muted;
       saved.set('muted', muted);
       applySound();
-    }
+    },
+    back() {
+      sheet()?.close();
+    },
+    ...more
   };
 
   function applySound() {
@@ -85,13 +93,17 @@ export function createShell({ start, pause, resume, mute }) {
   }
 
   document.addEventListener('click', event => {
-    const name = event.target.closest('[data-do]')?.dataset.do;
-    if (name) actions[name]();
+    const button = event.target.closest('[data-do]');
+    if (!button) return;
+    actions[button.dataset.do](button);
+    if (phase === 'playing') button.blur(); // 不然玩的时候按空格，会再按一次刚才的按钮
   });
   addEventListener('keydown', event => {
     if (event.repeat) return;
     if (event.code === 'Escape') event.preventDefault(); // 浏览器会用它关面板，这里自己管
-    if (event.code === 'Escape' || event.code === 'KeyP') actions[phase === 'paused' ? 'resume' : 'pause']();
+    if (sheet()) {
+      if (event.code === 'Escape') actions.back();
+    } else if (event.code === 'Escape' || event.code === 'KeyP') actions[phase === 'paused' ? 'resume' : 'pause']();
     if (event.code === 'KeyM') actions.sound();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) actions.pause(); });
@@ -137,6 +149,17 @@ export function createShell({ start, pause, resume, mute }) {
         button.disabled = false;
         button.focus();
       }, 600);
+    },
+
+    // 和按了 data-do="start" 的按钮一样
+    start() {
+      sheet()?.close();
+      actions.start();
+    },
+
+    // 在现在的面板上再叠一层，例如选关。按 data-do="back" 的按钮或 Esc 收起来
+    sheet(id) {
+      document.getElementById(id).showModal();
     },
 
     get phase() { return phase; }

@@ -38,6 +38,8 @@
 { "run": "const bot = await import('./tests/bot.js'); bot.play()", "until": "state.done", "seconds": 120 }
 ```
 
+从头玩到尾很花时间，不要写进 `tests/playtest.json`，另写一个步骤文件，用 `wishplay playtest . --steps 步骤.json` 跑。
+
 脚本看 `window.__GAME__.state()` 决定怎么走，每隔 50–150 毫秒再决策一次以模拟人的反应，按键用 `dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }))`，松开是 `keyup`。不要直接改游戏里的数值，那样试不出操作有没有坏。
 
 ## 常见的改法
@@ -51,6 +53,7 @@
 - **名字**：`index.html` 里有两处，`game.json` 里有一处，要一起改。名字很长时，在 `src/theme.css` 里把 `h1` 的字号调小。
 - **数字和提示**：给元素写上 `data-show="名字"`，再用 `shell.show({ 名字: 值 })` 改；`shell.say('一句话')` 会在上方冒出来，几秒后消失。
 - **结束面板**：在 `index.html` 里加一个 `<dialog id="名字">`，里面放一个 `data-do="start"` 的按钮，用 `shell.over('名字', { … })` 打开。
+- **加一个按钮或面板**，例如选关、升级、图鉴：页面上写 `<button data-do="名字">`，再给 `main.js` 里的 `createShell({ … })` 加一个同名的函数。点了会调用它，并把按钮传进来。另开一个面板用 `shell.sheet('面板的 id')`，它叠在现在的面板上，按 Esc 或者点里面写着 `data-do="back"` 的按钮就收起。
 - **多一个动作键**：`controls.js` 里只有一个动作键。要加就同时加一个按键和一个屏幕按钮，别只加一边。
 - **换一种玩法**：留下 `controls.js`、`shell.js`、`boot.js` 和 `style.css`，重写 `map.js`、`tiles.js` 和 `night.js`。玩法要给 `main.js` 提供开始、暂停、继续、静音四个动作，载入完调用 `shell.ready()`，结束时调用 `shell.over()`。
 

@@ -1,6 +1,6 @@
 ---
 name: make-wishplay-game
-description: Make a small HTML5 web game from an idea, or change, play and fix an existing one, with Wishplay's templates, offline automated playtests and asset tools. Use when the user wants a browser game, a 2D pixel or 3D mini game that works on phones and computers, or asks to improve, test or debug a web game folder. For releasing a finished game, use publish-to-wishplay.
+description: Make a small HTML5 web game from an idea, or change, play and fix an existing one, with Wishplay's templates, offline automated playtests and asset tools. Use when the user wants a browser game, a 2D pixel, 3D or puzzle mini game that works on phones and computers, or asks to improve, test or debug a web game folder. For releasing a finished game, use publish-to-wishplay.
 ---
 
 # 用如意 Wishplay 做网页小游戏
@@ -15,7 +15,7 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 
 - **一句话玩法**：玩家做什么，为什么会输，为什么想再玩一次。
 - **范围**：一局 1 到 3 分钟，一种核心操作加最多一个动作键。先做出一关能玩完的，再加内容。
-- **模板**：俯视角、像素画选 `2d`；跳跃、立体空间选 `3d`。
+- **模板**：俯视角、像素画选 `2d`；跳跃、立体空间选 `3d`；一格一格的解谜、推箱子，或者要分关卡、能撤销的，选 `puzzle`。
 - **画面规则**：在 `design.md` 里列出主要颜色的色值、格子大小、字号和音效风格，后面的图、界面和声音都照着做。
 
 改已有的游戏时跳过这一步，先读它的说明和代码，用 `playtest` 看清现在的样子，再动手。

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "runs": [
+    {
+      "name": "键盘",
+      "screen": "computer",
+      "steps": [
+        { "until": "state.phase === 'ready'", "shot": "开始" },
+        { "press": "Enter", "until": "state.phase === 'playing'" },
+        { "press": "ArrowRight", "until": "state.steps === 1" },
+        { "press": "KeyZ", "until": "state.steps === 0" },
+        { "press": "KeyH", "seconds": 0.5, "shot": "提示" },
+        { "run": "const bot = await import('./tests/bot.js'); await bot.play({ to: 3 })", "seconds": 40, "shot": "过了三关" },
+        { "until": "document.activeElement.dataset.do === 'start'", "seconds": 5 },
+        { "press": "Enter", "until": "state.level === 4", "seconds": 5 },
+        { "press": "Escape", "until": "state.phase === 'paused'", "shot": "暂停" },
+        { "press": "Escape", "until": "state.phase === 'playing'" }
+      ]
+    },
+    {
+      "name": "触屏",
+      "screen": "phone",
+      "steps": [
+        { "until": "state.phase === 'ready'", "shot": "开始" },
+        { "turn": true, "seconds": 0.6, "shot": "开始，横着拿" },
+        { "turn": true },
+        { "tap": "#start button", "until": "state.phase === 'playing'" },
+        { "drag": ["200,400", "240,400"], "until": "state.steps > 0", "seconds": 5 },
+        { "tap": "[data-do=\"again\"]", "until": "state.steps === 0", "seconds": 5 },
+        { "run": "const bot = await import('./tests/bot.js'); await bot.play({ by: 'swipe', to: 2 })", "seconds": 30, "shot": "过了两关" },
+        { "tap": "#won [data-do=\"levels\"]", "seconds": 0.5, "shot": "选关" },
+        { "tap": "#levels [data-level=\"2\"]", "until": "state.level === 3 && state.phase === 'playing'" },
+        { "turn": true, "seconds": 0.8, "shot": "玩到一半横过来" },
+        { "run": "const bot = await import('./tests/bot.js'); await bot.play({ by: 'tap', to: 3 })", "seconds": 30 }
+      ]
+    }
+  ]
+}

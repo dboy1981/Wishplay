@@ -74,14 +74,15 @@ npm start -- preview ../my-game
 npm start -- playtest ../my-game
 ```
 
-它照游戏目录里的 `tests/playtest.json`，用键盘和触屏各玩一段，留下截图、报错和游戏状态。改了玩法，步骤也要跟着改。步骤里还能运行一段代码，例如载入一个会自己玩的脚本，让它从头玩到尾。写法见 [playtest.schema.json](packages/formats/playtest.schema.json)。
+它照游戏目录里的 `tests/playtest.json`，用键盘和触屏各玩一段，留下截图、报错和游戏状态。改了玩法，步骤也要跟着改。想照另一份步骤玩，例如从头玩到尾的，就加上 `--steps 步骤.json`。步骤里还能运行一段代码，例如载入一个会自己玩的脚本，让它从头玩到尾。写法见 [playtest.schema.json](packages/formats/playtest.schema.json)。
 
 | 模板 | 样本游戏 | 引擎 |
 | --- | --- | --- |
 | `2d` | 《拾灯》：像素画，在夜里点亮八盏灯，躲开影子 | Phaser 4.3.0 |
 | `3d` | 《踏云》：在云上的浮台之间跳，捡金币，摸到终点的旗子 | Three.js r188 |
+| `puzzle` | 《引月》：推镜子让月光拐弯，照开每一朵昙花。24 关，能选关、撤销、看提示 | 没有用引擎 |
 
-两个都能用键盘或触屏从头玩到尾，手机横着、竖着拿都行。引擎、图片和声音都在游戏目录里。目录里的 `AGENTS.md` 写给智能体看：每个文件管什么、常见的改法、发布前要做什么。
+都能用键盘或触屏从头玩到尾，手机横着、竖着拿都行。引擎、图片和声音都在游戏目录里。目录里的 `AGENTS.md` 写给智能体看：每个文件管什么、常见的改法、发布前要做什么。
 
 ## 发布到 GitHub
 
@@ -103,7 +104,7 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 
 可以在 **Cindy**、**DeepSeek Harness**、**Claude Code** 或 **Codex** 里装插件使用如意，也可以通过 MCP（stdio）接入其他智能体。
 
-- **Cindy 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/wishplay-0.1.0.cindy`（或从 GitHub Release 下载），在 Cindy 里导入即可。插件自带如意和两个游戏模板，预览会开在右侧栏，电脑上要有 Chrome 或 Edge。
+- **Cindy 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/wishplay-0.1.0.cindy`（或从 GitHub Release 下载），在 Cindy 里导入即可。插件自带如意和几个游戏模板，预览会开在右侧栏，电脑上要有 Chrome 或 Edge。
 - **DeepSeek Harness 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/dsh-plugin-wishplay-0.1.0.tgz`（或用 GitHub Release 里的 `.tgz` 下载链接），在「插件」里填入本地路径或链接安装，然后启用。
 - **Claude Code 插件**：运行下面两条命令，再开一个新会话。
 
@@ -119,7 +120,7 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
   codex plugin add wishplay@wishplay
   ```
 
-  这两个插件带着如意、两个游戏模板，以及做游戏和发布两个技能，装好后直接说想做什么游戏就行。电脑上要有 Node.js 22.13+，以及 Chrome 或 Edge。`plugins` 分支在发布正式版本时自动更新，第一个正式版本发布以后才有。想先用源码里的版本，就运行 `npm run build:plugins`，再把命令里的 `dboy1981/Wishplay@plugins` 换成 `./dist/plugins/coding-agents`。
+  这两个插件带着如意、几个游戏模板，以及做游戏和发布两个技能，装好后直接说想做什么游戏就行。电脑上要有 Node.js 22.13+，以及 Chrome 或 Edge。`plugins` 分支在发布正式版本时自动更新，第一个正式版本发布以后才有。想先用源码里的版本，就运行 `npm run build:plugins`，再把命令里的 `dboy1981/Wishplay@plugins` 换成 `./dist/plugins/coding-agents`。
 - **其他 MCP 客户端（stdio）**：在客户端里加入下面的配置，路径换成你电脑上的完整路径：
 
 ```json
@@ -185,7 +186,7 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 | [Three.js](https://github.com/mrdoob/three.js) | 3D 引擎 | MIT |
 | [jsfxr](https://github.com/chr15m/jsfxr) | 音效 | Unlicense |
 
-两个模板还用了 [nipplejs](https://github.com/yoannmoinet/nipplejs) 的触屏摇杆，和 [Kenney](https://kenney.nl) 的图片、模型和声音（CC0）。
+2D 和 3D 模板还用了 [nipplejs](https://github.com/yoannmoinet/nipplejs) 的触屏摇杆，和 [Kenney](https://kenney.nl) 的图片、模型和声音（CC0）。
 
 平台自身使用 [Hono](https://github.com/honojs/hono)、[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk)、[Ajv](https://github.com/ajv-validator/ajv)、[yaml](https://github.com/eemeli/yaml)、[Zod](https://github.com/colinhacks/zod)、[spdx-license-list](https://github.com/sindresorhus/spdx-license-list)、[secretlint](https://github.com/secretlint/secretlint)、[yauzl](https://github.com/thejoshwolfe/yauzl)、[fflate](https://github.com/101arrowz/fflate) 和 [Playwright](https://github.com/microsoft/playwright)，展示网站的搜索使用 [Fuse.js](https://github.com/krisk/Fuse)，插件打包使用 [esbuild](https://github.com/evanw/esbuild)。
 

@@ -27,7 +27,7 @@ function notices(inputs) {
   }).join(`\n${'-'.repeat(80)}\n\n`);
 }
 
-// 如意本身：打成一个文件的程序、控制浏览器的库和两个游戏模板。
+// 如意本身：打成一个文件的程序、控制浏览器的库和游戏模板。
 // 程序放得和源码里一样深，里面找模板的相对路径才对得上
 async function buildWishplay(dir) {
   const { metafile } = await build({

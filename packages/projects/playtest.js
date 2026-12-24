@@ -10,7 +10,7 @@ import { atMost, withGame } from '../checks/play.js';
 import { playtestProblems } from '../formats/index.js';
 import { findGame } from './index.js';
 
-const planFile = 'tests/playtest.json';
+const defaultPlan = 'tests/playtest.json';
 const mostLines = 20; // 控制台和 run 带回来的值，一段最多列几行
 
 // 手机的大小是 iPhone 上浏览器留给网页的那一块。turned 是转一下以后的大小
@@ -302,8 +302,9 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
   return { name, screen, steps: steps.length, done, ok: !problems.length, problems, layout: tidy(layoutIssues, 300, mostLines), external, returned, console: lines, state, shots };
 }
 
-function readPlan(files) {
-  const file = files.get(planFile);
+// 步骤写在文件里。没有另外指定，就是游戏目录里的 tests/playtest.json；也没有这个文件，就在电脑和手机上各打开看一眼
+function readPlan(files, planFile = defaultPlan) {
+  const file = planFile === defaultPlan ? files.get(planFile) : path.resolve(planFile);
   if (!file) return ['computer', 'phone'].map(screen => ({ name: '打开看看', screen, steps: [] }));
   let plan;
   try {
@@ -317,11 +318,11 @@ function readPlan(files) {
   return plan.runs;
 }
 
-// 写了 steps 就照着玩，没写就照游戏目录里的 tests/playtest.json 玩，也没有这个文件就在电脑和手机上各打开看一眼。
+// 写了 steps 就照着玩，没写就照步骤文件 planFile 玩，默认是游戏目录里的 tests/playtest.json。
 // 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久，signal 用来中途停下
-export async function playtest(directory, { screen, steps, out, seconds = 600, checkLayout = false, contactSheet = false, signal } = {}) {
+export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, contactSheet = false, signal } = {}) {
   const { dir, ...game } = findGame(directory);
-  const runs = steps ? [{ name: '试玩', screen, steps }] : readPlan(game.files);
+  const runs = steps ? [{ name: '试玩', screen, steps }] : readPlan(game.files, planFile);
   const shotsDir = out ? path.resolve(out) : fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-playtest-'));
   fs.mkdirSync(shotsDir, { recursive: true });
 

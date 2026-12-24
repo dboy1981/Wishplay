@@ -1,0 +1,158 @@
+/* 画面铺满整页，数字、按钮和面板叠在上面。几个模板用的是同一份，颜色在 theme.css 里改。 */
+* { box-sizing: border-box; margin: 0; }
+
+:root {
+  /* 躲开刘海、圆角和底部横条 */
+  --top: max(12px, env(safe-area-inset-top));
+  --right: max(12px, env(safe-area-inset-right));
+  --bottom: max(20px, env(safe-area-inset-bottom));
+  --left: max(12px, env(safe-area-inset-left));
+  overscroll-behavior: none;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font: 16px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* 手指拖动是在玩，不是在滚动、缩放或选字 */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 摇杆的层级很高，关在画面这一层里，免得盖住按钮 */
+#game { position: absolute; inset: 0; background: var(--back); isolation: isolate; }
+#game canvas { display: block; }
+#game .nipple { pointer-events: none; } /* 摇杆只是个样子，手指碰到的始终是画面 */
+#game .back { border: 2px solid rgb(255 255 255 / .45); }
+
+button {
+  min-height: 48px;
+  padding: 8px 28px;
+  color: var(--button-ink);
+  background: var(--button);
+  border: 0;
+  border-radius: var(--round);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* 上方的数字和按钮 */
+#hud {
+  position: absolute;
+  inset: var(--top) var(--right) auto var(--left);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#hud p, #hud button { background: var(--glass); border-radius: var(--round); }
+#hud p { display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 9px; }
+#hud img { width: 20px; height: 20px; }
+#hud button { flex: none; width: 44px; min-height: 44px; padding: 10px; color: inherit; pointer-events: auto; }
+#hud button:first-of-type { margin-left: auto; }
+#hud svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+[data-do="sound"][aria-pressed="true"] .waves, [data-do="sound"][aria-pressed="false"] .cross { display: none; }
+
+/* 玩的时候冒出来的一句提示 */
+#say {
+  position: absolute;
+  top: calc(var(--top) + 56px);
+  left: 50%;
+  width: max-content;
+  max-width: min(88vw, 420px);
+  padding: 6px 14px;
+  text-align: center;
+  background: var(--glass);
+  border-radius: var(--round);
+  opacity: 0;
+  transform: translate(-50%, -6px);
+  transition: opacity .3s, transform .3s;
+  pointer-events: none;
+}
+#say.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* 动作按钮，只在触屏上出现 */
+#action {
+  position: absolute;
+  right: calc(var(--right) + 10px);
+  bottom: calc(var(--bottom) + 14px);
+  width: 88px;
+  height: 88px;
+  padding: 0;
+  color: var(--ink);
+  background: var(--glass);
+  border: 3px solid;
+  border-radius: 50%;
+  touch-action: none;
+}
+#action.down { color: var(--button-ink); background: var(--button); transform: scale(.94); }
+
+/* 面板 */
+dialog {
+  inset: 0;
+  width: min(88vw, 340px);
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 22px;
+  overflow: auto;
+  color: inherit;
+  text-align: center;
+  background: var(--panel);
+  border: 0;
+  border-radius: calc(var(--round) * 2);
+}
+dialog[open] { display: grid; justify-items: center; gap: 12px; }
+dialog::backdrop { background: var(--shade); }
+h1 {
+  margin-bottom: 10px;
+  font-size: clamp(52px, 16vmin, 88px);
+  line-height: 1.1;
+  letter-spacing: .06em;
+  text-indent: .06em;
+  text-wrap: balance;
+  overflow-wrap: anywhere; /* 名字长的时候换行，不要伸到屏幕外面 */
+}
+h2 { font-size: 26px; line-height: 1.3; }
+#say, dialog p { text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } /* 尽量在标点后面换行，每行差不多长 */
+.small { font-size: 14px; opacity: .85; }
+
+/* 开始画面占满整页，点哪里都能开始。标题在上，按钮在下，中间留给画面 */
+#start {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: max(9vh, var(--top)) max(24px, var(--right)) max(9vh, var(--bottom)) max(24px, var(--left));
+  align-content: space-between;
+  background: var(--cover);
+  border-radius: 0;
+}
+#start button { min-width: 200px; margin-bottom: 10px; font-size: 20px; }
+
+/* 数字开始玩了才有，提示和动作按钮只在玩的时候有。按键说明跟着玩家正在用的方式走 */
+:root:is([data-phase="loading"], [data-phase="ready"]) #hud,
+:root:not([data-phase="playing"]) :is(#say, #action),
+:root[data-input="touch"] .by-keys,
+:root[data-input="keys"] :is(.by-touch, #action) { display: none; }
+
+@media (max-width: 350px) {
+  #hud { gap: 4px; }
+  #hud p { gap: 4px; padding: 0 6px; }
+}
+@media (orientation: landscape) {
+  #start br { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #say { transition: none; }
+}

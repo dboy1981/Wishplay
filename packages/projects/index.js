@@ -18,14 +18,15 @@ const shelf = fileURLToPath(new URL('../../templates/', import.meta.url));
 // 每个模板都是一个完整的小游戏，放在 templates/ 里同名的目录
 export const templates = {
   '2d': '用 Phaser 做的俯视角小游戏，走路、冲刺、收集、躲敌人',
-  '3d': '用 Three.js 做的平台跳跃小游戏，跑、跳、捡金币、到终点'
+  '3d': '用 Three.js 做的平台跳跃小游戏，跑、跳、捡金币、到终点',
+  puzzle: '不用引擎的一格一格解谜小游戏，推镜子引光，有关卡、选关、撤销、提示和自动求解'
 };
 
 const escapeHtml = text => text.replace(/[&<>"]/g, char => `&#${char.charCodeAt()};`);
 
 // 复制模板，换上新的标题和作者，返回新目录的完整路径。目录里已经有东西就不动它
 export function createGame(directory, { template = '2d', title, author = placeholderAuthor }) {
-  if (!Object.hasOwn(templates, template)) throw Error(`没有这个模板：${template}。可以选 ${Object.keys(templates).join(' 或 ')}`);
+  if (!Object.hasOwn(templates, template)) throw Error(`没有这个模板：${template}。可以选 ${Object.keys(templates).join('、')}`);
   const files = publicFiles(path.join(shelf, template));
   const game = JSON.parse(fs.readFileSync(files.get('game.json'), 'utf8'));
   const oldTitle = game.title.zh;

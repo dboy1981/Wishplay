@@ -76,14 +76,15 @@ To have the game played for you and see whether a change broke it, run:
 npm start -- playtest ../my-game
 ```
 
-It follows `tests/playtest.json` in the game folder, once with a keyboard and once by touch, and saves screenshots, errors and the game's state. When you change how the game plays, change the steps too. A step can also run code, for example to load a script that plays the game from start to finish. [playtest.schema.json](packages/formats/playtest.schema.json) explains how to write them.
+It follows `tests/playtest.json` in the game folder, once with a keyboard and once by touch, and saves screenshots, errors and the game's state. When you change how the game plays, change the steps too. To follow another file, for example one that plays the whole game, add `--steps steps.json`. A step can also run code, for example to load a script that plays the game from start to finish. [playtest.schema.json](packages/formats/playtest.schema.json) explains how to write them.
 
 | Template | Sample game | Engine |
 | --- | --- | --- |
 | `2d` | Lamp Keeper: pixel art. Light eight lamps at night and stay away from the shadows | Phaser 4.3.0 |
 | `3d` | Cloud Hopper: jump between platforms in the clouds, pick up coins and reach the flag | Three.js r188 |
+| `puzzle` | Moonlight Mirrors: push mirrors to bend the moonlight until every flower blooms. 24 levels with a level picker, undo and hints | None |
 
-Both can be played from start to finish with a keyboard or a touch screen, with the phone upright or on its side. The engine, art and sounds are all in the game folder. Its `AGENTS.md` is written for agents: what each file does, how to make common changes, and what to do before publishing.
+They can all be played from start to finish with a keyboard or a touch screen, with the phone upright or on its side. The engine, art and sounds are all in the game folder. Its `AGENTS.md` is written for agents: what each file does, how to make common changes, and what to do before publishing.
 
 ## Publish to GitHub
 
@@ -105,7 +106,7 @@ Run the same command again to check what is on GitHub and prepare the pull reque
 
 You can use Wishplay as a plugin in **Cindy**, **DeepSeek Harness**, **Claude Code** or **Codex**, or connect it to any MCP client.
 
-- **Cindy plugin:** Run `npm run build:plugins` to build `dist/plugins/wishplay-0.1.0.cindy` (or download it from a GitHub Release), then import it in Cindy. It bundles Wishplay and both templates, opens previews in the right sidebar, and needs Chrome or Edge.
+- **Cindy plugin:** Run `npm run build:plugins` to build `dist/plugins/wishplay-0.1.0.cindy` (or download it from a GitHub Release), then import it in Cindy. It bundles Wishplay and the templates, opens previews in the right sidebar, and needs Chrome or Edge.
 - **DeepSeek Harness plugin:** Run `npm run build:plugins` to build `dist/plugins/dsh-plugin-wishplay-0.1.0.tgz` (or use a `.tgz` release download URL), add its path or URL in Plugins, and enable it.
 - **Claude Code plugin:** Run these two commands, then start a new session.
 
@@ -121,7 +122,7 @@ You can use Wishplay as a plugin in **Cindy**, **DeepSeek Harness**, **Claude Co
   codex plugin add wishplay@wishplay
   ```
 
-  Both plugins bundle Wishplay, both templates, and two skills: one for making games and one for publishing them. Once installed, just say what game you want. You need Node.js 22.13+ and Chrome or Edge. The `plugins` branch is updated with every stable release, so it only exists after the first one. To use the version in your source checkout instead, run `npm run build:plugins` and replace `dboy1981/Wishplay@plugins` with `./dist/plugins/coding-agents`.
+  Both plugins bundle Wishplay, its templates, and two skills: one for making games and one for publishing them. Once installed, just say what game you want. You need Node.js 22.13+ and Chrome or Edge. The `plugins` branch is updated with every stable release, so it only exists after the first one. To use the version in your source checkout instead, run `npm run build:plugins` and replace `dboy1981/Wishplay@plugins` with `./dist/plugins/coding-agents`.
 - **Any MCP client (stdio):** Add this to your MCP client, using the full path on your computer:
 
 ```json
@@ -187,7 +188,7 @@ These three tools are registered in [upstreams.yaml](upstreams.yaml), locked to 
 | [Three.js](https://github.com/mrdoob/three.js) | 3D engine | MIT |
 | [jsfxr](https://github.com/chr15m/jsfxr) | Sound effects | Unlicense |
 
-The two templates also use the touch joystick from [nipplejs](https://github.com/yoannmoinet/nipplejs), and art, models and sounds by [Kenney](https://kenney.nl) (CC0).
+The 2D and 3D templates also use the touch joystick from [nipplejs](https://github.com/yoannmoinet/nipplejs), and art, models and sounds by [Kenney](https://kenney.nl) (CC0).
 
 The platform itself uses [Hono](https://github.com/honojs/hono), the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [Ajv](https://github.com/ajv-validator/ajv), [yaml](https://github.com/eemeli/yaml), [Zod](https://github.com/colinhacks/zod), [spdx-license-list](https://github.com/sindresorhus/spdx-license-list), [secretlint](https://github.com/secretlint/secretlint), [yauzl](https://github.com/thejoshwolfe/yauzl), [fflate](https://github.com/101arrowz/fflate) and [Playwright](https://github.com/microsoft/playwright). Search on the library's website uses [Fuse.js](https://github.com/krisk/Fuse), and plugin bundling uses [esbuild](https://github.com/evanw/esbuild).
 

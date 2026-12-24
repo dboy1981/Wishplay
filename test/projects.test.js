@@ -9,7 +9,7 @@ import { createGame, previewGame, templates } from '../packages/projects/index.j
 import { copyGame, raw, root, tempDir } from './helpers.js';
 
 test('新建的游戏换上了标题和作者，其他文件和模板一样', t => {
-  for (const [template, oldName] of [['2d', /拾灯|Lamp Keeper/], ['3d', /踏云|Cloud Hopper/]]) {
+  for (const [template, oldName] of [['2d', /拾灯|Lamp Keeper/], ['3d', /踏云|Cloud Hopper/], ['puzzle', /引月|Moonlight Mirrors/]]) {
     const dir = path.join(tempDir(t), '新游戏');
     assert.equal(createGame(dir, { template, title: ' 云 & <"雾"> ', author: 'octocat' }), dir);
     const read = name => fs.readFileSync(path.join(dir, name), 'utf8');
@@ -49,14 +49,14 @@ test('不动已经有东西的目录，参数不对时什么都不建', t => {
   for (const [dir, options, expected] of [
     [taken, {}, /^目录里已经有东西了，请换一个新目录：/],
     [path.join(taken, 'game.json'), {}, /^这里已经有一个同名的文件：/],
-    [fresh, { template: '4d' }, /^没有这个模板：4d。可以选 2d 或 3d$/],
+    [fresh, { template: '4d' }, /^没有这个模板：4d。可以选 2d、3d、puzzle$/],
     [fresh, { template: 'constructor' }, /^没有这个模板：constructor/],
     [fresh, { title: '  ' }, /^title/],
     [fresh, { author: 'bad name' }, /^publishers\.0：要写 GitHub 用户名$/]
   ]) assert.throws(() => createGame(dir, { title: '新游戏', ...options }), error => expected.test(error.message), String(expected));
   assert.deepEqual([...publicFiles(taken).keys()], before);
   assert.equal(fs.existsSync(fresh), false);
-  assert.deepEqual(Object.keys(templates), ['2d', '3d']);
+  assert.deepEqual(Object.keys(templates), ['2d', '3d', 'puzzle']);
 });
 
 test('预览只提供会发布的文件，只认自己的地址', async t => {

@@ -7,13 +7,14 @@ const usage = `如意 Wishplay
 
 wishplay [--port 端口]               启动本机工作台，打印打开链接
 wishplay new <新目录>                用模板新建一个能直接玩的游戏，不用安装和构建
-    [--template 2d|3d]               2d 用 Phaser，3d 用 Three.js，默认 2d
+    [--template 2d|3d|puzzle]        2d 用 Phaser，3d 用 Three.js，puzzle 是不用引擎的解谜，默认 2d
     [--title 标题]                   默认用目录的名字
     [--author GitHub用户名]          写进许可证和游戏名片，不写就先空着
 wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，改了代码页面会自己刷新
     [--port 端口]
 wishplay playtest <游戏目录> [--json] 照 tests/playtest.json 里的步骤自动玩一遍，没有就只打开看看
     [--out 截图目录]                 默认放在临时目录
+    [--steps 步骤.json]              照另一个步骤文件玩，例如从头玩到尾的，写法一样
     [--layout] [--sheet]             顺带检查文字和按钮是否出界重叠 / 把多张截图拼成一张
 wishplay sound <游戏目录> <相对路径.wav> 生成可复现的 16-bit WAV 音效，有 credits.json 自动登记
     [--preset pickup|laser|explosion|powerup|hit|jump|blip|click|synth] [--seed 1]
@@ -69,10 +70,10 @@ const commands = {
     const { url } = await previewGame(dir, { port: portNumber(port) });
     console.log(`在这台电脑的浏览器里打开：\n${url}\n改了代码，页面会自己刷新。按 Ctrl+C 停止。`);
   },
-  async playtest({ out, json, layout, sheet }, dir) {
+  async playtest({ out, json, steps, layout, sheet }, dir) {
     if (!dir) throw Error(usage);
     const { describePlaytest, playtest } = await import('../packages/projects/playtest.js');
-    const report = await playtest(dir, { out, checkLayout: Boolean(layout), contactSheet: Boolean(sheet) });
+    const report = await playtest(dir, { out, planFile: steps, checkLayout: Boolean(layout), contactSheet: Boolean(sheet) });
     console.log(json ? JSON.stringify(report, null, 2) : describePlaytest(report));
     if (!report.ok) process.exitCode = 1;
   },
@@ -226,6 +227,7 @@ try {
       limit: { type: 'string' },
       topics: { type: 'string' },
       since: { type: 'string' },
+      steps: { type: 'string' },
       layout: { type: 'boolean' },
       sheet: { type: 'boolean' },
       preset: { type: 'string' },
