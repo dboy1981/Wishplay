@@ -56,6 +56,13 @@ describe('自动试玩', { concurrency: 3 }, () => {
     });
   }
 
+  test('画得慢但没有卡死的，等它截完图', async t => {
+    // 每画一帧停 1.5 秒，截一张图要等好几帧
+    const slow = "addEventListener('keydown', () => requestAnimationFrame(function draw() { const end = performance.now() + 1500; while (performance.now() < end); requestAnimationFrame(draw); }));";
+    const { done, problems, shots } = await play(t, recorder(t, slow), 'computer', { press: 'Space', seconds: 0.5, shot: '很慢' });
+    assert.deepEqual([done, problems, shots.length], [1, [], 1]);
+  });
+
   test('没有出画面不算玩完', async t => {
     const dir = copyGame(t);
     fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><canvas></canvas>');

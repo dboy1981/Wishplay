@@ -215,7 +215,7 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     const returned = []; // run 带回来的值，step 是第几步
     const shots = [];
     async function shot(label) {
-      const file = await shoot(page);
+      const file = await shoot(page, () => evaluate('true'));
       if (file) shots.push({ name: `${name}：${label}`, file });
       else problem ||= stuck;
     }
@@ -275,9 +275,11 @@ export async function playtest(directory, { screen, steps, out, seconds = 600, s
   const end = performance.now() + seconds * 1_000;
   const clock = { left: () => signal?.aborted ? 0 : end - performance.now(), over: `一次最多玩 ${seconds} 秒，时间用完了` };
   let count = 0;
-  // 图的大小和屏幕一样，图上的位置可以直接用来点
-  async function shoot(page) {
-    const picture = await page.screenshot({ type: 'jpeg', quality: 80, scale: 'css', timeout: 5_000 }).catch(() => null);
+  // 图的大小和屏幕一样，图上的位置可以直接用来点。没有显卡的电脑画一帧 3D 可能要好几秒，所以 5 秒没截到时，页面还有反应就接着等
+  async function shoot(page, answers) {
+    const taking = page.screenshot({ type: 'jpeg', quality: 80, scale: 'css', timeout: 30_000 }).catch(() => null);
+    if (!await atMost(5_000, taking) && !await atMost(5_000, answers().catch(() => false))) return null;
+    const picture = await taking;
     if (!picture) return null;
     count += 1;
     const file = path.join(shotsDir, `${String(count).padStart(2, '0')}.jpg`);

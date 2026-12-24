@@ -17,7 +17,8 @@ jobs:
   test:
     name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    # These machines draw 3D games without a graphics card, and Windows is the slowest.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
