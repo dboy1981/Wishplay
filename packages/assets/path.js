@@ -34,7 +34,7 @@ export function resolveInside(gameDir, relPath, { mustExist = false } = {}) {
   return { root: realRoot, rel: normalized, full };
 }
 
-// 如果游戏目录里有 credits.json 数组，按同款格式登记或更新素材来源
+// 如果游戏目录里有 credits.json 数组，按模板相同的 files 数组格式登记或更新素材来源，不留下重复条目
 export function upsertCredit(gameDir, relFile, entry) {
   const creditsFile = path.join(path.resolve(gameDir), 'credits.json');
   if (!fs.statSync(creditsFile, { throwIfNoEntry: false })?.isFile()) return false;
@@ -45,10 +45,28 @@ export function upsertCredit(gameDir, relFile, entry) {
     return false;
   }
   if (!Array.isArray(list)) return false;
-  const record = { file: relFile, ...entry };
-  const index = list.findIndex(item => item?.file === relFile);
-  if (index >= 0) list[index] = record;
-  else list.push(record);
-  fs.writeFileSync(creditsFile, `${JSON.stringify(list, null, 2)}\n`);
+  const record = { files: [relFile], ...entry };
+  let replaced = false;
+  const next = [];
+  for (const item of list) {
+    if (item && Array.isArray(item.files) && item.files.includes(relFile)) {
+      const rest = item.files.filter(f => f !== relFile);
+      if (rest.length) {
+        next.push({ ...item, files: rest });
+      } else if (!replaced) {
+        next.push(record);
+        replaced = true;
+      }
+    } else if (item?.file === relFile) {
+      if (!replaced) {
+        next.push(record);
+        replaced = true;
+      }
+    } else {
+      next.push(item);
+    }
+  }
+  if (!replaced) next.push(record);
+  fs.writeFileSync(creditsFile, `${JSON.stringify(next, null, 2)}\n`);
   return true;
 }

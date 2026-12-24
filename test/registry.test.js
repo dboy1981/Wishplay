@@ -126,6 +126,16 @@ describe('生成登记条目', { concurrency: 3 }, () => {
     assert.equal(branchEntry.web.sameAsRelease, true);
     assert.equal(whyNotOnline(branchEntry), undefined);
     assert.deepEqual(entryProblems(branchEntry, entryPath('someone/branch-game')), []);
+
+    // 情况三：Pages 以 /docs 为根且入口在嵌套目录 docs/play/index.html（网址落在 /play/）
+    const nestedDocs = hub.repo('someone/nested-docs', { LICENSE, 'docs/index.html': '<h1>介绍页</h1>', 'docs/play/index.html': page, 'docs/play/game.js': script });
+    nestedDocs.pages = { 'index.html': '<h1>介绍页</h1>', 'play/index.html': page, 'play/game.js': script };
+    nestedDocs.pagesFrom = { build_type: 'legacy', source: { branch: 'main', path: '/docs' }, cname: null };
+    const { entry: nestedEntry } = await buildEntry({ id: 'someone/nested-docs', status: 'indexed', release: { entry: 'docs/play/index.html' }, authored: { title: { zh: '嵌套入口' }, summary: { zh: '文档子目录里的游戏页' } } }, createGitHub(hub));
+    assert.equal(nestedEntry.release.entry, 'docs/play/index.html');
+    assert.equal(nestedEntry.web.url, 'https://someone.github.io/nested-docs/play/');
+    assert.equal(nestedEntry.web.sameAsRelease, true);
+    assert.equal(whyNotOnline(nestedEntry), undefined);
   });
 
   test('不能登记时说明原因', async t => {

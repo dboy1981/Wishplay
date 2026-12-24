@@ -39,7 +39,8 @@ npm start
 | `npm start -- preview ../my-game` | 在本机打开一个游戏目录来玩 |
 | `npm start -- playtest ../my-game --layout --sheet` | 照写好的步骤自动玩一遍，检查布局并合成截图拼图 |
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | 离线生成可复现的 16-bit WAV 音效并同步写入 `credits.json` |
-| `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | 给图块表放大标号，输出索引图 |
+| `npm start -- sprite make ../my-game assets/hero.png --spec hero.json` | 按像素矩阵 JSON 绘制精灵图并自动登记 `credits.json` |
+| `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | 给图块表放大标号，支持 `16x32` 与 `--anim` 动作帧检查 |
 | `npm start -- check test/fixtures/game-ok` | 检查一个游戏目录，这里用的是自带样本 |
 | `npm start -- prepare ../my-game --repo 作者/仓库 --tag v1.0.0` | 准备发布到 GitHub（带构建步骤的项目可加 `--dist dist`） |
 | `npm start -- entry 作者/仓库` | 下载 GitHub 上已经公开的游戏，检查后生成登记条目（支持 `--branch` 和 `docs/`） |

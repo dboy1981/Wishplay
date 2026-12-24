@@ -39,7 +39,8 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm start -- preview ../my-game` | Serves a game folder on this computer so you can play it |
 | `npm start -- playtest ../my-game --layout --sheet` | Plays the game by written steps, checks UI layout and builds a contact sheet |
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | Generates a deterministic 16-bit WAV sound effect and updates `credits.json` |
-| `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | Renders an enlarged, numbered index image for a tileset |
+| `npm start -- sprite make ../my-game assets/hero.png --spec hero.json` | Renders a pixel-matrix sprite sheet PNG and updates `credits.json` |
+| `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | Renders an enlarged, numbered tileset index (supports `16x32` and `--anim` frame checks) |
 | `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample |
 | `npm start -- prepare ../my-game --repo owner/repository --tag v1.0.0` | Prepares a release on GitHub (add `--dist dist` for bundled projects) |
 | `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry (supports `--branch` and `docs/`) |

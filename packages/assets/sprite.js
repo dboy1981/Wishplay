@@ -359,7 +359,11 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
         const frameTagH = 16;
         const maxCols = Math.max(...rowsSpec.map(r => r.frames.length));
         const canvas = document.createElement('canvas');
-        canvas.width = Math.min(4096, gap + maxCols * (cellW + gap));
+        const measureCtx = canvas.getContext('2d');
+        measureCtx.font = 'bold 13px sans-serif';
+        const titles = rowsSpec.map(r => `${r.name}${r.refBottom !== null ? `（参考脚底 y=${r.refBottom}）` : '（全部空白）'}`);
+        const maxTitleW = Math.max(...titles.map(t => Math.ceil(measureCtx.measureText(t).width)));
+        canvas.width = Math.min(4096, Math.max(gap + maxCols * (cellW + gap), maxTitleW + gap * 2));
         canvas.height = Math.min(4096, gap + rowsSpec.length * (labelH + frameTagH + cellH + gap * 2));
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = '#24292f';
@@ -367,11 +371,12 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
         ctx.imageSmoothingEnabled = false;
 
         let y = gap;
-        for (const row of rowsSpec) {
+        for (let rIdx = 0; rIdx < rowsSpec.length; rIdx++) {
+          const row = rowsSpec[rIdx];
           ctx.fillStyle = '#f0f6fc';
           ctx.font = 'bold 13px sans-serif';
           ctx.textBaseline = 'top';
-          ctx.fillText(`${row.name}${row.refBottom !== null ? `（参考脚底 y=${row.refBottom}）` : '（全部空白）'}`, gap, y);
+          ctx.fillText(titles[rIdx], gap, y);
           y += labelH;
 
           const rowTop = y + frameTagH;

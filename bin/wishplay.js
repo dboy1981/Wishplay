@@ -16,9 +16,11 @@ wishplay playtest <游戏目录> [--json] 照 tests/playtest.json 里的步骤�
     [--out 截图目录]                 默认放在临时目录
     [--layout] [--sheet]             顺带检查文字和按钮是否出界重叠 / 把多张截图拼成一张
 wishplay sound <游戏目录> <相对路径.wav> 生成可复现的 16-bit WAV 音效，有 credits.json 自动登记
-    [--preset pickup|jump|...] [--seed 1]
+    [--preset pickup|laser|explosion|powerup|hit|jump|blip|click|synth] [--seed 1]
+wishplay sprite make <游戏目录> <相对路径.png> 按 JSON 规格绘制像素精灵图，有 credits.json 自动登记
+    [--spec 规格.json] [--scale 1]   不写 --spec 时从标准输入读取 JSON（含 palette、frames）
 wishplay sprite inspect <游戏目录> <图块相对路径> 给图块表放大标号，输出索引图；加 --anim 顺带做动作帧检查
-    [--tile 16] [--scale 4] [--start 0] [--anim walk:0,1,2,3;jump:4,5] [--out 输出.png] [--json]
+    [--tile 16 或 16x32] [--scale 4] [--start 0] [--anim walk:0,1,2,3;jump:4,5] [--out 输出.png] [--json]
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
 wishplay prepare <游戏目录>          准备发布：列出会公开的内容和要运行的命令，不会自己公开
     --repo 作者/仓库 --tag v1.0.0    发布到哪个 GitHub 仓库，和版本号。发布完再来一次，就准备登记
@@ -80,8 +82,22 @@ const commands = {
     const res = makeSound({ dir, file, ...(preset && { preset }), ...(seed !== undefined && { seed: Number(seed) }) });
     console.log(`已生成 ${res.file}（${res.preset}，seed=${res.seed}，${res.durationMs} ms，${res.bytes} 字节）${res.creditUpdated ? '，已登记到 credits.json' : ''}`);
   },
-  async sprite({ tile, scale, start, anim, out, json }, action, dir, file) {
-    if (action !== 'inspect' || !dir || !file) throw Error(usage);
+  async sprite({ tile, scale, start, anim, spec, out, json }, action, dir, file) {
+    if (!dir || !file) throw Error(usage);
+    if (action === 'make') {
+      const { makeSprite } = await import('../packages/assets/sprite.js');
+      const raw = spec && spec !== '-' ? fs.readFileSync(spec, 'utf8') : fs.readFileSync(0, 'utf8');
+      const parsed = JSON.parse(raw);
+      const res = makeSprite({
+        dir,
+        file,
+        ...parsed,
+        ...(scale !== undefined && { scale: Number(scale) })
+      });
+      console.log(json ? JSON.stringify(res, null, 2) : `已绘制 ${res.rel}（${res.width}×${res.height}，${res.frames} 帧，${res.bytes} 字节）${res.creditUpdated ? '，已登记到 credits.json' : ''}`);
+      return;
+    }
+    if (action !== 'inspect') throw Error(usage);
     const { describeSpriteInspect, inspectSprite } = await import('../packages/assets/sprite.js');
     const [w, h] = (tile ?? '16').split('x').map(Number);
     const animations = anim ? anim.split(';').map(part => part.trim()).filter(Boolean).map(spec => {
@@ -218,6 +234,7 @@ try {
       scale: { type: 'string' },
       start: { type: 'string' },
       anim: { type: 'string' },
+      spec: { type: 'string' },
       source: { type: 'string' },
       device: { type: 'string' },
       online: { type: 'boolean' },

@@ -104,10 +104,15 @@ async function findWeb(github, repo, entry, used) {
   if (!repo.has_pages) return;
   const site = siteUrl(repo.full_name);
   const folder = entry.slice(0, entry.lastIndexOf('/') + 1);
-  const atRoot = await matchWeb(github, site, folder, entry, used);
-  if (atRoot?.sameAsRelease || !folder) return atRoot ?? undefined;
-  const underSubdir = await matchWeb(github, site, '', entry, used);
-  return underSubdir?.sameAsRelease ? underSubdir : (atRoot ?? underSubdir ?? undefined);
+  // 入口在 docs/play/index.html 这类嵌套目录时，GitHub Pages 若以 /docs 为根，线上路径会是 site/play/
+  const prefixes = [...new Set([folder, ...(entry.startsWith('docs/') ? ['docs/'] : []), ''])];
+  let fallback;
+  for (const prefix of prefixes) {
+    const matched = await matchWeb(github, site, prefix, entry, used);
+    if (matched?.sameAsRelease) return matched;
+    fallback ??= matched ?? undefined;
+  }
+  return fallback;
 }
 
 // 能不能在网页上直接玩。不能时返回原因
@@ -152,7 +157,18 @@ async function build(draft, github, workDir, options) {
       && await github.get(`/repos/${repo.full_name}/commits/refs/heads/${encodePath(sourceBranch)}`)) {
       wanted.branch = sourceBranch;
     }
-    if (pages?.source?.path === '/docs') wanted.entry = 'docs/index.html';
+    if (pages?.source?.path === '/docs') {
+      wanted.entry = 'docs/index.html';
+      // Pages 直接从默认分支 /docs 发布且最新 Release 没有 zip 发布包时，锁定默认分支最新提交以匹配线上网页版
+      if (sourceBranch === repo.default_branch) {
+        const latest = await github.get(`/repos/${repo.full_name}/releases/latest`).catch(() => null);
+        const hasZip = latest?.assets?.some(asset => /\.zip$/i.test(asset.name));
+        if (!hasZip) {
+          const tip = await github.get(`/repos/${repo.full_name}/commits/refs/heads/${encodePath(repo.default_branch)}`).catch(() => null);
+          if (tip?.sha) wanted.commit = tip.sha;
+        }
+      }
+    }
   }
 
   const archive = path.join(workDir, 'package.zip');

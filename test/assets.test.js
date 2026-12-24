@@ -7,7 +7,7 @@ import { makeSound, presetNames } from '../packages/assets/sound.js';
 import { describeSpriteInspect, inspectSprite, makeSprite } from '../packages/assets/sprite.js';
 import { entryPath } from '../packages/formats/index.js';
 import { describeFork, describeSearch, loadLibrary, prepareFork, searchLibrary } from '../packages/registry/library.js';
-import { change, readJson, tempDir } from './helpers.js';
+import { change, readJson, runNode, tempDir } from './helpers.js';
 
 test('sound_make：9 种预设都能离线产出可复现 16-bit WAV，防越界并自动登记 credits.json', t => {
   const dir = tempDir(t);
@@ -31,12 +31,23 @@ test('sound_make：9 种预设都能离线产出可复现 16-bit WAV，防越界
   assert.deepEqual(fs.readFileSync(a.file), fs.readFileSync(b.file));
   assert.notDeepEqual(fs.readFileSync(a.file), fs.readFileSync(c.file));
 
-  // credits.json 重复写入同文件是幂等更新，不产生重复条目
+  // credits.json 使用与模板一致的 files 数组格式；重复写入或覆盖模板多文件条目时无重复且保留同组其他文件
+  fs.writeFileSync(path.join(dir, 'credits.json'), JSON.stringify([
+    { files: ['assets/sounds/a.wav', 'assets/sounds/keep.wav'], name: '旧组', license: 'CC0-1.0' },
+    { files: ['assets/sounds/solo.wav'], name: '旧单条', license: 'CC0-1.0' }
+  ], null, 2));
   makeSound({ dir, file: 'assets/sounds/a.wav', preset: 'jump', seed: 9, credit: '第二次调音' });
+  makeSound({ dir, file: 'assets/sounds/solo.wav', preset: 'hit', seed: 3, credit: '替换单条' });
   const credits = JSON.parse(fs.readFileSync(path.join(dir, 'credits.json'), 'utf8'));
-  const aCredits = credits.filter(item => item.file === 'assets/sounds/a.wav');
+  const aCredits = credits.filter(item => item.files?.includes('assets/sounds/a.wav'));
+  const keepCredits = credits.filter(item => item.files?.includes('assets/sounds/keep.wav'));
+  const soloCredits = credits.filter(item => item.files?.includes('assets/sounds/solo.wav'));
   assert.equal(aCredits.length, 1);
+  assert.equal(keepCredits.length, 1);
+  assert.deepEqual(keepCredits[0].files, ['assets/sounds/keep.wav']);
+  assert.equal(soloCredits.length, 1);
   assert.match(aCredits[0].changes, /第二次调音/);
+  assert.match(soloCredits[0].changes, /替换单条/);
 
   // 越界路径、非法扩展名、未知预设、符号链接全部拒绝
   const link = path.join(dir, 'escape');
@@ -80,6 +91,14 @@ test('sprite_make 与 sprite_inspect：离线生成多帧 PNG 精灵表，并生
   const inspected = await inspectSprite({ dir, file: 'assets/hero.png', tileWidth: 8, tileHeight: 8, start: 10, scale: 3, out });
   assert.deepEqual([inspected.cols, inspected.rows, inspected.total, inspected.nonEmpty], [2, 1, 2, [10]]);
   assert.equal(fs.readFileSync(out).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+
+  // 命令行 sprite make --spec 也能离线绘制并自动登记 credits.json
+  const specFile = path.join(tempDir(t), 'dot.json');
+  fs.writeFileSync(specFile, JSON.stringify({ palette: { '.': 'transparent', G: '#2a9d8f' }, frames: [['.G', 'G.']], scale: 2 }));
+  const cliMade = await runNode(['bin/wishplay.js', 'sprite', 'make', dir, 'assets/dot.png', '--spec', specFile]);
+  assert.equal(cliMade.status, 0, cliMade.stderr);
+  assert.match(cliMade.stdout, /已绘制 assets\/dot\.png（4×4，1 帧/);
+  assert.ok(fs.existsSync(path.join(dir, 'assets/dot.png')));
 
   // 非法输入全部拒绝
   assert.throws(() => makeSprite({ dir, file: '../bad.png', palette: { X: '#fff' }, frames: ['X'] }));
@@ -127,9 +146,21 @@ test('sprite_inspect 动作帧检查：对齐组无提示、错开 2 像素准�
 
   // 原图逐字节完全一致
   assert.deepEqual(fs.readFileSync(made.file), beforeBytes);
-  // 生成了连续帧预览图
+  // 生成了连续帧预览图，且窄双帧预览图也会为标题留足画布宽度不裁字
   assert.ok(res.previewFile && fs.existsSync(res.previewFile));
-  assert.equal(fs.readFileSync(res.previewFile).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  const previewBuf = fs.readFileSync(res.previewFile);
+  assert.equal(previewBuf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  const narrow = await inspectSprite({
+    dir,
+    file: 'assets/char.png',
+    tileWidth: 8,
+    tileHeight: 8,
+    scale: 2,
+    out: path.join(tempDir(t), 'narrow.png'),
+    animations: [{ name: 'long_action_name', frames: [0, 1] }]
+  });
+  const narrowW = fs.readFileSync(narrow.previewFile).readUInt32BE(16);
+  assert.ok(narrowW > 120, `窄预览图宽度应容纳标题文字，实际 ${narrowW}`);
 
   const byName = Object.fromEntries(res.animations.map(a => [a.name, a]));
   // 1) 脚底对齐组：没有任何提示
