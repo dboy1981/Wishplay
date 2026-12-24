@@ -17,7 +17,7 @@
 
 Wishplay has two parts: local tools and services that run on the creator's computer (via plugins, MCP or the command line), and an open-source game library on GitHub. Agents make the games, and Wishplay provides the templates, preview, playtesting, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** With five MCP tools (and plugins for Cindy and DeepSeek Harness), an agent can already start a game from a template, playtest it while changing it, pass nine local checks and prepare everything needed to publish it on GitHub. Nothing goes public until the author agrees. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). Wishplay focuses on agent tooling and the open-source game library rather than a standalone heavy visual IDE.
+> **Early development.** With nine MCP tools (and plugins for Cindy and DeepSeek Harness), an agent can already create a game from a template or search and prepare forks from the library, generate deterministic sound effects and pixel sprite sheets offline, playtest while editing (with layout checks and contact sheets), pass nine local checks and prepare everything needed to publish on GitHub (for both no-build games and bundled `--dist` projects). Nothing goes public until the author agrees. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). Wishplay focuses on agent tooling and the open-source game library rather than a standalone heavy visual IDE.
 
 ## Run from source
 
@@ -34,13 +34,18 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 
 | Command | What it does |
 | --- | --- |
-| `npm start` | Starts the local check page |
+| `npm start` | Starts the local review page (checks, playtest review and read-only publish preview) |
 | `npm start -- new ../my-game` | Creates a game from a template |
 | `npm start -- preview ../my-game` | Serves a game folder on this computer so you can play it |
-| `npm start -- playtest ../my-game` | Plays the game by written steps and saves screenshots |
+| `npm start -- playtest ../my-game --layout --sheet` | Plays the game by written steps, checks UI layout and builds a contact sheet |
+| `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | Generates a deterministic 16-bit WAV sound effect and updates `credits.json` |
+| `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | Renders an enlarged, numbered index image for a tileset |
 | `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample |
-| `npm start -- prepare ../my-game --repo owner/repository --tag v1.0.0` | Prepares a release on GitHub, listing what will be public and the commands to run |
-| `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry |
+| `npm start -- prepare ../my-game --repo owner/repository --tag v1.0.0` | Prepares a release on GitHub (add `--dist dist` for bundled projects) |
+| `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry (supports `--branch` and `docs/`) |
+| `npm start -- refresh path/to/registry` | Rechecks listed games for new versions or removed repos (`--write` to update locally) |
+| `npm start -- scan --registry path/to/registry` | Searches GitHub for candidate open-source games and runs entry checks in batches |
+| `npm start -- library search pixel --online` | Searches the Wishplay library; `library fork owner/repo dir` prepares verified clone commands |
 | `npm run site -- preview path/to/registry` | Generates the library's website and serves it on this computer. Clone the registry first |
 | `npm start -- upstreams` | Lists the registered open-source tools |
 | `npm run build:upstream -- jsfxr` | Builds one of those tools from its locked source |
@@ -114,13 +119,19 @@ You can use Wishplay as a plugin in **Cindy** or **DeepSeek Harness**, or connec
 }
 ```
 
-There are five tools so far:
+There are nine tools so far:
 
 - `project_create` creates a game from a template in the new folder you name. It never touches a folder that already has files in it.
 - `preview` returns a link that opens the game in a browser on this computer. The page reloads by itself when the code changes.
-- `playtest` plays the game by written steps with keys, a mouse or touch, in a sandboxed browser with no network access. It returns screenshots, errors and the game's state.
+- `playtest` plays the game by written steps with keys, a mouse or touch, in a sandboxed browser with no network access. It returns screenshots, errors and the game's state, and supports `checkLayout` UI overlap/clipping checks and `contactSheet` combined screenshot grids.
+- `sound_make` generates deterministic 16-bit WAV sound effects offline using jsfxr presets and parameters, updating `credits.json` when present.
+- `sprite_inspect` renders an enlarged, numbered index image for a sprite sheet or tileset and reports non-empty tile IDs.
+- `sprite_make` generates single-frame or multi-frame RGBA PNG sprite sheets offline from a palette and character grid, optionally updating `credits.json`.
 - `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths, requests to other sites, and pages that tell players to copy a command and run it. It also looks for secrets left in the files.
-- `publish_prepare` prepares a release and returns the cover, what will become public and the commands to run. It publishes nothing itself, and the author must agree before those commands are run.
+- `publish_prepare` prepares a release and returns the cover, what will become public and the commands to run (pass `dist` for projects with a build step). It publishes nothing itself, and the author must agree before those commands are run.
+- `library_search` searches the open-source Wishplay game library, and when given `forkId` and `dir`, prepares verified clone/fork commands locked to the checked commit.
+
+If you build HTML5 games with other tools (such as Vite, OpenGame or Claude Code), see [skills/publish-to-wishplay/SKILL.md](skills/publish-to-wishplay/SKILL.md) to check and publish them to the library.
 
 ## What a game needs
 

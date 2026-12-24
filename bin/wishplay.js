@@ -14,14 +14,29 @@ wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，
     [--port 端口]
 wishplay playtest <游戏目录> [--json] 照 tests/playtest.json 里的步骤自动玩一遍，没有就只打开看看
     [--out 截图目录]                 默认放在临时目录
+    [--layout] [--sheet]             顺带检查文字和按钮是否出界重叠 / 把多张截图拼成一张
+wishplay sound <游戏目录> <相对路径.wav> 生成可复现的 16-bit WAV 音效，有 credits.json 自动登记
+    [--preset pickup|jump|...] [--seed 1]
+wishplay sprite inspect <游戏目录> <图块相对路径> 给图块表放大标号，输出索引图
+    [--tile 16] [--scale 4] [--start 0] [--out 输出.png]
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
 wishplay prepare <游戏目录>          准备发布：列出会公开的内容和要运行的命令，不会自己公开
     --repo 作者/仓库 --tag v1.0.0    发布到哪个 GitHub 仓库，和版本号。发布完再来一次，就准备登记
+    [--dist 产物目录]                带构建步骤（如 Vite）的项目传产物目录，主分支留源码
     [--no-web]                       不开网页版，别人只能下载到本机玩
+wishplay library search [关键词]     搜索如意资源库，可用 --source 指定本机登记库目录或索引
+    [--device phone|computer] [--online] [--limit 5] [--json]
+wishplay library fork <作者/仓库> [目标目录] 准备克隆已核对版本的命令和许可证提醒
+    [--source 登记库或索引]
 wishplay entry <作者/仓库>           从 GitHub 上已经公开的版本生成登记条目
-    [--tag 标签] [--asset 压缩包]    默认用最新发布里的压缩包，没有就用仓库里的文件
+    [--tag 标签] [--branch 分支]     默认用最新发布里的压缩包，没有就用仓库里的文件
+    [--asset 压缩包] [--entry 入口页]
     [--out 登记库目录]               写进登记库，不加就直接显示
 wishplay entry <条目.json>           按已有的条目重新生成
+wishplay refresh <登记库目录>        复查登记库里已收录游戏的新版本或失效状态
+    [--only 作者/仓库] [--write] [--json]
+wishplay scan                        从 GitHub 搜索候选开源游戏并批量跑检查
+    [--registry 登记库目录] [--out 输出目录] [--limit 数量] [--topics 列表] [--since 日期] [--json]
 wishplay upstreams                   列出已登记的开源工具和锁定的版本
 wishplay mcp                         供智能体接入的 MCP 入口（stdio）
 wishplay --version                   查看版本`;
@@ -52,12 +67,33 @@ const commands = {
     const { url } = await previewGame(dir, { port: portNumber(port) });
     console.log(`在这台电脑的浏览器里打开：\n${url}\n改了代码，页面会自己刷新。按 Ctrl+C 停止。`);
   },
-  async playtest({ out, json }, dir) {
+  async playtest({ out, json, layout, sheet }, dir) {
     if (!dir) throw Error(usage);
     const { describePlaytest, playtest } = await import('../packages/projects/playtest.js');
-    const report = await playtest(dir, { out });
+    const report = await playtest(dir, { out, checkLayout: Boolean(layout), contactSheet: Boolean(sheet) });
     console.log(json ? JSON.stringify(report, null, 2) : describePlaytest(report));
     if (!report.ok) process.exitCode = 1;
+  },
+  async sound({ preset, seed }, dir, file) {
+    if (!dir || !file) throw Error(usage);
+    const { makeSound } = await import('../packages/assets/sound.js');
+    const res = makeSound({ dir, file, ...(preset && { preset }), ...(seed !== undefined && { seed: Number(seed) }) });
+    console.log(`已生成 ${res.file}（${res.preset}，seed=${res.seed}，${res.durationMs} ms，${res.bytes} 字节）${res.creditUpdated ? '，已登记到 credits.json' : ''}`);
+  },
+  async sprite({ tile, scale, start, out }, action, dir, file) {
+    if (action !== 'inspect' || !dir || !file) throw Error(usage);
+    const { inspectSprite } = await import('../packages/assets/sprite.js');
+    const [w, h] = (tile ?? '16').split('x').map(Number);
+    const res = await inspectSprite({
+      dir,
+      file,
+      tileWidth: w,
+      tileHeight: h || w,
+      ...(scale !== undefined && { scale: Number(scale) }),
+      ...(start !== undefined && { start: Number(start) }),
+      ...(out && { out })
+    });
+    console.log(`图块表 ${res.file}（${res.width}×${res.height}）：${res.cols}×${res.rows} 共 ${res.total} 格，有画面 ${res.nonEmpty.length} 格。\n索引图：${res.outFile}`);
   },
   async check({ json }, dir) {
     if (!dir) throw Error(usage);
@@ -66,22 +102,38 @@ const commands = {
     console.log(json ? JSON.stringify(report, null, 2) : describeReport(report));
     if (!report.ok) process.exitCode = 1;
   },
-  async prepare({ repo, tag, 'no-web': offline }, dir) {
+  async prepare({ repo, tag, dist, 'no-web': offline }, dir) {
     if (!dir || !repo || !tag) throw Error(usage);
     const { describePublish, preparePublish } = await import('../packages/projects/publish.js');
     const { createGitHub, localToken } = await import('../packages/registry/github.js');
-    console.log(describePublish(await preparePublish(dir, { repo, tag, web: !offline }, createGitHub({ token: localToken() }))));
+    console.log(describePublish(await preparePublish(dir, { repo, tag, dist, web: !offline }, createGitHub({ token: localToken() }))));
   },
-  async entry({ tag, asset, out }, target) {
+  async library({ source, device, online, limit, json }, action, ...args) {
+    const { describeFork, describeSearch, loadLibrary, prepareFork, searchLibrary } = await import('../packages/registry/library.js');
+    const { games, blockedIds } = await loadLibrary({ ...(source && { source }) });
+    if (action === 'search') {
+      const result = searchLibrary(games, { query: args.join(' '), device, onlineOnly: Boolean(online), ...(limit && { limit: Number(limit) }) });
+      console.log(json ? JSON.stringify(result, null, 2) : describeSearch(result));
+      return;
+    }
+    if (action === 'fork') {
+      const [id, dir] = args;
+      const plan = prepareFork(games, { id, dir, blockedIds });
+      console.log(json ? JSON.stringify(plan, null, 2) : describeFork(plan));
+      return;
+    }
+    throw Error(usage);
+  },
+  async entry({ tag, branch, asset, entry: page, out }, target) {
     if (!target) throw Error(usage);
     const { describeReport } = await import('../packages/checks/index.js');
     const { entryPath } = await import('../packages/formats/index.js');
     const { buildEntry, formatEntry, whyNotOnline } = await import('../packages/registry/entry.js');
     const { createGitHub, localToken } = await import('../packages/registry/github.js');
     const fromFile = target.endsWith('.json');
-    if (fromFile && (tag || asset)) throw Error('用条目文件时，版本以文件里写的为准，不能再加 --tag 和 --asset');
+    if (fromFile && (tag || branch || asset || page)) throw Error('用条目文件时，版本以文件里写的为准，不能再加 --tag、--branch、--asset 和 --entry');
     if (!fromFile && !/^[^/\s]+\/[^/\s]+$/.test(target)) throw Error('仓库要写成 作者/仓库名');
-    const draft = fromFile ? JSON.parse(fs.readFileSync(target, 'utf8')) : { id: target, status: 'listed', release: { tag, asset } };
+    const draft = fromFile ? JSON.parse(fs.readFileSync(target, 'utf8')) : { id: target, status: 'listed', release: { tag, branch, asset, entry: page } };
     const { entry, report, problems } = await buildEntry(draft, createGitHub({ token: localToken() }));
     // 标准输出只放条目，方便存成文件
     console.error(describeReport(report));
@@ -93,6 +145,27 @@ const commands = {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, formatEntry(entry));
     console.log(`已写入 ${file}`);
+  },
+  async refresh({ only, write, json }, dir) {
+    if (!dir) throw Error(usage);
+    const { describeRefresh, refreshRegistry } = await import('../packages/registry/refresh.js');
+    const { createGitHub, localToken } = await import('../packages/registry/github.js');
+    const report = await refreshRegistry(dir, createGitHub({ token: localToken() }), { only, write });
+    console.log(json ? JSON.stringify(report, null, 2) : describeRefresh(report));
+    if (report.failed) process.exitCode = 1;
+  },
+  async scan({ registry, out, limit, topics, since, json }) {
+    const { describeScan, scanCandidates } = await import('../packages/registry/scan.js');
+    const { createGitHub, localToken } = await import('../packages/registry/github.js');
+    const options = {
+      ...(registry && { registryDir: registry }),
+      ...(out && { out }),
+      ...(limit && { limit: Number(limit) }),
+      ...(topics && { topics: topics.split(',').map(s => s.trim()).filter(Boolean) }),
+      ...(since && { since })
+    };
+    const report = await scanCandidates(createGitHub({ token: localToken() }), options);
+    console.log(json ? JSON.stringify(report, null, 2) : describeScan(report));
   },
   async upstreams() {
     const { readUpstreams, versionLabel } = await import('../packages/upstreams/index.js');
@@ -115,8 +188,27 @@ try {
       repo: { type: 'string' },
       'no-web': { type: 'boolean' },
       tag: { type: 'string' },
+      branch: { type: 'string' },
       asset: { type: 'string' },
+      entry: { type: 'string' },
+      dist: { type: 'string' },
       out: { type: 'string' },
+      only: { type: 'string' },
+      write: { type: 'boolean' },
+      registry: { type: 'string' },
+      limit: { type: 'string' },
+      topics: { type: 'string' },
+      since: { type: 'string' },
+      layout: { type: 'boolean' },
+      sheet: { type: 'boolean' },
+      preset: { type: 'string' },
+      seed: { type: 'string' },
+      tile: { type: 'string' },
+      scale: { type: 'string' },
+      start: { type: 'string' },
+      source: { type: 'string' },
+      device: { type: 'string' },
+      online: { type: 'boolean' },
       template: { type: 'string' },
       title: { type: 'string' },
       author: { type: 'string' },

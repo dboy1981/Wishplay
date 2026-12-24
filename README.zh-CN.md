@@ -17,7 +17,7 @@
 
 如意由两部分组成：跑在创作者电脑上的本机工具与服务（通过插件、MCP 或命令行使用），和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供模板、预览、自动试玩、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
 
-> **目前处于早期开发阶段。** 智能体已经能通过五个 MCP 工具（以及 Cindy 和 DeepSeek Harness 插件），从模板新建游戏，一边改一边自动试玩，通过九项本机检查，再备好发布到 GitHub 要用的一切。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。如意聚焦智能体工具链与开源游戏资源库，不做独立的重型可视化编辑器。
+> **目前处于早期开发阶段。** 智能体已经能通过九个 MCP 工具（以及 Cindy 和 DeepSeek Harness 插件），从模板新建或从资源库搜索/准备 Fork 游戏，离线生成音效和像素精灵图，一边改一边自动试玩（支持布局自检与多图拼图），通过九项本机检查，再备好发布到 GitHub 要用的一切（同时支持免构建和带构建产物 `--dist` 的项目）。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。如意聚焦智能体工具链与开源游戏资源库，不做独立的重型可视化编辑器。
 
 ## 从源码运行
 
@@ -34,13 +34,18 @@ npm start
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm start` | 启动本机检查页面 |
+| `npm start` | 启动本机审阅页面（检查、试玩截图审阅与发布只读预览） |
 | `npm start -- new ../my-game` | 用模板新建一个游戏 |
 | `npm start -- preview ../my-game` | 在本机打开一个游戏目录来玩 |
-| `npm start -- playtest ../my-game` | 照写好的步骤自动玩一遍，留下截图 |
+| `npm start -- playtest ../my-game --layout --sheet` | 照写好的步骤自动玩一遍，检查布局并合成截图拼图 |
+| `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | 离线生成可复现的 16-bit WAV 音效并同步写入 `credits.json` |
+| `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | 给图块表放大标号，输出索引图 |
 | `npm start -- check test/fixtures/game-ok` | 检查一个游戏目录，这里用的是自带样本 |
-| `npm start -- prepare ../my-game --repo 作者/仓库 --tag v1.0.0` | 准备发布到 GitHub，列出会公开的内容和要运行的命令 |
-| `npm start -- entry 作者/仓库` | 下载 GitHub 上已经公开的游戏，检查后生成登记条目 |
+| `npm start -- prepare ../my-game --repo 作者/仓库 --tag v1.0.0` | 准备发布到 GitHub（带构建步骤的项目可加 `--dist dist`） |
+| `npm start -- entry 作者/仓库` | 下载 GitHub 上已经公开的游戏，检查后生成登记条目（支持 `--branch` 和 `docs/`） |
+| `npm start -- refresh 登记库目录` | 复查登记库中已收录游戏的新版本或失效状态（加 `--write` 写回） |
+| `npm start -- scan --registry 登记库目录` | 从 GitHub 搜索候选开源游戏并批量跑登记检查 |
+| `npm start -- library search 像素 --online` | 搜索如意资源库；`library fork 作者/仓库 目标目录` 准备克隆命令 |
 | `npm run site -- preview 登记库目录` | 生成展示资源库的网站，在本机打开看。登记库要先克隆到电脑上 |
 | `npm start -- upstreams` | 列出已登记的开源工具 |
 | `npm run build:upstream -- jsfxr` | 从锁定的源码编译其中一个工具 |
@@ -112,13 +117,19 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 }
 ```
 
-目前有五个工具：
+目前有九个工具：
 
 - `project_create`：用模板在指定的新目录里建一个游戏。目录里已经有东西时不会动它。
 - `preview`：给出一个链接，在这台电脑的浏览器里打开就能玩，改了代码页面会自己刷新。
-- `playtest`：在断网、开着沙箱的浏览器里，照步骤用键盘、鼠标或触屏玩一遍，带回截图、报错和游戏状态。
+- `playtest`：在断网、开着沙箱的浏览器里，照步骤用键盘、鼠标或触屏玩一遍，带回截图、报错和游戏状态；支持 `checkLayout` 布局自检和 `contactSheet` 多图拼图。
+- `sound_make`：基于 jsfxr 离线生成可复现的 16-bit WAV 音效，有 `credits.json` 时自动登记来源。
+- `sprite_inspect`：给精灵图/图块表按格子放大标号，返回编号索引图与非空图块列表。
+- `sprite_make`：用调色板和像素字符矩阵离线生成单帧或多帧 RGBA PNG 精灵表，并可选自动登记来源。
 - `publish_check`：检查一个游戏目录。它在断网、开着沙箱的浏览器里打开游戏，点一下、按几个键，然后报告有没有黑屏、报错、缺失的文件、绝对路径和外部请求，页面有没有让人复制命令去运行，还会找出夹带的密钥。
-- `publish_prepare`：准备发布，带回封面、会公开的内容和要运行的命令。它自己不公开任何东西，那些命令要作者同意才能运行。
+- `publish_prepare`：准备发布，带回封面、会公开的内容和要运行的命令（带构建步骤的项目可传 `dist`）。它自己不公开任何东西，那些命令要作者同意才能运行。
+- `library_search`：搜索如意开源游戏资源库；指定 `forkId` 和 `dir` 时，同时准备克隆已核对版本的命令和许可证提醒。
+
+如果你用其他工具（如 Vite、OpenGame、Claude Code）制作了 HTML5 游戏，也可以直接参考 [skills/publish-to-wishplay/SKILL.md](skills/publish-to-wishplay/SKILL.md) 完成检查与上架。
 
 ## 游戏要满足什么
 

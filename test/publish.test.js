@@ -83,3 +83,28 @@ test('不能发布时说明原因，不留下东西', { timeout: 60_000 }, async
   assert.deepEqual(leftovers(), []);
   assert.ok(hub.calls.every(({ method }) => method === 'GET'));
 });
+
+test('带构建步骤的项目（--dist）：主分支留源码，发布包和网页版放产物，两步可走完登记', { timeout: 120_000 }, async t => {
+  const { hub, dir, prepare, run } = readyToPublish(t);
+  // 模拟一个 Vite 项目：源码放在 src/，构建产物在 dist/（不含 game.json 与 LICENSE，发布准备自动从根目录补齐）
+  const distDir = path.join(dir, 'dist');
+  fs.mkdirSync(distDir);
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'export const hello = 1;\n');
+  for (const name of ['index.html', 'game.js']) fs.renameSync(path.join(dir, name), path.join(distDir, name));
+  fs.writeFileSync(path.join(dir, '.gitignore'), 'dist/\n');
+
+  const plan = await prepare({ tag: 'v1.0.0', dist: 'dist' });
+  assert.match(describePublish(plan), /构建产物：.*dist（发布包和网页版来自这里，主分支保留源码）/);
+  run(plan);
+
+  const repo = hub.find('lamp/lamp-game');
+  assert.ok(repo.files('main')['src/main.ts']);
+  assert.equal(repo.files('main')['dist/index.html'], undefined);
+  assert.deepEqual(Object.keys(repo.files('gh-pages')).sort(), ['.nojekyll', 'LICENSE', 'game.js', 'game.json', 'index.html']);
+  repo.pages = Object.fromEntries(Object.entries(repo.files('gh-pages')));
+
+  // 二次调用，验证构建产物发布的版本也能顺利准备登记条目
+  const regPlan = await prepare({ tag: 'v1.0.0', dist: 'dist' });
+  assert.match(describePublish(regPlan), /登记条目也备好了/);
+});

@@ -113,7 +113,17 @@ test('智能体通过 MCP 新建游戏、打开预览、自动试玩、检查、
   t.after(() => client.close());
 
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations.readOnlyHint]), [['project_create', false], ['preview', true], ['playtest', true], ['publish_check', true], ['publish_prepare', true]]);
+  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations.readOnlyHint]), [
+    ['project_create', false],
+    ['preview', true],
+    ['playtest', true],
+    ['sound_make', false],
+    ['sprite_inspect', true],
+    ['sprite_make', false],
+    ['publish_check', true],
+    ['publish_prepare', true],
+    ['library_search', true]
+  ]);
 
   const dir = path.join(tempDir(t), 'game');
   const create = options => client.callTool({ name: 'project_create', arguments: { dir, template: '2d', title: '新游戏', ...options } });

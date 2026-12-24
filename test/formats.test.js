@@ -47,6 +47,9 @@ test('登记条目：好样本通过，内容互相矛盾时拒绝', () => {
   // 没有发布包时直接锁定提交
   const noPackage = { asset: null, bytes: null, sha256: null };
   for (const tag of [null, 'v1.0', 'release/1.0', '第一版']) assert.deepEqual(entryProblems(change(entry, e => { Object.assign(e.release, noPackage, { tag }); })), [], tag);
+  assert.deepEqual(entryProblems(change(entry, e => { Object.assign(e.release, noPackage, { tag: null, branch: 'js13k' }); })), []);
+  assertOneProblem(entryProblems(change(entry, e => { Object.assign(e.release, noPackage, { tag: 'v1.0', branch: 'js13k' }); })), /^release\.branch：写标签时不用再写分支$/);
+  assertOneProblem(entryProblems(change(entry, e => { Object.assign(e.release, noPackage, { tag: null, branch: '../bad' }); })), /^release\.branch：发布所在的非默认分支名/);
   for (const [edit, expected] of [
     [e => { e.id = 'someone/else'; }, /^repo\.url：必须和 id 是同一个仓库$/],
     [e => { e.repo.license = 'NOASSERTION'; }, /^repo\.license：NOASSERTION 不是 OSI 认可的开源许可证$/],

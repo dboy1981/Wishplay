@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { zipSync } from 'fflate';
-import { checkPackage, listProblems } from '../checks/index.js';
+import { checkPackage, listProblems, publicFiles } from '../checks/index.js';
 import { entryPath, isRepoId } from '../formats/index.js';
 import { buildEntry, formatEntry, gameFolder, registry, siteUrl, whyNotOnline } from '../registry/entry.js';
 import { limits, unpack } from '../registry/unpack.js';
@@ -131,8 +131,8 @@ async function fetchOnline(git, wanted) {
   return Object.fromEntries(await Promise.all(refs.map(async ref => [ref, await git('rev-parse', `refs/online/${ref}^{commit}`)])));
 }
 
-// 备好要推送的分支和标签，内容和发布包一样。返回和线上比有哪些变化、要推送哪些
-async function commitContent(git, content, folder, { repo, id, branch, site }, tag) {
+// 备好要推送的分支和标签。带构建步骤的项目，主分支保留源码，网页版分支放构建产物。
+async function commitContent(git, mainContent, webContent, folder, { repo, id, branch, site }, tag) {
   const [mainRef, siteRef, tagRef] = [`refs/heads/${branch}`, site && `refs/heads/${site}`, `refs/tags/${tag}`];
   const online = repo ? await fetchOnline(git, [mainRef, siteRef, tagRef].filter(Boolean)) : {};
   const base = online[mainRef];
@@ -141,7 +141,7 @@ async function commitContent(git, content, folder, { repo, id, branch, site }, t
     await git('read-tree', base);
     await git('rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ':(exclude).*');
   }
-  await git('--work-tree', content, 'add', '-f', '--no-all', '.');
+  await git('--work-tree', mainContent, 'add', '-f', '--no-all', '.');
   const tree = await git('write-tree');
   if (online[tagRef] && await treeOf(git, online[tagRef]) !== tree) throw Error(`标签 ${tag} 在 ${id} 里已经用在别的内容上了，换一个版本号`);
 
@@ -157,8 +157,17 @@ async function commitContent(git, content, folder, { repo, id, branch, site }, t
   await git('update-ref', tagRef, main);
   const later = online[tagRef] ? [] : [tag];
   if (site && site !== branch) {
-    // 入口页面在子目录里时，网页版只放那个子目录
-    const web = await commit(git, folder ? await git('rev-parse', `${tree}:${folder}`) : tree, online[siteRef] ?? base, tag);
+    let webTree;
+    if (webContent !== mainContent) {
+      await git('read-tree', '--empty');
+      await git('--work-tree', webContent, 'add', '-f', '--no-all', '.');
+      webTree = await git('write-tree');
+      if (folder) webTree = await git('rev-parse', `${webTree}:${folder}`);
+    } else {
+      // 入口页面在子目录里时，网页版只放那个子目录
+      webTree = folder ? await git('rev-parse', `${tree}:${folder}`) : tree;
+    }
+    const web = await commit(git, webTree, online[siteRef] ?? base, tag);
     await git('update-ref', siteRef, web);
     if (web !== online[siteRef]) later.unshift(site);
   }
@@ -168,21 +177,71 @@ async function commitContent(git, content, folder, { repo, id, branch, site }, t
 
 const openSite = ({ id, site }) => `gh api --method POST repos/${id}/pages -f build_type=legacy -f "source[branch]=${site}"`;
 
+function copyFilesTo(files, dest) {
+  for (const [name, file] of files) {
+    const target = path.join(dest, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(file, target);
+  }
+}
+
+// 准备构建产物目录：若产物里少了 game.json 或许可证文件，从源码根目录补进来，让发布包独立合规
+function collectDistFiles(dir, dist) {
+  const distDir = path.resolve(dir, dist);
+  if (!fs.statSync(distDir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到构建产物目录：${distDir}`);
+  const files = publicFiles(distDir);
+  const srcFiles = publicFiles(dir);
+  if (!files.has('game.json') && srcFiles.has('game.json')) files.set('game.json', srcFiles.get('game.json'));
+  const hasLicense = [...files.keys()].some(name => !name.includes('/') && /^((un)?licen[cs]e|copying)(\.(md|txt))?$/i.test(name));
+  if (!hasLicense) {
+    const srcLicense = [...srcFiles.keys()].find(name => !name.includes('/') && /^((un)?licen[cs]e|copying)(\.(md|txt))?$/i.test(name));
+    if (srcLicense) files.set(srcLicense, srcFiles.get(srcLicense));
+  }
+  let entry;
+  try {
+    entry = JSON.parse(fs.readFileSync(files.get('game.json'), 'utf8')).entry;
+  } catch {}
+  if (!entry || !files.has(entry.normalize('NFC'))) {
+    throw Error(`构建产物目录里找不到入口页面 ${entry ?? 'index.html'}：${distDir}`);
+  }
+  return { distDir, files, entry };
+}
+
 // 第一步：把游戏放上 GitHub
-async function prepareRelease(hub, { dir, files, entry }, tag, out) {
+async function prepareRelease(hub, { dir, files, entry }, tag, out, dist) {
   const { me, repo, id, branch, site } = hub;
   const cwd = path.join(out, 'repo.git');
   const git = await createRepo(cwd, id, branch, me);
   const ignored = await dropIgnored(git, dir, files);
-  if (!files.has(entry)) throw Error(`入口页面 ${entry} 被 .gitignore 排除了，放不进发布包`);
+
+  let packageFiles = files;
+  let packageEntry = entry;
+  let distDir = null;
+  if (dist) {
+    if (site === branch) throw Error(`${id} 的网页版设在默认分支 ${branch}，带构建产物时请改用 gh-pages 分支发布网页版，或关闭网页版`);
+    const built = collectDistFiles(dir, dist);
+    distDir = built.distDir;
+    packageFiles = built.files;
+    packageEntry = built.entry;
+  } else if (!files.has(entry)) {
+    throw Error(`入口页面 ${entry} 被 .gitignore 排除了，放不进发布包`);
+  }
+
   const archive = `${id.split('/')[1]}-${tag}.zip`;
-  const bytes = pack(files, path.join(out, archive));
+  const bytes = pack(packageFiles, path.join(out, archive));
   const content = path.join(out, 'package');
   await unpack(path.join(out, archive), content);
-  const { dir: folder, base: page } = path.posix.parse(entry);
+  const { dir: folder, base: page } = path.posix.parse(packageEntry);
   fs.writeFileSync(path.join(content, folder, '.nojekyll'), ''); // 让 GitHub Pages 原样放上去
+
+  let mainContent = content;
+  if (distDir) {
+    mainContent = path.join(out, 'source');
+    fs.mkdirSync(mainContent, { recursive: true });
+    copyFilesTo(files, mainContent);
+  }
   // 仓库名和版本号对不对很快就知道，先看这个，再打开浏览器检查
-  const { isUpdate, changes, replacesSite, pushes } = await commitContent(git, content, folder, hub, tag);
+  const { isUpdate, changes, replacesSite, pushes } = await commitContent(git, mainContent, content, folder, hub, tag);
   const { game, cover } = await checkContent(content, me, ignored);
 
   const url = site && siteUrl(id) + (page === 'index.html' ? '' : encodeURIComponent(page));
@@ -203,7 +262,8 @@ async function prepareRelease(hub, { dir, files, entry }, tag, out) {
       `许可证：代码 ${game.license.code}，素材 ${game.license.assets}。公开以后，别人可以照它使用、修改和再发布，收不回来`,
       `版本：${tag}。发布以后标签和附件都不能改，就算删掉，这个版本号也不能再用`,
       url ? `网页版：${url} ，谁都能打开玩${replacesSite ? '，会换掉那里现在的内容' : ''}` : `网页版：${repo?.has_pages ? '不管它，仓库现在的设置不变' : '不开，别人只能下载到本机玩'}`,
-      `发布包：${files.size} 个文件，共 ${megabytes(bytes)}，可以先到 ${content} 里看`,
+      ...distDir ? [`构建产物：${distDir}（发布包和网页版来自这里，主分支保留源码）`] : [],
+      `发布包：${packageFiles.size} 个文件，共 ${megabytes(bytes)}，可以先到 ${content} 里看`,
       ...ignored.length ? [`没有放进去：.gitignore 排除的 ${ignored.join('、')}`] : [],
       lines.length ? `仓库里${isUpdate ? '会改动' : '会放进'} ${lines.length} 个文件：` : '仓库里的文件和线上一样，没有改动',
       ...lines.slice(0, mostLines),
@@ -280,18 +340,19 @@ function remove(dir) {
   } catch {} // Windows 上，命令行正停在里面的目录删不掉
 }
 
-// github 是 createGitHub() 的结果，要登录过。web 是要不要用 GitHub Pages 开网页版
-export async function preparePublish(directory, { repo, tag, web = true }, github) {
+// github 是 createGitHub() 的结果，要登录过。web 是要不要用 GitHub Pages 开网页版；dist 是带构建步骤项目的产物目录
+export async function preparePublish(directory, { repo, tag, web = true, dist }, github) {
   if (!isRepoId(repo)) throw Error('仓库要写成 作者/仓库名，例如 lamp/lamp-keeper');
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error('版本号要写成 v1.0.0 这样');
-  const game = findGame(directory);
+  const game = dist ? { dir: path.resolve(directory), files: publicFiles(path.resolve(directory)), entry: 'index.html' } : findGame(directory);
+  if (dist && !fs.statSync(game.dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${game.dir}`);
   const hub = await lookUp(github, repo, tag, web);
   const temp = os.tmpdir();
   const prefix = `wishplay-publish-${createHash('sha256').update(hub.id.toLowerCase()).digest('hex').slice(0, 12)}-`;
   const out = fs.mkdtempSync(path.join(temp, prefix));
   let plan;
   try {
-    plan = hub.released ? await prepareEntry(hub, github, tag, out) : await prepareRelease(hub, game, tag, out);
+    plan = hub.released ? await prepareEntry(hub, github, tag, out) : await prepareRelease(hub, game, tag, out, dist);
   } finally {
     if (!plan?.commands.length) remove(out);
   }

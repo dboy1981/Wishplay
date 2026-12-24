@@ -99,7 +99,7 @@ function buildCindy(dir, { tools, instructions }) {
   const ghost = JSON.parse(fs.readFileSync(path.join(dir, 'ghost.json'), 'utf8'));
   ghost.version = pkg.version;
   ghost.tools = tools.map(({ name, description, inputSchema: { $schema, ...parameters } }) => {
-    parameters.properties.dir.description += '。也可以写相对路径，从任务的工作目录算起';
+    if (parameters.properties?.dir) parameters.properties.dir.description += '。也可以写相对路径，从任务的工作目录算起';
     return { name, description, parameters, ...ghost.tools.find(tool => tool.name === name) };
   });
   fs.writeFileSync(path.join(dir, 'ghost.json'), `${JSON.stringify(ghost, null, 2)}\n`);

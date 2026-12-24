@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startService } from '../apps/service/server.js';
 import pkg from '../package.json' with { type: 'json' };
+import { createGitHub } from '../packages/registry/github.js';
+import { readyToPublish } from './fake-github.js';
 import { goodGame, raw } from './helpers.js';
 
 async function start(t) {
@@ -69,4 +71,37 @@ test('检查接口返回检查结果，参数不对时说明原因', async t => 
     assert.equal(bad.status, 400, body);
     assert.match((await bad.json()).error, expected);
   }
+});
+
+test('审阅接口：试玩截图与发布预览只读返回并通过受口令保护的白名单媒体读取', { timeout: 60_000 }, async t => {
+  const { hub, dir } = readyToPublish(t);
+  const service = await startService({ github: createGitHub({ token: 'secret', fetch: hub.fetch }) });
+  t.after(() => service.close());
+  const headers = { authorization: `Bearer ${service.token}`, 'content-type': 'application/json' };
+
+  const ptRes = await fetch(`${service.url}/api/playtest`, { method: 'POST', headers, body: JSON.stringify({ dir: goodGame, checkLayout: true }) });
+  assert.equal(ptRes.status, 200);
+  const ptData = await ptRes.json();
+  assert.equal(ptData.ok, true);
+  assert.ok(ptData.shots.length >= 2);
+  // 媒体接口必须带口令，且未知编号返回 404
+  const mediaUrl = `${service.url}/api/media/${ptData.shots[0].mediaId}`;
+  assert.equal((await fetch(mediaUrl)).status, 401);
+  assert.equal((await fetch(`${service.url}/api/media/nope`, { headers })).status, 404);
+  const img = await fetch(mediaUrl, { headers });
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/jpeg');
+
+  const pubRes = await fetch(`${service.url}/api/publish-preview`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ dir, repo: 'lamp/lamp-game', tag: 'v1.0.0', web: true })
+  });
+  assert.equal(pubRes.status, 200);
+  const pubData = await pubRes.json();
+  assert.match(pubData.heading, /备好了，还没有公开任何东西/);
+  assert.ok(pubData.commands.length >= 1);
+  assert.ok(pubData.coverMediaId);
+  assert.equal((await fetch(`${service.url}/api/media/${pubData.coverMediaId}`, { headers })).status, 200);
+  assert.ok(hub.calls.every(({ method }) => method === 'GET'));
 });

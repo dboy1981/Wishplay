@@ -140,7 +140,13 @@ export function fakeGitHub(t, { user = { login: 'lamp', id: 42, type: 'User' }, 
     if (url.pathname === '/user') return user;
     const [, account] = url.pathname.match(/^\/users\/([^/]+)$/) ?? [];
     if (account) return [user, ...accounts].find(({ login }) => login.toLowerCase() === account.toLowerCase());
-    const [, owner, name, rest] = url.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/?(.*)$/);
+    if (url.pathname === '/search/repositories') {
+      const q = url.searchParams.get('q') ?? '';
+      const minStars = Number(/stars:>=?(\d+)/.exec(q)?.[1] ?? 0);
+      return { items: [...repos.values()].filter(repo => !repo.private && repo.stars >= minStars).map(describe) };
+    }
+    const [, owner, name, rest] = url.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/?(.*)$/) ?? [];
+    if (!owner) return null;
     const repo = find(`${owner}/${name}`);
     if (!repo) return null;
     const target = decodeURIComponent(rest);
@@ -169,10 +175,35 @@ export function fakeGitHub(t, { user = { login: 'lamp', id: 42, type: 'User' }, 
         return text && { license: { spdx_id: /^(MIT|GNU GENERAL PUBLIC) L/i.exec(text)?.[1].replace(/^GNU.*/, 'GPL-3.0') ?? 'NOASSERTION' } };
       }
       case 'contents': {
-        const file = repo.read(query.ref, detail);
-        if (!file) return null;
-        if (file.mode === '120000') return { type: 'symlink', sha: file.sha, target: file.data.toString() };
-        return { type: 'file', sha: file.sha, encoding: 'base64', content: file.data.toString('base64').replace(/.{60}/g, '$&\n') };
+        const ref = query.ref ?? 'main';
+        if (!detail) {
+          const all = Object.keys(repo.files(ref));
+          const entries = new Map();
+          for (const item of all) {
+            const [head, ...restParts] = item.split('/');
+            entries.set(head, { name: head, type: restParts.length ? 'dir' : 'file' });
+          }
+          return [...entries.values()];
+        }
+        const file = repo.read(ref, detail);
+        if (file) {
+          if (file.mode === '120000') return { type: 'symlink', sha: file.sha, target: file.data.toString() };
+          return { type: 'file', sha: file.sha, encoding: 'base64', content: file.data.toString('base64').replace(/.{60}/g, '$&\n') };
+        }
+        const prefix = `${detail.replace(/\/$/, '')}/`;
+        const children = Object.keys(repo.files(ref)).filter(item => item.startsWith(prefix));
+        if (!children.length) return null;
+        const entries = new Map();
+        for (const item of children) {
+          const [head, ...restParts] = item.slice(prefix.length).split('/');
+          entries.set(head, { name: head, type: restParts.length ? 'dir' : 'file' });
+        }
+        return [...entries.values()];
+      }
+      case 'git': {
+        const [, ref] = detail.match(/^trees\/(.+)$/) ?? [];
+        if (!ref || !repo.sha(ref)) return null;
+        return { tree: Object.keys(repo.files(ref)).map(path => ({ path, type: 'blob' })) };
       }
       case 'pulls': return repo.pulls.map(describePull).filter(({ base, head }) => base.ref === query.base && head.label === query.head);
     }

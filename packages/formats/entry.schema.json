@@ -40,6 +40,11 @@
             { "type": "string", "pattern": "^(?![./])(?!.*(?:\\.\\.|/[./]|@\\{))[^\\s~^:?*\\[\\\\\\u0000-\\u001f\\u007f]+$" }
           ]
         },
+        "branch": {
+          "description": "发布所在的非默认分支名；用默认分支或标签时不写",
+          "type": "string",
+          "pattern": "^(?![./])(?!.*(?:\\.\\.|/[./]|@\\{))[^\\s~^:?*\\[\\\\\\u0000-\\u001f\\u007f]+$"
+        },
         "commit": { "$ref": "common.schema.json#/definitions/commit" },
         "immutable": { "type": "boolean", "description": "是否为不可变发布，true 或 false" },
         "asset": {

@@ -27,4 +27,6 @@ export function buildSite(games, { covers, out, url }) {
   }
   fs.writeFileSync(path.join(out, 'index.html'), String(homePage(shown, url)));
   fs.writeFileSync(path.join(out, '404.html'), String(lostPage(url)));
+  // 供智能体和命令行离线/在线搜索使用的公开静态索引
+  fs.writeFileSync(path.join(out, 'games.json'), `${JSON.stringify({ schema: 1, games: shown }, null, 2)}\n`);
 }

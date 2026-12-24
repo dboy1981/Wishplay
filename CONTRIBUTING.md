@@ -34,13 +34,15 @@ Changes reach `main` through pull requests that a maintainer approves. Maintaine
 ## Repository layout
 
 - `bin/`: command line entry point.
-- `apps/service/` and `apps/workbench/`: local service, MCP entry point and local check page.
+- `apps/service/` and `apps/workbench/`: local service, MCP entry point and local review page.
 - `apps/site/`: the library's website, generated from library entries. It is not part of the package.
+- `packages/assets/`: headless asset tools (deterministic WAV sound synthesis, pixel sprite generation, tileset index inspection and screenshot contact sheets).
 - `packages/formats/`: the four data formats: game manifest, playtest steps, library entry and upstream registry.
 - `packages/checks/`: checks that run before a game is published.
 - `packages/projects/`: creates games from templates, serves and playtests them on this computer, and prepares them for publishing.
 - `templates/`: two game templates, each a complete small game.
-- `packages/registry/`: builds library entries, and verifies and merges the pull requests the library receives.
+- `packages/registry/`: builds library entries, verifies and merges pull requests, refreshes and scans candidates, and searches or prepares forks.
+- `skills/`: standalone publishing Skill for external game tools and coding agents.
 - `packages/upstreams/` and `upstreams.yaml`: registered open-source tools and how to build them from locked source.
 - `distribution/`: build scripts.
 - `test/`: tests and samples.

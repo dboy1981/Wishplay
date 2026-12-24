@@ -15,17 +15,20 @@ export const gameFolder = id => `games/${id.toLowerCase()}/`;
 
 export const formatEntry = entry => `${JSON.stringify(entry, null, 2)}\n`;
 
-// 提交号只能从本仓库的标签或默认分支得出。拿提交号直接去查不可靠：fork 里的提交，用原仓库的地址也读得到
-export async function findCommit(github, repo, { tag, commit }) {
+// 提交号只能从本仓库的标签、默认分支或指定的分支得出。拿提交号直接去查不可靠：fork 里的提交，用原仓库的地址也读得到
+export async function findCommit(github, repo, { tag, branch, commit }) {
   const at = `/repos/${repo.full_name}`;
-  const branch = `refs/heads/${encodePath(repo.default_branch)}`;
+  const target = branch ?? repo.default_branch;
+  const ref = `refs/heads/${encodePath(target)}`;
   if (tag || !commit) {
-    const found = await github.get(`${at}/commits/${tag ? `refs/tags/${encodePath(tag)}` : branch}`);
-    if (!found) throw Error(tag ? `找不到标签 ${tag}` : '仓库里还没有提交');
+    const found = await github.get(`${at}/commits/${tag ? `refs/tags/${encodePath(tag)}` : ref}`);
+    if (!found) throw Error(tag ? `找不到标签 ${tag}` : branch ? `找不到分支 ${branch}` : '仓库里还没有提交');
     return found.sha;
   }
-  const { status } = await github.get(`${at}/compare/${branch}...${commit}?per_page=1`) ?? {};
-  if (status !== 'identical' && status !== 'behind') throw Error(`提交 ${commit} 不在这个仓库的默认分支上`);
+  const { status } = await github.get(`${at}/compare/${ref}...${commit}?per_page=1`) ?? {};
+  if (status !== 'identical' && status !== 'behind') {
+    throw Error(branch ? `提交 ${commit} 不在分支 ${branch} 上` : `提交 ${commit} 不在这个仓库的默认分支上`);
+  }
   return commit;
 }
 
@@ -42,17 +45,25 @@ function pickAsset(published, name) {
 
 // 发布里有压缩包就用它，没有就用仓库里的文件
 async function download(github, repo, wanted, file) {
-  const version = wanted.tag ? `tags/${encodePath(wanted.tag)}` : !wanted.commit && 'latest';
+  const version = wanted.tag ? `tags/${encodePath(wanted.tag)}` : !wanted.commit && !wanted.branch && 'latest';
   const published = version ? await github.get(`/repos/${repo.full_name}/releases/${version}`) : null;
   const tag = wanted.tag ?? published?.tag_name ?? null;
-  const commit = await findCommit(github, repo, { tag, commit: wanted.commit });
+  const branch = !tag && wanted.branch && wanted.branch !== repo.default_branch ? wanted.branch : undefined;
+  const commit = await findCommit(github, repo, { tag, branch, commit: wanted.commit });
   const asset = pickAsset(published, wanted.asset);
   const url = asset?.browser_download_url ?? `https://github.com/${repo.full_name}/archive/${commit}.zip`;
   const saved = await github.download(url, { file, limit: limits.packed });
   if (!saved) throw Error(`下载不了 ${url}`);
   if (asset?.digest && asset.digest !== `sha256:${saved.sha256}`) throw Error(`${asset.name} 和 GitHub 记录的校验值不一致，请重试`);
   // 仓库文件的压缩方式可能会变，锁定提交号就够了，不记校验值
-  return { tag, commit, immutable: published?.immutable ?? false, asset: asset?.name ?? null, ...asset ? saved : { bytes: null, sha256: null } };
+  return {
+    tag,
+    ...branch && { branch },
+    commit,
+    immutable: published?.immutable ?? false,
+    asset: asset?.name ?? null,
+    ...asset ? saved : { bytes: null, sha256: null }
+  };
 }
 
 // 很多压缩包把内容套在一层目录里。只有一个目录时返回它的名字，macOS 压缩时自动加的东西不算
@@ -68,18 +79,16 @@ export function siteUrl(id) {
   return `https://${host}/${name.toLowerCase() === host ? '' : `${name}/`}`;
 }
 
-// 作者的网页版，只认 GitHub Pages。试玩时用到的每个文件都和线上的比一遍
-async function findWeb(github, repo, entry, used) {
-  if (!repo.has_pages) return;
-  const site = siteUrl(repo.full_name);
-  const folder = entry.slice(0, entry.lastIndexOf('/') + 1);
-  const address = file => site + encodePath(file.slice(folder.length)).replace(/^index\.html$/, '');
+// 作者的网页版，只认 GitHub Pages。试玩时用到的每个文件都和线上的比一遍。
+// 入口在子目录（如 docs/index.html）时，Pages 可能直接以该子目录为根，也可能以仓库根目录为根。
+async function matchWeb(github, site, prefix, entry, used) {
+  const address = file => site + encodePath(file.slice(prefix.length)).replace(/(^|\/)index\.html$/, '$1');
   const read = (file, limit) => github.download(address(file), { limit, redirect: 'manual' }).catch(() => null);
 
   const opened = await read(entry, limits.packed);
-  if (!opened) return;
+  if (!opened) return null;
   const isSame = async (name, file) => {
-    if (!name.startsWith(folder)) return false;
+    if (!name.startsWith(prefix)) return false;
     const local = fs.readFileSync(file);
     return (await read(name, local.length))?.sha256 === hash('sha256', local);
   };
@@ -89,6 +98,16 @@ async function findWeb(github, repo, entry, used) {
     while (sameAsRelease && queue.length) if (!await isSame(...queue.shift())) sameAsRelease = false;
   }));
   return { url: address(entry), entrySha256: opened.sha256, sameAsRelease };
+}
+
+async function findWeb(github, repo, entry, used) {
+  if (!repo.has_pages) return;
+  const site = siteUrl(repo.full_name);
+  const folder = entry.slice(0, entry.lastIndexOf('/') + 1);
+  const atRoot = await matchWeb(github, site, folder, entry, used);
+  if (atRoot?.sameAsRelease || !folder) return atRoot ?? undefined;
+  const underSubdir = await matchWeb(github, site, '', entry, used);
+  return underSubdir?.sameAsRelease ? underSubdir : (atRoot ?? underSubdir ?? undefined);
 }
 
 // 能不能在网页上直接玩。不能时返回原因
@@ -123,26 +142,44 @@ async function build(draft, github, workDir, options) {
   const repo = await github.get(`/repos/${draft.id}`);
   if (!repo || repo.private) throw Error(`GitHub 上找不到公开的仓库 ${draft.id}`);
 
+  const listed = status === 'listed';
+  const wanted = { ...draft.release };
+  // 平台收录且草稿没指定版本和入口时，如果 GitHub Pages 来自独立分支或 /docs 目录，自动跟着它走
+  if (!listed && !wanted.tag && !wanted.commit && !wanted.branch && !wanted.asset && !wanted.entry && repo.has_pages) {
+    const pages = await github.get(`/repos/${repo.full_name}/pages`).catch(() => null);
+    const sourceBranch = pages?.source?.branch;
+    if (sourceBranch && sourceBranch !== repo.default_branch
+      && await github.get(`/repos/${repo.full_name}/commits/refs/heads/${encodePath(sourceBranch)}`)) {
+      wanted.branch = sourceBranch;
+    }
+    if (pages?.source?.path === '/docs') wanted.entry = 'docs/index.html';
+  }
+
   const archive = path.join(workDir, 'package.zip');
-  const release = await download(github, repo, draft.release ?? {}, archive);
+  const release = await download(github, repo, wanted, archive);
   const unpacked = path.join(workDir, 'package');
   await unpack(archive, unpacked).catch(error => { throw Error(`解压失败：${error.message}`); });
   // GitHub 打包的仓库文件外面固定套着一层目录，不算在路径里
   const root = release.asset ? unpacked : path.join(unpacked, onlyFolder(unpacked));
 
-  const listed = status === 'listed';
   const folder = listed && !fs.existsSync(path.join(root, 'game.json')) ? onlyFolder(root) : '';
-  const fixed = listed ? undefined : { entry: draft.release?.entry ?? 'index.html' };
+  const detectedEntry = wanted.entry ?? (fs.existsSync(path.join(root, 'index.html')) ? 'index.html'
+    : fs.existsSync(path.join(root, 'docs', 'index.html')) ? 'docs/index.html' : 'index.html');
+  const fixed = listed ? undefined : { entry: detectedEntry };
   const { report, game, used, measured, cover } = await checkPackage(path.join(root, folder), fixed, options);
 
   // 有没声明的外部请求也能登记，只是不能在网页上直接玩
   const problems = listProblems(report.results.filter(({ id }) => id !== 'network'));
-  const detected = (await github.get(`/repos/${repo.full_name}/license?ref=${release.commit}`))?.license?.spdx_id;
+  let detected = (await github.get(`/repos/${repo.full_name}/license?ref=${release.commit}`))?.license?.spdx_id;
+  // 独立发布分支（如 gh-pages、js13k）常常只放网页产物，许可证文件留在默认分支
+  if ((!detected || detected === 'NOASSERTION') && !listed && release.branch) {
+    detected = (await github.get(`/repos/${repo.full_name}/license?ref=refs/heads/${encodePath(repo.default_branch)}`))?.license?.spdx_id;
+  }
   const license = game?.license?.code ?? detected;
   if (!detected || detected === 'NOASSERTION') problems.push('GitHub 在这个版本里没有认出许可证，请在仓库根目录放一份标准的 LICENSE 全文');
   else if (family(license) !== family(detected)) problems.push(`game.json 写的许可证是 ${license}，GitHub 在这个版本里认出的是 ${detected}`);
   if (!problems.length && !measured) problems.push('试玩后没能读出实测结果，请再试一次');
-  report.dir = `${repo.full_name} ${release.tag ?? release.commit.slice(0, 7)}`;
+  report.dir = `${repo.full_name} ${release.tag ?? release.branch ?? release.commit.slice(0, 7)}`;
   if (problems.length) return { entry: null, report, problems };
 
   const web = await findWeb(github, repo, game.entry, used);

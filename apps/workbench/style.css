@@ -43,3 +43,25 @@ li small { display: block; }
 .status { flex: 0 0 4em; font-weight: 600; color: var(--muted); }
 .passed { color: var(--good); }
 .failed { color: var(--bad); }
+
+.row + .row { margin-top: 10px; }
+.checks { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0; }
+.inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; cursor: pointer; }
+.inline input { flex: none; min-height: 20px; width: 18px; height: 18px; padding: 0; }
+button.secondary { margin-top: 8px; background: transparent; color: inherit; border: 1px solid var(--line); }
+
+.log {
+  margin: 10px 0;
+  padding: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page);
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.card { margin: 10px 0 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); }
+.card figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); word-break: break-word; }
+.shot { display: block; width: 100%; height: auto; border-radius: 4px; }

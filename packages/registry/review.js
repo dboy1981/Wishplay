@@ -45,7 +45,35 @@ function differences(claimed, actual, at) {
   return mine === theirs ? [] : [`${at}：写的是 ${mine}，查到的是 ${theirs}`];
 }
 
-async function checkEntry(github, { filename, text }, login, log) {
+// 按仓库数字编号拦截已下架游戏，防止改名或换账号后重新登记。
+// 先查根目录的 blocked.json；没有命中且条目不多时，再扫一遍主分支上已有的下架条目。
+async function findBlocked(github, registry, base, repoId) {
+  const ref = `refs/heads/${base}`;
+  const listFile = await readFile(github, registry, 'blocked.json', ref);
+  if (listFile) {
+    const items = parse(listFile.text);
+    const list = Array.isArray(items) ? items : Array.isArray(items?.blocked) ? items.blocked : [];
+    const hit = list.find(item => (typeof item === 'number' ? item : item?.repositoryId) === repoId);
+    if (hit !== undefined) return `仓库编号 ${repoId} 已在下架名单 blocked.json 中，不能重新登记`;
+  }
+  const tree = await github.get(`/repos/${registry}/git/trees/${encodePath(base)}?recursive=1`).catch(() => null);
+  const paths = tree?.tree?.filter(({ type, path }) => type === 'blob' && path.startsWith('games/') && path.endsWith('.json')).map(({ path }) => path) ?? [];
+  if (!paths.length || paths.length > 200) return null;
+  let matched = null;
+  const queue = [...paths];
+  await Promise.all(Array.from({ length: Math.min(8, queue.length) }, async () => {
+    while (!matched && queue.length) {
+      const file = queue.shift();
+      const entry = parse((await readFile(github, registry, file, ref))?.text);
+      if (entry?.status === 'blocked' && entry.repo?.repositoryId === repoId) {
+        matched = `仓库编号 ${repoId} 已在 ${file} 中下架，改名也不能重新登记`;
+      }
+    }
+  }));
+  return matched;
+}
+
+async function checkEntry(github, registry, base, { filename, text }, login, log) {
   const claimed = parse(text);
   const problems = claimed ? entryProblems(claimed, filename) : ['不是正确的 JSON'];
   if (problems.length) return problems;
@@ -54,9 +82,16 @@ async function checkEntry(github, { filename, text }, login, log) {
     return [];
   }
 
+  const blocked = await findBlocked(github, registry, base, claimed.repo.repositoryId);
+  if (blocked) return [blocked];
+
   const { entry, report, problems: found } = await buildEntry(claimed, github);
   log(describeReport(report));
   if (!entry) return found;
+  // 防止提交的 repositoryId 伪造，用从 GitHub 重新查到的编号再核一次
+  const realBlocked = entry.repo.repositoryId !== claimed.repo.repositoryId
+    ? await findBlocked(github, registry, base, entry.repo.repositoryId) : null;
+  if (realBlocked) return [realBlocked];
   // 这两项每次都不一样，只看合不合理
   const { checkedAt, firstFrameMs } = claimed.measured;
   const days = (Date.now() - Date.parse(checkedAt)) / 86_400_000;
@@ -80,6 +115,7 @@ export async function checkPull({ pull_request: pull, repository }, github, log)
     log('改动的文件太多，GitHub 只给出前 300 个，核对不全。请拆成几个 PR。');
     return false;
   }
+  if (files.some(({ filename }) => filename === 'blocked.json')) log('改动了下架名单 blocked.json，由维护者决定。');
   const entries = files.filter(({ filename }) => filename.startsWith('games/'));
   if (!entries.length) log('这个 PR 没有改登记条目，不用核对。');
   let passed = true;
@@ -90,7 +126,7 @@ export async function checkPull({ pull_request: pull, repository }, github, log)
       continue;
     }
     const file = await readFile(github, registry, filename, pull.head.sha);
-    const problems = file ? await checkEntry(github, { filename, text: file.text }, pull.user.login, log).catch(error => [error.message]) : ['不是普通文件'];
+    const problems = file ? await checkEntry(github, registry, pull.base.ref, { filename, text: file.text }, pull.user.login, log).catch(error => [error.message]) : ['不是普通文件'];
     if (problems.length) passed = false;
     log(problems.length ? ['没有通过：', ...problems.map(problem => `- ${problem}`)].join('\n') : '核对通过。');
   }
@@ -112,6 +148,9 @@ async function judge(github, registry, base, head, login) {
   const old = now && parse(now.text);
   if (old?.status === 'blocked') return { reason: '这个游戏已经下架' };
   if (old && old.repo.repositoryId !== entry.repo.repositoryId) return { reason: '同一个地址换成了另一个仓库' };
+
+  const blocked = await findBlocked(github, registry, base, entry.repo.repositoryId);
+  if (blocked) return { reason: blocked };
 
   const repo = await github.get(`/repos/${entry.id}`);
   if (repo?.id !== entry.repo.repositoryId || await findCommit(github, repo, entry.release) !== entry.release.commit) return { reason: '核对以后，游戏仓库又有变化' };

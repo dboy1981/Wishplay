@@ -45,9 +45,9 @@
 - **地图**：改 `src/map.js` 里的字符。每一行一样长，最外面一圈必须是走不过去的 `#`，每盏灯 `L` 都要走得到。写错了，`playtest` 会说出是第几行第几格。
 - **看整张地图**：试玩时先等 `state.phase === 'ready'`，下一步写 `{ "run": "window.__GAME__.overview()", "shot": "整张地图" }`。
 - **灯的数量**：灯是从地图里数出来的，但 `index.html` 和 `game.json` 里写着“八盏”，要跟着改。照到画面里的光最多画 12 处，再多就只画离镜头中间最近的。现在一共 11 处（8 盏灯、家门口的灯、手里的灯笼、萤火虫）。想同时看到更多，就调大 `src/main.js` 里的 `maxLights`。
-- **图块**：编号从左到右、从上到下数，`town.png` 是 0 到 131，`dungeon.png` 是 132 到 263。新的地面写进 `ground`，草地上的小东西写进 `floor`，走不过去的写进 `things`。
+- **图块**：编号从左到右、从上到下数，`town.png` 是 0 到 131，`dungeon.png` 是 132 到 263。有 Wishplay 时可以用 `sprite_inspect` 给图块表放大标号，或者用 `sprite_make` 按像素矩阵直接画新的 PNG 精灵图并自动写入 `credits.json`。新的地面写进 `ground`，草地上的小东西写进 `floor`，走不过去的写进 `things`。
 - **人物和影子**：是 `dungeon.png` 里的第 99 和 121 块（只数这一张图，从 0 开始）。换成自己的图：放进 `assets/`，在 `night.js` 的 `preload()` 里载入，再改 `create()` 和 `leaveTrail()` 里用到的名字。
-- **声音**：放进 `assets/sounds/`，在 `preload()` 里载入，用 `this.sound.play()` 播放。用 wav 或 mp3，旧一点的 iPhone 放不了 ogg。现在的三个声音是用 jsfxr 做的，打开 `credits.json` 里的网址可以接着调。
+- **声音**：放进 `assets/sounds/`，在 `preload()` 里载入，用 `this.sound.play()` 播放。用 wav 或 mp3，旧一点的 iPhone 放不了 ogg。有 Wishplay 时可以直接用 `sound_make` 生成可复现的 wav 音效并自动写入 `credits.json`；现在的三个声音是用 jsfxr 做的，打开 `credits.json` 里的网址可以接着调。
 - **名字**：`index.html` 里有两处，`game.json` 里有一处，要一起改。名字很长时，在 `src/theme.css` 里把 `h1` 的字号调小。
 - **数字和提示**：给元素写上 `data-show="名字"`，再用 `shell.show({ 名字: 值 })` 改；`shell.say('一句话')` 会在上方冒出来，几秒后消失。
 - **结束面板**：在 `index.html` 里加一个 `<dialog id="名字">`，里面放一个 `data-do="start"` 的按钮，用 `shell.over('名字', { … })` 打开。

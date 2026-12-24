@@ -15,7 +15,17 @@ import { publicFiles } from '../packages/checks/index.js';
 import { fakeGitHub } from './fake-github.js';
 import { copyGame, goodGame, root, tempDir } from './helpers.js';
 
-const toolNames = ['project_create', 'preview', 'playtest', 'publish_check', 'publish_prepare'];
+const toolNames = [
+  'project_create',
+  'preview',
+  'playtest',
+  'sound_make',
+  'sprite_inspect',
+  'sprite_make',
+  'publish_check',
+  'publish_prepare',
+  'library_search'
+];
 
 // 打包到仓库外面，里面少带了什么，用的时候就会出错
 const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-test-')), 'plugins');
@@ -92,12 +102,21 @@ test('Cindy 插件：五个工具都能用，文字和画面都交回去', { tim
   assert.equal(prepared.images.length, 1);
   fs.rmSync(path.dirname(prepared.result.text.match(/同意以后，到 (.*) 里/)[1]), { recursive: true, force: true, maxRetries: 3 });
 
+  const sounded = await call('sound_make', { dir: 'game', file: 'assets/sounds/coin.wav', preset: 'pickup', seed: 3 }, { workdir });
+  assert.equal(sounded.ok, true, sounded.message);
+  assert.match(sounded.result.text, /已生成音效：assets\/sounds\/coin\.wav/);
+
+  const painted = await call('sprite_make', { dir: 'game', file: 'assets/dot.png', palette: { X: '#ff0' }, frames: ['XX', 'XX'] }, { workdir });
+  assert.equal(painted.ok, true, painted.message);
+  assert.equal(painted.images.length, 1);
+
   // 用不了的时候说清楚。文件不在这台电脑上，或者不能改，就不去碰
   for (const [tool, args, task, expected] of [
     ['publish_check', { dir: 'game' }, {}, /请传完整路径$/],
     ['publish_check', { dir: `${goodGame}-nope` }, {}, /^找不到游戏目录/],
     ['publish_check', { dir: 'game' }, { workdir, workdir_is_local: false }, /文件在另一台电脑上/],
-    ['project_create', { dir: 'game2', template: '2d', title: '新' }, { workdir, workdir_is_read_only: true }, /不能改文件/]
+    ['project_create', { dir: 'game2', template: '2d', title: '新' }, { workdir, workdir_is_read_only: true }, /不能改文件/],
+    ['sound_make', { dir: 'game', file: 'assets/sounds/ro.wav' }, { workdir, workdir_is_read_only: true }, /不能改文件/]
   ]) {
     const { ok, message } = await call(tool, args, task);
     assert.equal(ok, false);
@@ -131,7 +150,7 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
   for (const { name, description, parameters } of ghost.tools) {
     for (const text of [description, en.tools[name].description]) assert.ok(text.length <= 1024, name);
     assert.ok(Buffer.byteLength(JSON.stringify(parameters)) <= 16_384, name);
-    assert.match(parameters.properties.dir.description, /从任务的工作目录算起$/);
+    if (parameters.properties?.dir) assert.match(parameters.properties.dir.description, /从任务的工作目录算起$/);
   }
   for (const { description, whenToUse } of [ghost, en]) assert.ok(description.length <= 300 && whenToUse.length <= 300);
   assert.match(read('manual/making-games/MANUAL.md'), /\n1\. project_create [^]*\n## 在 Cindy 里要注意\n/);

@@ -1,11 +1,12 @@
 // 把智能体的调用交给如意的后台（node/worker.cjs），再把结果带回来。这里读不到文件，也不能联网。
 
 const isFullPath = dir => /^([\\/]|[a-z]:[\\/])/i.test(dir);
+const writeTools = new Set(['project_create', 'sound_make', 'sprite_make']);
 
 async function handle({ tool, args, callId }) {
   const { session_context: task, ...input } = args;
   if (task?.workdir && !task.workdir_is_local) throw Error('这个任务的文件在另一台电脑上，如意只能处理装着 Cindy 的这台电脑上的游戏。换一个用本机文件夹的任务再试。');
-  if (task?.workdir_is_read_only && tool === 'project_create') throw Error('这个任务现在只能看、不能改文件，请用户换一种权限模式，再新建游戏。');
+  if (task?.workdir_is_read_only && writeTools.has(tool)) throw Error('这个任务现在只能看、不能改文件，请用户换一种权限模式，再写入游戏文件。');
   if (task?.workdir && input.dir && !isFullPath(input.dir)) input.dir = `${task.workdir}/${input.dir}`;
 
   const answer = await cindy.node.request({

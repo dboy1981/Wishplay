@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { makeContactSheet } from '../assets/sprite.js';
 import { playProblems, tidy } from '../checks/index.js';
 import { atMost, withGame } from '../checks/play.js';
 import { playtestProblems } from '../formats/index.js';
@@ -191,8 +192,49 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
   };
 }
 
+// 测量页面上看得见的文字和按钮有没有出界、互相遮挡或文字被裁切（沉淀自演练脚本 sizes.py）
+const measureLayoutCode = `(() => {
+  const W = window.innerWidth, H = window.innerHeight;
+  const open = [...document.querySelectorAll('dialog[open]')].at(-1);
+  const scope = open ?? document;
+  const raw = [...scope.querySelectorAll('#hud > *, #say, #action, h1, h2, h3, p, button, a, [role="button"]')];
+  const visible = raw.filter(el => {
+    if (el.getAttribute('aria-hidden') === 'true') return false;
+    if (el.id === 'say' && !el.classList.contains('on')) return false;
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) return false;
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    const label = (el.getAttribute('aria-label') || el.textContent || '').trim();
+    if (!label) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0.5 && r.height > 0.5;
+  });
+  const items = visible.map(el => {
+    const r = el.getBoundingClientRect();
+    const label = (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 12);
+    const name = (el.id ? '#' + el.id : el.tagName.toLowerCase()) + '(' + label + ')';
+    const clipped = el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).overflowX !== 'visible';
+    return { el, name, l: r.left, t: r.top, r: r.right, b: r.bottom, clipped };
+  });
+  const issues = [];
+  for (const a of items) {
+    if (a.l < -0.5 || a.t < -0.5 || a.r > W + 0.5 || a.b > H + 0.5) issues.push('出界 ' + a.name);
+    if (a.clipped) issues.push('截断 ' + a.name);
+  }
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) {
+        issues.push('重叠 ' + a.name + ' × ' + b.name);
+      }
+    }
+  }
+  return { viewport: W + '×' + H, checked: items.length, issues };
+})()`;
+
 // 玩一段。clock.left() 是还能玩多少毫秒，对方不等了，clock.stopped 就会有结果
-async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot) {
+async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false } = {}) {
   const options = await browserScreen(screens[screen]);
   const playOnce = () => withGame(files, entry, options, async game => {
     const { page, evaluate } = game;
@@ -214,10 +256,17 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     let done = 0;
     const returned = []; // run 带回来的值，step 是第几步
     const shots = [];
+    const layoutIssues = [];
     async function shot(label) {
       const file = await shoot(page, () => evaluate('true'));
       if (file) shots.push({ name: `${name}：${label}`, file });
       else problem ||= stuck;
+    }
+    async function measureLayout(label) {
+      const measured = await atMost(5_000, evaluate(measureLayoutCode).catch(() => null));
+      if (measured?.issues?.length) {
+        for (const issue of measured.issues) layoutIssues.push(`${label}（${measured.viewport}）：${issue}`);
+      }
     }
 
     const play = await createHands(game, screens[screen]);
@@ -232,21 +281,25 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
       }
       done += 1;
       if (outcome.value !== undefined) returned.push({ step: done, value: outcome.value });
+      if (step.layout || (checkLayout && step.shot)) await measureLayout(step.shot ?? `第 ${done} 步`);
       if (step.shot) await shot(step.shot);
     }
     // 问不到状态，说明页面卡死了，也就截不了图
     const answer = await atMost(5_000, evaluate(stateNow).then(state => ({ state }), () => ({ state: null })));
     if (!answer) problem ||= stuck;
-    else if (problem || !steps.at(-1)?.shot) await shot(problem ? '停下时的画面' : '最后的画面');
-    return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots };
+    else {
+      if (checkLayout && (!steps.length || !steps.at(-1)?.shot)) await measureLayout('最后的画面');
+      if (problem || !steps.at(-1)?.shot) await shot(problem ? '停下时的画面' : '最后的画面');
+    }
+    return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots, layoutIssues };
   });
   let played = await playOnce();
   // 一打开就没有反应，可能是浏览器自己卡住了，换个新的再试一次
   if (!played.opened && !played.shots.length && clock.left() > 0) played = await playOnce();
-  const { done, problem, printed, earlier, returned, state, shots, external } = played;
+  const { done, problem, printed, earlier, returned, state, shots, external, layoutIssues = [] } = played;
   const problems = [...tidy(problem ? [problem] : []), ...playProblems(files, played)];
   const lines = [...earlier ? [`前面还有 ${earlier} 行，没有列出来`] : [], ...tidy(printed, 300, mostLines)];
-  return { name, screen, steps: steps.length, done, ok: !problems.length, problems, external, returned, console: lines, state, shots };
+  return { name, screen, steps: steps.length, done, ok: !problems.length, problems, layout: tidy(layoutIssues, 300, mostLines), external, returned, console: lines, state, shots };
 }
 
 function readPlan(files) {
@@ -266,7 +319,7 @@ function readPlan(files) {
 
 // 写了 steps 就照着玩，没写就照游戏目录里的 tests/playtest.json 玩，也没有这个文件就在电脑和手机上各打开看一眼。
 // 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久，signal 用来中途停下
-export async function playtest(directory, { screen, steps, out, seconds = 600, signal } = {}) {
+export async function playtest(directory, { screen, steps, out, seconds = 600, checkLayout = false, contactSheet = false, signal } = {}) {
   const { dir, ...game } = findGame(directory);
   const runs = steps ? [{ name: '试玩', screen, steps }] : readPlan(game.files);
   const shotsDir = out ? path.resolve(out) : fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-playtest-'));
@@ -293,24 +346,31 @@ export async function playtest(directory, { screen, steps, out, seconds = 600, s
 
   const results = [];
   for (const run of runs) {
-    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot)
-      : { name: run.name, screen: run.screen ?? 'computer', steps: run.steps.length, done: 0, ok: false, problems: [`没有玩到：${clock.over}`], external: [], returned: [], console: [], state: null, shots: [] });
+    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout })
+      : { name: run.name, screen: run.screen ?? 'computer', steps: run.steps.length, done: 0, ok: false, problems: [`没有玩到：${clock.over}`], layout: [], external: [], returned: [], console: [], state: null, shots: [] });
   }
-  return { dir, ok: results.every(({ ok }) => ok), shotsDir, runs: results };
+  const allShots = results.flatMap(({ shots }) => shots);
+  let sheet = null;
+  if (contactSheet && allShots.length >= 2) {
+    sheet = await atMost(20_000, makeContactSheet(allShots, path.join(shotsDir, 'sheet.jpg')).catch(() => null));
+  }
+  return { dir, ok: results.every(({ ok }) => ok), shotsDir, ...(sheet && { sheet }), runs: results };
 }
 
-export function describePlaytest({ ok, shotsDir, runs }) {
+export function describePlaytest({ ok, shotsDir, sheet, runs }) {
   const shots = runs.flatMap(({ shots }) => shots);
   return [
-    ...runs.flatMap(({ name, screen, steps, done, ok, problems, external, returned, console, state }) => [
+    ...runs.flatMap(({ name, screen, steps, done, ok, problems, layout = [], external, returned, console, state }) => [
       `${ok ? '✓' : '✗'} ${name}（${screens[screen].label}）：${!steps ? '没有写步骤，只打开看了一眼' : done === steps ? `${steps} 步都做完了` : `做完 ${done} 步，一共 ${steps} 步`}`,
       ...problems.map(problem => `    ${problem}`),
+      ...layout.map(issue => `    布局提醒 ${issue}`),
       ...external.map(host => `    想访问 ${host}，试玩时不联网，已经拦下`),
       ...tidy(returned.map(({ step, value }) => `第 ${step} 步带回来的值：${JSON.stringify(value)}`), 2_000, mostLines).map(line => `    ${line}`),
       ...console.map(line => `    控制台 ${line}`),
       ...state === null ? [] : [`    最后的状态：${tidy([JSON.stringify(state)], 2_000)}`]
     ]),
     ...shots.length ? [`截图在 ${shotsDir}`, ...shots.map(({ name, file }) => `    ${path.basename(file)} ${name}`)] : [],
+    ...sheet ? [`拼图在 ${sheet}`] : [],
     ok ? '玩完了，没有发现问题。' : '有问题，看上面标出来的地方。'
   ].map(line => line.replace(/\p{C}+/gu, ' ')).join('\n'); // 名字也可能是陌生人写的
 }

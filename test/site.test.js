@@ -98,6 +98,9 @@ test('页面里的链接都有效，陌生人写的字不会变成代码，也�
 
   const names = fs.readdirSync(out, { recursive: true }).filter(name => name.endsWith('.html')).map(name => name.split(path.sep).join('/'));
   assert.deepEqual(names.toSorted(), ['404.html', 'games/evil/game/index.html', 'games/fan/other/index.html', 'games/fan/remix/index.html', 'index.html']);
+  const index = JSON.parse(fs.readFileSync(path.join(out, 'games.json'), 'utf8'));
+  assert.equal(index.schema, 1);
+  assert.equal(index.games.length, 3);
   const pages = Object.fromEntries(names.map(name => [name, fs.readFileSync(path.join(out, name), 'utf8')]));
   for (const [name, html] of Object.entries(pages)) {
     assert.doesNotMatch(html, /<script>|<img src=x|<b>x|undefined|\[object/, name);

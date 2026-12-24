@@ -6,15 +6,26 @@ if (location.hash.startsWith('#token=')) {
   history.replaceState(null, '', location.pathname);
 }
 
+const authHeaders = () => ({ authorization: `Bearer ${sessionStorage.getItem('token') ?? ''}` });
+
 async function api(path, body) {
   const response = await fetch(path, {
     method: body ? 'POST' : 'GET',
-    headers: { authorization: `Bearer ${sessionStorage.getItem('token') ?? ''}`, ...(body && { 'content-type': 'application/json' }) },
+    headers: { ...authHeaders(), ...(body && { 'content-type': 'application/json' }) },
     body: body && JSON.stringify(body)
   }).catch(() => { throw Error('连不上本机服务，请确认终端里的如意还在运行。'); });
   const data = await response.json();
   if (!response.ok) throw Error(data.error);
   return data;
+}
+
+const blobUrls = [];
+async function loadMedia(mediaId, alt) {
+  const response = await fetch(`/api/media/${encodeURIComponent(mediaId)}`, { headers: authHeaders() });
+  if (!response.ok) return null;
+  const url = URL.createObjectURL(await response.blob());
+  blobUrls.push(url);
+  return element('img', { src: url, alt, className: 'shot' });
 }
 
 function element(tag, props = {}, ...children) {
@@ -40,6 +51,12 @@ function showReport({ ok, summary, results }) {
   );
 }
 
+function requireDir() {
+  const dir = $('dir').value.trim();
+  if (!dir) throw Error('请先在上方填写游戏目录的完整路径');
+  return dir;
+}
+
 $('check').addEventListener('submit', async event => {
   event.preventDefault();
   const button = event.submitter;
@@ -47,13 +64,95 @@ $('check').addEventListener('submit', async event => {
   notify();
   $('report').replaceChildren(element('p', { className: 'summary' }, '正在检查，会试玩几秒……'));
   try {
-    showReport(await api('/api/check', { dir: $('dir').value.trim() }));
+    showReport(await api('/api/check', { dir: requireDir() }));
   } catch (error) {
     $('report').replaceChildren();
     notify(error.message);
   } finally {
     button.disabled = false;
   }
+});
+
+$('playtest').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  notify();
+  $('playtest-out').replaceChildren(element('p', { className: 'summary' }, '正在断网试玩并截图……'));
+  try {
+    const data = await api('/api/playtest', {
+      dir: requireDir(),
+      checkLayout: $('pt-layout').checked,
+      contactSheet: $('pt-sheet').checked
+    });
+    const parts = [
+      element('p', { className: data.ok ? 'summary passed' : 'summary failed' }, data.ok ? '试玩通过' : '试玩发现问题'),
+      element('pre', { className: 'log' }, data.text)
+    ];
+    if (data.sheetMediaId) {
+      const img = await loadMedia(data.sheetMediaId, '试玩拼图');
+      if (img) parts.push(element('figure', { className: 'card' }, img, element('figcaption', {}, '试玩拼图')));
+    } else if (data.shots.length) {
+      const grid = element('div', { className: 'gallery' });
+      for (const { name, mediaId } of data.shots) {
+        const img = await loadMedia(mediaId, name);
+        if (img) grid.append(element('figure', { className: 'card' }, img, element('figcaption', {}, name)));
+      }
+      parts.push(grid);
+    }
+    $('playtest-out').replaceChildren(...parts);
+  } catch (error) {
+    $('playtest-out').replaceChildren();
+    notify(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('publish').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  notify();
+  $('publish-out').replaceChildren(element('p', { className: 'summary' }, '正在核对本地与 GitHub 状态（只读）……'));
+  try {
+    const data = await api('/api/publish-preview', {
+      dir: requireDir(),
+      repo: $('pub-repo').value.trim(),
+      tag: $('pub-tag').value.trim(),
+      dist: $('pub-dist').value.trim() || undefined,
+      web: $('pub-web').checked
+    });
+    const parts = [element('p', { className: 'summary' }, data.heading)];
+    if (data.coverMediaId) {
+      const img = await loadMedia(data.coverMediaId, '游戏封面');
+      if (img) parts.push(element('figure', { className: 'card' }, img, element('figcaption', {}, '自动截取的封面')));
+    }
+    if (data.confirm.length) {
+      parts.push(element('ul', {}, ...data.confirm.map(line => element('li', {}, element('div', {}, line)))));
+    }
+    if (data.commands.length) {
+      const cmdText = [data.cwd ? `cd ${JSON.stringify(data.cwd)}` : '', ...data.commands].filter(Boolean).join('\n');
+      const copyBtn = element('button', { type: 'button', className: 'secondary' }, '复制待执行命令');
+      copyBtn.addEventListener('click', async () => {
+        await navigator.clipboard?.writeText(cmdText).catch(() => {});
+        copyBtn.textContent = '已复制';
+        setTimeout(() => { copyBtn.textContent = '复制待执行命令'; }, 1500);
+      });
+      parts.push(element('pre', { className: 'log' }, cmdText), copyBtn);
+    }
+    if (data.next) parts.push(element('p', {}, data.next));
+    $('publish-out').replaceChildren(...parts);
+  } catch (error) {
+    $('publish-out').replaceChildren();
+    notify(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+window.addEventListener('unload', () => {
+  for (const url of blobUrls) URL.revokeObjectURL(url);
 });
 
 try {

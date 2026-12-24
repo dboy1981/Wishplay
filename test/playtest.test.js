@@ -216,4 +216,31 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.deepEqual(runs.map(({ name, screen, shots, state }) => [name, screen, shots.length, state]), [['打开看看', 'computer', 1, { lit: false, done: false }], ['打开看看', 'phone', 1, { lit: false, done: false }]]);
     await assert.rejects(playtest(`${goodGame}-nope`), /找不到游戏目录/);
   });
+
+  test('布局自检能找出出界与重叠的元素，拼图能把多张截图合成一张', async t => {
+    const dir = recorder(t, `
+      const a = document.createElement('button'); a.id = 'a'; a.textContent = '按钮甲';
+      a.style.cssText = 'position:fixed;left:10px;top:10px;width:120px;height:40px;';
+      const b = document.createElement('button'); b.id = 'b'; b.textContent = '按钮乙';
+      b.style.cssText = 'position:fixed;left:40px;top:20px;width:120px;height:40px;';
+      const c = document.createElement('button'); c.id = 'c'; c.textContent = '出界按钮';
+      c.style.cssText = 'position:fixed;left:300px;top:10px;width:120px;height:40px;';
+      document.body.append(a, b, c);
+    `);
+    const out = tempDir(t);
+    const report = await playtest(dir, {
+      screen: 'phone-small',
+      steps: [{ shot: '第一张', layout: true }, { seconds: 0.1, shot: '第二张' }],
+      checkLayout: true,
+      contactSheet: true,
+      out
+    });
+    assert.equal(report.ok, true);
+    const issues = report.runs[0].layout.join('\n');
+    assert.match(issues, /出界 #c\(出界按钮\)/);
+    assert.match(issues, /重叠 #a\(按钮甲\) × #b\(按钮乙\)/);
+    assert.ok(report.sheet && fs.existsSync(report.sheet));
+    assert.equal(fs.readFileSync(report.sheet).subarray(0, 2).toString('hex'), 'ffd8');
+    assert.match(describePlaytest(report), /布局提醒[^]*拼图在/);
+  });
 });

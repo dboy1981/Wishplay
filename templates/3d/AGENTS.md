@@ -51,7 +51,7 @@
 - **手感**：改 `player.js` 里的 `rules`。调了速度、重力或跳跃，关卡里的距离也要重新看一遍。
 - **换模型**：用 GLB 格式，放进 `assets/models/`，在 `level.js` 里写文件名（不带 `.glb`），大小写进 `sizes`。原点要在底面正中间。模型引用的贴图也要放好，路径不变。
 - **换主角**：主角要有 `idle`、`walk`、`jump` 三个动作，脸朝 z 轴的正方向。名字不一样，就改 `view.js` 里的 `drawHero()`。
-- **声音**：放进 `assets/sounds/`，在 `main.js` 最后的 `sound.load()` 里加上名字，用 `sound.play()` 播放。用 wav 或 mp3，旧一点的 iPhone 放不了 ogg。
+- **声音**：放进 `assets/sounds/`，在 `main.js` 最后的 `sound.load()` 里加上名字，用 `sound.play()` 播放。用 wav 或 mp3，旧一点的 iPhone 放不了 ogg。有 Wishplay 时可以直接用 `sound_make` 生成可复现的 wav 音效并自动写入 `credits.json`。
 - **新的事件**：`run.js` 的 `step()` 返回这一刻发生了什么，例如 `'coin'`。加一种新的，就在 `main.js` 的 `reactions` 里写出声音和动作。
 - **名字**：`index.html` 里有两处，`game.json` 里有一处，要一起改。名字很长时，在 `src/theme.css` 里把 `h1` 的字号调小。
 - **数字和提示**：给元素写上 `data-show="名字"`，再用 `shell.show({ 名字: 值 })` 改；`shell.say('一句话')` 会在上方冒出来，几秒后消失。浮台上写 `say`，第一次踩上去就会说。

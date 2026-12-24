@@ -34,13 +34,15 @@
 ## 目录说明
 
 - `bin/`：命令行入口。
-- `apps/service/` 与 `apps/workbench/`：本机服务、MCP 入口与本机检查页面。
+- `apps/service/` 与 `apps/workbench/`：本机服务、MCP 入口与本机审阅页面。
 - `apps/site/`：资源库的展示网站，由登记条目生成，不放进安装包。
+- `packages/assets/`：无头素材工具（音效合成、像素图绘制、图块标号索引与截图拼图）。
 - `packages/formats/`：游戏名片、试玩步骤、登记条目、上游登记四种数据格式。
 - `packages/checks/`：发布前检查。
 - `packages/projects/`：用模板新建游戏，在本机打开，自动试玩，准备发布。
 - `templates/`：两个游戏模板，每个都是完整的小游戏。
-- `packages/registry/`：生成登记条目，核对和合并资源库收到的 PR。
+- `packages/registry/`：生成登记条目，核对和合并资源库收到的 PR，复查与筛选候选游戏，检索与准备 Fork。
+- `skills/`：面向外部工具与智能体的独立发布 Skill。
 - `packages/upstreams/` 与 `upstreams.yaml`：登记开源工具，并从锁定的源码编译。
 - `distribution/`：编译脚本。
 - `test/`：测试和样本。

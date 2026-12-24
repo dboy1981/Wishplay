@@ -6,7 +6,9 @@ import { describe, test } from 'node:test';
 import { entryPath, entryProblems } from '../packages/formats/index.js';
 import { buildEntry, formatEntry, playsOnPhone, whyNotOnline } from '../packages/registry/entry.js';
 import { createGitHub } from '../packages/registry/github.js';
+import { describeRefresh, refreshRegistry } from '../packages/registry/refresh.js';
 import { checkPull, mergePull } from '../packages/registry/review.js';
+import { describeScan, scanCandidates } from '../packages/registry/scan.js';
 import { unpack } from '../packages/registry/unpack.js';
 import { fakeGitHub, finished, pack, sha256 } from './fake-github.js';
 import { change, goodGame, readJson, runNode, tempDir } from './helpers.js';
@@ -95,6 +97,35 @@ describe('生成登记条目', { concurrency: 3 }, () => {
     // 没写适合在哪玩的，看实测；写了就按写的
     assert.equal(playsOnPhone(entry), true);
     assert.equal(playsOnPhone(change(entry, ({ authored }) => { authored.devices = ['computer']; })), false);
+  });
+
+  test('平台收录：自动识别 docs 子目录与独立发布分支（如 js13k），网页版放在子路径或独立分支都能匹配', async t => {
+    const hub = fakeGitHub(t);
+    const { 'index.html': page, 'game.js': script, LICENSE } = goodFiles;
+
+    // 情况一：默认分支的 docs/index.html，Pages 以仓库根目录发布（网址落在 /docs/）
+    const docsGame = hub.repo('someone/docs-game', { LICENSE, 'docs/index.html': page, 'docs/game.js': script });
+    docsGame.pages = { 'docs/index.html': page, 'docs/game.js': script };
+    docsGame.pagesFrom = { build_type: 'legacy', source: { branch: 'main', path: '/' }, cname: null };
+    const { entry: docsEntry } = await buildEntry({ id: 'someone/docs-game', status: 'indexed', authored: { title: { zh: '文档目录' }, summary: { zh: '子目录入口' } } }, createGitHub(hub));
+    assert.equal(docsEntry.release.entry, 'docs/index.html');
+    assert.equal(docsEntry.release.branch, undefined);
+    assert.equal(docsEntry.web.url, 'https://someone.github.io/docs-game/docs/');
+    assert.equal(docsEntry.web.sameAsRelease, true);
+    assert.equal(whyNotOnline(docsEntry), undefined);
+
+    // 情况二：网页版在独立分支 js13k（没有 LICENSE，许可证在 main 分支）
+    const branchGame = hub.repo('someone/branch-game', { LICENSE, 'README.md': '源码在 main' });
+    branchGame.commit({ 'index.html': page, 'game.js': script }, 'js13k');
+    branchGame.pages = { 'index.html': page, 'game.js': script };
+    branchGame.pagesFrom = { build_type: 'legacy', source: { branch: 'js13k', path: '/' }, cname: null };
+    const { entry: branchEntry } = await buildEntry({ id: 'someone/branch-game', status: 'indexed', authored: { title: { zh: '独立分支' }, summary: { zh: '从 js13k 发布' } } }, createGitHub(hub));
+    assert.equal(branchEntry.release.branch, 'js13k');
+    assert.equal(branchEntry.release.commit, branchGame.sha('js13k'));
+    assert.equal(branchEntry.repo.license, 'MIT');
+    assert.equal(branchEntry.web.sameAsRelease, true);
+    assert.equal(whyNotOnline(branchEntry), undefined);
+    assert.deepEqual(entryProblems(branchEntry, entryPath('someone/branch-game')), []);
   });
 
   test('不能登记时说明原因', async t => {
@@ -210,6 +241,17 @@ describe('核对登记库的 PR', { concurrency: 3 }, () => {
     const crowd = await check(submit(context, Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`games/${i}.json`, '{}'])), { branch: 'crowd' }), context.github);
     assert.equal(crowd.passed, false);
     assert.match(crowd.text, /请拆成几个 PR/);
+
+    // 改名仓库在核对阶段也会被下架仓库编号拦住
+    const renamedEntry = lampEntry(context, entry => {
+      entry.id = 'evil/new-name';
+      entry.repo.url = 'https://github.com/evil/new-name';
+    });
+    context.registry.commit({ 'blocked.json': JSON.stringify([context.game.id]) });
+    context.fork.git('fetch', '-q', 'origin');
+    const renamed = await check(submit(context, { [entryPath('evil/new-name')]: formatEntry(renamedEntry) }, { branch: 'renamed' }), context.github);
+    assert.equal(renamed.passed, false);
+    assert.match(renamed.text, /已在下架名单 blocked\.json 中/);
   });
 });
 
@@ -265,6 +307,21 @@ describe('自动合并', () => {
       context.fork.git('fetch', '-q', 'origin');
       return submit(context, good(context));
     }, /已经下架/],
+    '已下架仓库改名重登（靠已有条目编号拦截）': [context => {
+      const oldEntry = lampEntry(context, entry => {
+        entry.id = 'evil/old-name';
+        entry.repo.url = 'https://github.com/evil/old-name';
+        entry.status = 'blocked';
+      });
+      context.registry.commit({ [entryPath('evil/old-name')]: formatEntry(oldEntry) });
+      context.fork.git('fetch', '-q', 'origin');
+      return submit(context, good(context));
+    }, /改名也不能重新登记/],
+    '已下架仓库改名重登（靠 blocked.json 拦截）': [context => {
+      context.registry.commit({ 'blocked.json': JSON.stringify([{ repositoryId: context.game.id, id: 'evil/old-name', reason: '诱导执行命令' }]) });
+      context.fork.git('fetch', '-q', 'origin');
+      return submit(context, good(context));
+    }, /已在下架名单 blocked\.json 中/],
     '同一个地址换成了另一个仓库': [context => {
       context.registry.commit({ [lampFile]: formatEntry(lampEntry(context, entry => { entry.repo.repositoryId = 1; })) });
       context.fork.git('fetch', '-q', 'origin');
@@ -354,4 +411,75 @@ test('GitHub 偶尔出错时重试，查询次数用完时说明怎么办', asyn
   await assert.rejects(github([Response.json({}, { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1' } })]).get('/x'), /查询次数用完了.*gh auth login/);
   await assert.rejects(github([Response.json({ message: 'Not mergeable' }, { status: 405 })]).put('/x', {}), /GitHub 返回 405：Not mergeable/);
   await assert.rejects(github([Response.json({}, { status: 500 })]).put('/x', {}), /GitHub 返回 500/);
+});
+
+test('复查登记库：发现新版本与失效仓库，默认只读，加 write 才写回', async t => {
+  const context = setup(t);
+  const { hub, game, github } = context;
+  const dir = tempDir(t);
+  const keepFile = path.join(dir, lampFile);
+  fs.mkdirSync(path.dirname(keepFile), { recursive: true });
+  fs.writeFileSync(keepFile, formatEntry(lampEntry(context)));
+
+  const gone = hub.repo('someone/gone-game', goodFiles);
+  gone.private = true;
+  const goneFile = path.join(dir, entryPath('someone/gone-game'));
+  fs.mkdirSync(path.dirname(goneFile), { recursive: true });
+  fs.writeFileSync(goneFile, formatEntry(lampEntry(context, e => {
+    e.id = 'someone/gone-game';
+    e.repo = { url: 'https://github.com/someone/gone-game', repositoryId: gone.id, license: 'MIT', forkOf: null };
+  })));
+
+  // 第一次：Lamp/lamp-game 无变化，someone/gone-game 已失效
+  const first = await refreshRegistry(dir, github);
+  assert.equal(first.unchanged, 1);
+  assert.equal(first.unavailable, 1);
+  assert.match(describeRefresh(first), /只读复查/);
+  assert.equal(JSON.parse(fs.readFileSync(goneFile, 'utf8')).status, 'listed');
+
+  // 发布 v1.1，加 --write 复查写回
+  game.commit({ 'game.js': `${lampFiles['game.js']}\n// v1.1` });
+  game.release('v1.1', { 'lamp-game.zip': context.zip });
+  const second = await refreshRegistry(dir, github, { write: true });
+  assert.equal(second.updated, 1);
+  assert.equal(second.unavailable, 1);
+  assert.equal(JSON.parse(fs.readFileSync(keepFile, 'utf8')).release.tag, 'v1.1');
+  assert.equal(JSON.parse(fs.readFileSync(goneFile, 'utf8')).status, 'unavailable');
+});
+
+test('候选筛选：跳过已收录、已下架与关键词排除的仓库，输出 result.jsonl 和候选条目', async t => {
+  const hub = fakeGitHub(t);
+  const { 'index.html': page, 'game.js': script, LICENSE } = goodFiles;
+
+  const goodRepo = hub.repo('alice/star-jump', { LICENSE, 'docs/index.html': page, 'docs/game.js': script });
+  goodRepo.stars = 50;
+  goodRepo.pages = { 'index.html': page, 'game.js': script };
+  goodRepo.pagesFrom = { build_type: 'legacy', source: { branch: 'main', path: '/docs' }, cname: null };
+
+  const blockedRepo = hub.repo('evil/banned-game', { LICENSE, 'index.html': page, 'game.js': script });
+  blockedRepo.stars = 99;
+  blockedRepo.pages = { 'index.html': page, 'game.js': script };
+
+  const cloneRepo = hub.repo('bob/flappy-clone', { LICENSE, 'index.html': page, 'game.js': script });
+  cloneRepo.stars = 80;
+  cloneRepo.pages = { 'index.html': page, 'game.js': script };
+
+  const registryDir = tempDir(t);
+  fs.writeFileSync(path.join(registryDir, 'blocked.json'), JSON.stringify([blockedRepo.id]));
+  const out = tempDir(t);
+
+  const report = await scanCandidates(createGitHub(hub), {
+    topics: ['html5-game'],
+    licenses: ['mit'],
+    minStars: 5,
+    delayMs: 0,
+    registryDir,
+    out
+  });
+  assert.equal(report.passed, 1);
+  assert.equal(report.online, 1);
+  assert.deepEqual(report.results.map(r => r.id), ['alice/star-jump']);
+  assert.match(describeScan(report), /alice\/star-jump.*网页可玩/);
+  assert.ok(fs.existsSync(path.join(out, 'result.jsonl')));
+  assert.ok(fs.existsSync(path.join(out, 'registry', entryPath('alice/star-jump'))));
 });
