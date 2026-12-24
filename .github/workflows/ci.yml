@@ -34,8 +34,9 @@ jobs:
         # These machines draw games without a graphics card, so the template games get one to themselves.
         part:
           - { name: templates, files: test/templates.test.js }
-          - { name: 1 of 2, files: --test-shard=1/2 "test/!(templates).test.js" }
-          - { name: 2 of 2, files: --test-shard=2/2 "test/!(templates).test.js" }
+          - { name: 1 of 3, files: --test-shard=1/3 "test/!(templates).test.js" }
+          - { name: 2 of 3, files: --test-shard=2/3 "test/!(templates).test.js" }
+          - { name: 3 of 3, files: --test-shard=3/3 "test/!(templates).test.js" }
         exclude:
           - { os: windows-2025, node: '26.x' }
     steps:

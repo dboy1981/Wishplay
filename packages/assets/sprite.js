@@ -233,185 +233,184 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
   const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : 'image/png';
   const dataUrl = `data:${mime};base64,${fs.readFileSync(source.full).toString('base64')}`;
 
-  const raw = await openBrowser(async browser => {
-    try {
-      const page = await browser.newPage();
-      const first = await page.evaluate(async ({ dataUrl, tileWidth, tileHeight, start, scale }) => {
+  const { browser, page } = await openBrowser(async b => ({ browser: b, page: await b.newPage() }));
+  let raw;
+  try {
+    const first = await page.evaluate(async ({ dataUrl, tileWidth, tileHeight, start, scale }) => {
+      const img = new Image();
+      img.src = dataUrl;
+      await img.decode();
+      const cols = Math.floor(img.naturalWidth / tileWidth);
+      const rows = Math.floor(img.naturalHeight / tileHeight);
+      if (!cols || !rows) throw Error(`图片尺寸 ${img.naturalWidth}×${img.naturalHeight} 小于单格 ${tileWidth}×${tileHeight}`);
+      const padTop = 16;
+      const gap = 6;
+      const cellW = tileWidth * scale;
+      const cellH = tileHeight * scale;
+      const sheetW = Math.min(4096, cols * (cellW + gap) + gap);
+      const sheetH = Math.min(4096, rows * (cellH + padTop + gap) + gap);
+
+      const probe = document.createElement('canvas');
+      probe.width = img.naturalWidth;
+      probe.height = img.naturalHeight;
+      const pctx = probe.getContext('2d', { willReadFrequently: true });
+      pctx.drawImage(img, 0, 0);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = sheetW;
+      canvas.height = sheetH;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#36463f';
+      ctx.fillRect(0, 0, sheetW, sheetH);
+      ctx.imageSmoothingEnabled = false;
+      ctx.font = 'bold 12px monospace';
+      ctx.textBaseline = 'top';
+
+      const nonEmpty = [];
+      const metrics = [];
+      const halfW = (tileWidth - 1) / 2;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const id = start + r * cols + c;
+          const pixels = pctx.getImageData(c * tileWidth, r * tileHeight, tileWidth, tileHeight).data;
+          let minX = tileWidth, maxX = -1, minY = tileHeight, maxY = -1;
+          let semiTransparent = 0;
+          for (let y = 0; y < tileHeight; y++) {
+            for (let x = 0; x < tileWidth; x++) {
+              const alpha = pixels[(y * tileWidth + x) * 4 + 3];
+              if (alpha > 0) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+                if (alpha < 255) semiTransparent += 1;
+              }
+            }
+          }
+          const visible = maxX >= 0;
+          if (visible) nonEmpty.push(id);
+          metrics.push(visible ? {
+            id,
+            col: c,
+            row: r,
+            empty: false,
+            bottom: maxY + 1,
+            height: maxY - minY + 1,
+            offsetX: Number((((minX + maxX) / 2) - halfW).toFixed(1)),
+            semiTransparent
+          } : {
+            id,
+            col: c,
+            row: r,
+            empty: true,
+            bottom: null,
+            height: 0,
+            offsetX: null,
+            semiTransparent: 0
+          });
+          const x = gap + c * (cellW + gap);
+          const y = gap + r * (cellH + padTop + gap);
+          ctx.fillStyle = visible ? '#1f2924' : '#2b3631';
+          ctx.fillRect(x, y + padTop, cellW, cellH);
+          ctx.drawImage(img, c * tileWidth, r * tileHeight, tileWidth, tileHeight, x, y + padTop, cellW, cellH);
+          ctx.fillStyle = visible ? '#ffffff' : '#94a39c';
+          ctx.fillText(String(id), x + 2, y + 2);
+        }
+      }
+      return {
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+        cols,
+        rows,
+        total: cols * rows,
+        nonEmpty,
+        metrics,
+        png: canvas.toDataURL('image/png').split(',')[1]
+      };
+    }, { dataUrl, tileWidth, tileHeight, start, scale });
+
+    // 校验动作帧编号并做统计分析
+    let analyzed = null;
+    let previewPng = null;
+    if (animations?.length) {
+      const metricsMap = new Map(first.metrics.map(m => [m.id, m]));
+      const maxId = start + first.total - 1;
+      for (const anim of animations) {
+        for (const id of anim.frames) {
+          if (!metricsMap.has(id)) throw Error(`动作 ${anim.name} 里的帧 ${id} 超出范围（${start} 到 ${maxId}）`);
+        }
+      }
+      analyzed = animations.map(anim => analyzeAnimation(anim, metricsMap));
+
+      // 按格子原位排成一行，画共同脚底参考线，不自动对齐，免得把抖动藏起来
+      const rowsSpec = analyzed.map(({ name, reference, frames }) => ({
+        name,
+        refBottom: reference.bottom,
+        frames: frames.map(({ frame, col, row, empty }) => ({ frame, col, row, empty }))
+      }));
+      previewPng = await page.evaluate(async ({ dataUrl, tileWidth, tileHeight, scale, rowsSpec }) => {
         const img = new Image();
         img.src = dataUrl;
         await img.decode();
-        const cols = Math.floor(img.naturalWidth / tileWidth);
-        const rows = Math.floor(img.naturalHeight / tileHeight);
-        if (!cols || !rows) throw Error(`图片尺寸 ${img.naturalWidth}×${img.naturalHeight} 小于单格 ${tileWidth}×${tileHeight}`);
-        const padTop = 16;
-        const gap = 6;
         const cellW = tileWidth * scale;
         const cellH = tileHeight * scale;
-        const sheetW = Math.min(4096, cols * (cellW + gap) + gap);
-        const sheetH = Math.min(4096, rows * (cellH + padTop + gap) + gap);
-
-        const probe = document.createElement('canvas');
-        probe.width = img.naturalWidth;
-        probe.height = img.naturalHeight;
-        const pctx = probe.getContext('2d', { willReadFrequently: true });
-        pctx.drawImage(img, 0, 0);
-
+        const gap = 8;
+        const labelH = 22;
+        const frameTagH = 16;
+        const maxCols = Math.max(...rowsSpec.map(r => r.frames.length));
         const canvas = document.createElement('canvas');
-        canvas.width = sheetW;
-        canvas.height = sheetH;
+        canvas.width = Math.min(4096, gap + maxCols * (cellW + gap));
+        canvas.height = Math.min(4096, gap + rowsSpec.length * (labelH + frameTagH + cellH + gap * 2));
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#36463f';
-        ctx.fillRect(0, 0, sheetW, sheetH);
+        ctx.fillStyle = '#24292f';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.imageSmoothingEnabled = false;
-        ctx.font = 'bold 12px monospace';
-        ctx.textBaseline = 'top';
 
-        const nonEmpty = [];
-        const metrics = [];
-        const halfW = (tileWidth - 1) / 2;
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const id = start + r * cols + c;
-            const pixels = pctx.getImageData(c * tileWidth, r * tileHeight, tileWidth, tileHeight).data;
-            let minX = tileWidth, maxX = -1, minY = tileHeight, maxY = -1;
-            let semiTransparent = 0;
-            for (let y = 0; y < tileHeight; y++) {
-              for (let x = 0; x < tileWidth; x++) {
-                const alpha = pixels[(y * tileWidth + x) * 4 + 3];
-                if (alpha > 0) {
-                  if (x < minX) minX = x;
-                  if (x > maxX) maxX = x;
-                  if (y < minY) minY = y;
-                  if (y > maxY) maxY = y;
-                  if (alpha < 255) semiTransparent += 1;
-                }
-              }
-            }
-            const visible = maxX >= 0;
-            if (visible) nonEmpty.push(id);
-            metrics.push(visible ? {
-              id,
-              col: c,
-              row: r,
-              empty: false,
-              bottom: maxY + 1,
-              height: maxY - minY + 1,
-              offsetX: Number((((minX + maxX) / 2) - halfW).toFixed(1)),
-              semiTransparent
-            } : {
-              id,
-              col: c,
-              row: r,
-              empty: true,
-              bottom: null,
-              height: 0,
-              offsetX: null,
-              semiTransparent: 0
-            });
-            const x = gap + c * (cellW + gap);
-            const y = gap + r * (cellH + padTop + gap);
-            ctx.fillStyle = visible ? '#1f2924' : '#2b3631';
-            ctx.fillRect(x, y + padTop, cellW, cellH);
-            ctx.drawImage(img, c * tileWidth, r * tileHeight, tileWidth, tileHeight, x, y + padTop, cellW, cellH);
-            ctx.fillStyle = visible ? '#ffffff' : '#94a39c';
-            ctx.fillText(String(id), x + 2, y + 2);
+        let y = gap;
+        for (const row of rowsSpec) {
+          ctx.fillStyle = '#f0f6fc';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`${row.name}${row.refBottom !== null ? `（参考脚底 y=${row.refBottom}）` : '（全部空白）'}`, gap, y);
+          y += labelH;
+
+          const rowTop = y + frameTagH;
+          ctx.font = 'bold 11px monospace';
+          for (let i = 0; i < row.frames.length; i++) {
+            const f = row.frames[i];
+            const x = gap + i * (cellW + gap);
+            ctx.fillStyle = f.empty ? '#30363d' : '#161b22';
+            ctx.fillRect(x, rowTop, cellW, cellH);
+            ctx.strokeStyle = '#3b434b';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 0.5, rowTop + 0.5, cellW - 1, cellH - 1);
+            ctx.drawImage(img, f.col * tileWidth, f.row * tileHeight, tileWidth, tileHeight, x, rowTop, cellW, cellH);
+            ctx.fillStyle = f.empty ? '#8b949e' : '#c9d1d9';
+            ctx.fillText(f.empty ? `#${f.frame} 空` : `#${f.frame}`, x + 2, y + 2);
           }
+
+          // 贯穿整行的共同脚底参考线
+          if (row.refBottom !== null) {
+            const lineY = rowTop + row.refBottom * scale - 0.5;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 85, 85, 0.9)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(gap, lineY);
+            ctx.lineTo(gap + row.frames.length * (cellW + gap) - gap, lineY);
+            ctx.stroke();
+            ctx.restore();
+          }
+          y = rowTop + cellH + gap * 2;
         }
-        return {
-          width: img.naturalWidth,
-          height: img.naturalHeight,
-          cols,
-          rows,
-          total: cols * rows,
-          nonEmpty,
-          metrics,
-          png: canvas.toDataURL('image/png').split(',')[1]
-        };
-      }, { dataUrl, tileWidth, tileHeight, start, scale });
-
-      // 校验动作帧编号并做统计分析
-      let analyzed = null;
-      let previewPng = null;
-      if (animations?.length) {
-        const metricsMap = new Map(first.metrics.map(m => [m.id, m]));
-        const maxId = start + first.total - 1;
-        for (const anim of animations) {
-          for (const id of anim.frames) {
-            if (!metricsMap.has(id)) throw Error(`动作 ${anim.name} 里的帧 ${id} 超出范围（${start} 到 ${maxId}）`);
-          }
-        }
-        analyzed = animations.map(anim => analyzeAnimation(anim, metricsMap));
-
-        // 按格子原位排成一行，画共同脚底参考线，不自动对齐，免得把抖动藏起来
-        const rowsSpec = analyzed.map(({ name, reference, frames }) => ({
-          name,
-          refBottom: reference.bottom,
-          frames: frames.map(({ frame, col, row, empty }) => ({ frame, col, row, empty }))
-        }));
-        previewPng = await page.evaluate(async ({ dataUrl, tileWidth, tileHeight, scale, rowsSpec }) => {
-          const img = new Image();
-          img.src = dataUrl;
-          await img.decode();
-          const cellW = tileWidth * scale;
-          const cellH = tileHeight * scale;
-          const gap = 8;
-          const labelH = 22;
-          const frameTagH = 16;
-          const maxCols = Math.max(...rowsSpec.map(r => r.frames.length));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.min(4096, gap + maxCols * (cellW + gap));
-          canvas.height = Math.min(4096, gap + rowsSpec.length * (labelH + frameTagH + cellH + gap * 2));
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#24292f';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.imageSmoothingEnabled = false;
-
-          let y = gap;
-          for (const row of rowsSpec) {
-            ctx.fillStyle = '#f0f6fc';
-            ctx.font = 'bold 13px sans-serif';
-            ctx.textBaseline = 'top';
-            ctx.fillText(`${row.name}${row.refBottom !== null ? `（参考脚底 y=${row.refBottom}）` : '（全部空白）'}`, gap, y);
-            y += labelH;
-
-            const rowTop = y + frameTagH;
-            ctx.font = 'bold 11px monospace';
-            for (let i = 0; i < row.frames.length; i++) {
-              const f = row.frames[i];
-              const x = gap + i * (cellW + gap);
-              ctx.fillStyle = f.empty ? '#30363d' : '#161b22';
-              ctx.fillRect(x, rowTop, cellW, cellH);
-              ctx.strokeStyle = '#3b434b';
-              ctx.lineWidth = 1;
-              ctx.strokeRect(x + 0.5, rowTop + 0.5, cellW - 1, cellH - 1);
-              ctx.drawImage(img, f.col * tileWidth, f.row * tileHeight, tileWidth, tileHeight, x, rowTop, cellW, cellH);
-              ctx.fillStyle = f.empty ? '#8b949e' : '#c9d1d9';
-              ctx.fillText(f.empty ? `#${f.frame} 空` : `#${f.frame}`, x + 2, y + 2);
-            }
-
-            // 贯穿整行的共同脚底参考线
-            if (row.refBottom !== null) {
-              const lineY = rowTop + row.refBottom * scale - 0.5;
-              ctx.save();
-              ctx.strokeStyle = 'rgba(255, 85, 85, 0.9)';
-              ctx.lineWidth = 1;
-              ctx.setLineDash([4, 3]);
-              ctx.beginPath();
-              ctx.moveTo(gap, lineY);
-              ctx.lineTo(gap + row.frames.length * (cellW + gap) - gap, lineY);
-              ctx.stroke();
-              ctx.restore();
-            }
-            y = rowTop + cellH + gap * 2;
-          }
-          return canvas.toDataURL('image/png').split(',')[1];
-        }, { dataUrl, tileWidth, tileHeight, scale, rowsSpec });
-      }
-      return { ...first, analyzed, previewPng };
-    } finally {
-      await browser.close();
+        return canvas.toDataURL('image/png').split(',')[1];
+      }, { dataUrl, tileWidth, tileHeight, scale, rowsSpec });
     }
-  });
+    raw = { ...first, analyzed, previewPng };
+  } finally {
+    await browser.close().catch(() => {});
+  }
 
   const outFile = out ? path.resolve(out) : path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-sprite-')), 'index.png');
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
@@ -475,48 +474,47 @@ export async function makeContactSheet(shots, outFile, { columns = 2, maxCellWid
     };
   });
   const cols = Math.max(1, Math.min(columns, items.length));
-  const jpeg = await openBrowser(async browser => {
-    try {
-      const page = await browser.newPage();
-      return await page.evaluate(async ({ items, cols, maxCellWidth }) => {
-        const loaded = await Promise.all(items.map(async item => {
-          const img = new Image();
-          img.src = item.dataUrl;
-          await img.decode();
-          const ratio = Math.min(1, maxCellWidth / img.naturalWidth);
-          return { label: item.label, img, w: Math.round(img.naturalWidth * ratio), h: Math.round(img.naturalHeight * ratio) };
-        }));
-        const cellW = Math.max(...loaded.map(x => x.w));
-        const cellH = Math.max(...loaded.map(x => x.h));
-        const titleH = 26;
-        const gap = 10;
-        const rows = Math.ceil(loaded.length / cols);
-        const canvas = document.createElement('canvas');
-        canvas.width = cols * (cellW + gap) + gap;
-        canvas.height = rows * (cellH + titleH + gap) + gap;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#24292f';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.font = 'bold 14px sans-serif';
-        ctx.textBaseline = 'middle';
-        for (let i = 0; i < loaded.length; i++) {
-          const { label, img, w, h } = loaded[i];
-          const x = gap + (i % cols) * (cellW + gap);
-          const y = gap + Math.floor(i / cols) * (cellH + titleH + gap);
-          ctx.fillStyle = '#11161b';
-          ctx.fillRect(x, y, cellW, titleH + cellH);
-          ctx.fillStyle = '#f0f6fc';
-          ctx.fillText(label.slice(0, 48), x + 8, y + titleH / 2);
-          const ox = x + Math.floor((cellW - w) / 2);
-          const oy = y + titleH + Math.floor((cellH - h) / 2);
-          ctx.drawImage(img, ox, oy, w, h);
-        }
-        return canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
-      }, { items, cols, maxCellWidth });
-    } finally {
-      await browser.close();
-    }
-  });
+  const { browser, page } = await openBrowser(async b => ({ browser: b, page: await b.newPage() }));
+  let jpeg;
+  try {
+    jpeg = await page.evaluate(async ({ items, cols, maxCellWidth }) => {
+      const loaded = await Promise.all(items.map(async item => {
+        const img = new Image();
+        img.src = item.dataUrl;
+        await img.decode();
+        const ratio = Math.min(1, maxCellWidth / img.naturalWidth);
+        return { label: item.label, img, w: Math.round(img.naturalWidth * ratio), h: Math.round(img.naturalHeight * ratio) };
+      }));
+      const cellW = Math.max(...loaded.map(x => x.w));
+      const cellH = Math.max(...loaded.map(x => x.h));
+      const titleH = 26;
+      const gap = 10;
+      const rows = Math.ceil(loaded.length / cols);
+      const canvas = document.createElement('canvas');
+      canvas.width = cols * (cellW + gap) + gap;
+      canvas.height = rows * (cellH + titleH + gap) + gap;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#24292f';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.font = 'bold 14px sans-serif';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < loaded.length; i++) {
+        const { label, img, w, h } = loaded[i];
+        const x = gap + (i % cols) * (cellW + gap);
+        const y = gap + Math.floor(i / cols) * (cellH + titleH + gap);
+        ctx.fillStyle = '#11161b';
+        ctx.fillRect(x, y, cellW, titleH + cellH);
+        ctx.fillStyle = '#f0f6fc';
+        ctx.fillText(label.slice(0, 48), x + 8, y + titleH / 2);
+        const ox = x + Math.floor((cellW - w) / 2);
+        const oy = y + titleH + Math.floor((cellH - h) / 2);
+        ctx.drawImage(img, ox, oy, w, h);
+      }
+      return canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
+    }, { items, cols, maxCellWidth });
+  } finally {
+    await browser.close().catch(() => {});
+  }
   const target = path.resolve(outFile);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, Buffer.from(jpeg, 'base64'));

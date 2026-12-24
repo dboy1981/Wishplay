@@ -161,8 +161,10 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
 });
 
 test('DeepSeek Harness 插件：解开安装包就能启动，和 Cindy 里的是同一份', { timeout: 60_000 }, async t => {
-  const installed = tempDir(t);
-  execFileSync('tar', ['-xzf', path.join(out, `dsh-plugin-wishplay-${pkg.version}.tgz`), '-C', installed]);
+  const installed = path.join(out, 'dsh-installed');
+  fs.mkdirSync(installed, { recursive: true });
+  // 用相对路径调用 tar，避免 Windows 上的 GNU tar 把 C:\ 当成远程主机名
+  execFileSync('tar', ['-xzf', `dsh-plugin-wishplay-${pkg.version}.tgz`, '-C', 'dsh-installed'], { cwd: out });
   const dir = path.join(installed, 'package');
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
   assert.equal(manifest.version, pkg.version);
