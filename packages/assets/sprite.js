@@ -155,20 +155,88 @@ export function makeSprite({ dir, file, palette, frames, scale = 1, spacing = 0,
   };
 }
 
-// 用断网无头浏览器的离屏画布，给图块表放大并标上编号
-export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = tileWidth, start = 0, scale = 4, out } = {}) {
+// 挑基准值：出现次数最多的值（至少 2 次）优先；否则 2 帧时取第 1 帧，3 帧以上取中位数
+function referenceOf(values) {
+  if (!values.length) return null;
+  const counts = new Map();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  if (ranked[0][1] >= 2 && (ranked.length === 1 || ranked[0][1] > ranked[1][1])) return ranked[0][0];
+  if (values.length === 2) return values[0];
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(1));
+}
+
+function round1(n) {
+  return Number(n.toFixed(1));
+}
+
+function analyzeAnimation(anim, metricsMap) {
+  const frames = anim.frames.map((frame, index) => {
+    const m = metricsMap.get(frame);
+    return { index, frame, ...m };
+  });
+  const solid = frames.filter(f => !f.empty);
+  const refBottom = referenceOf(solid.map(f => f.bottom));
+  const refHeight = referenceOf(solid.map(f => f.height));
+  const refOffsetX = referenceOf(solid.map(f => f.offsetX));
+  const hints = [];
+
+  for (const f of frames) {
+    const tag = `第 ${f.index + 1} 帧（#${f.frame}）`;
+    if (f.empty) {
+      hints.push(`${tag}是空白帧`);
+      continue;
+    }
+    const diffBottom = round1(f.bottom - refBottom);
+    if (Math.abs(diffBottom) >= 1) {
+      hints.push(`${tag}脚底${diffBottom < 0 ? '偏高' : '偏低'} ${Math.abs(diffBottom)} 像素（底边 ${f.bottom}，参考 ${refBottom}）`);
+    }
+    const diffHeight = round1(f.height - refHeight);
+    if (Math.abs(diffHeight) >= 2) {
+      hints.push(`${tag}高度${diffHeight > 0 ? '偏高' : '偏矮'} ${Math.abs(diffHeight)} 像素（高度 ${f.height}，参考 ${refHeight}）`);
+    }
+    const diffX = round1(f.offsetX - refOffsetX);
+    if (Math.abs(diffX) >= 2) {
+      hints.push(`${tag}左右偏移差 ${diffX > 0 ? '+' : ''}${diffX} 像素（偏移 ${f.offsetX}，参考 ${refOffsetX}）`);
+    }
+    if (f.semiTransparent > 0) {
+      hints.push(`${tag}有 ${f.semiTransparent} 个半透明像素`);
+    }
+  }
+  return {
+    name: anim.name,
+    reference: { bottom: refBottom, height: refHeight, offsetX: refOffsetX },
+    frames,
+    hints
+  };
+}
+
+// 用断网无头浏览器的离屏画布，给图块表放大并标上编号；传入 animations 时同步做动作帧测量并生成带共同脚底参考线的连续帧预览图（不改原图）
+export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = tileWidth, start = 0, scale = 4, animations, out } = {}) {
   if (!Number.isInteger(tileWidth) || tileWidth < 1 || tileWidth > 512) throw Error('tileWidth 必须是 1 到 512 之间的整数');
   if (!Number.isInteger(tileHeight) || tileHeight < 1 || tileHeight > 512) throw Error('tileHeight 必须是 1 到 512 之间的整数');
   if (!Number.isInteger(scale) || scale < 1 || scale > 10) throw Error('scale 必须是 1 到 10 之间的整数');
+  if (animations !== undefined) {
+    if (!Array.isArray(animations)) throw Error('animations 必须是动作数组');
+    for (const anim of animations) {
+      if (!anim || typeof anim.name !== 'string' || !anim.name.trim()) throw Error('每个动作都要写名称 name');
+      if (!Array.isArray(anim.frames) || !anim.frames.length || anim.frames.some(n => !Number.isInteger(n))) {
+        throw Error(`动作 ${anim.name} 的 frames 必须是至少包含 1 个整数编号的数组`);
+      }
+    }
+  }
+
   const source = resolveInside(dir, file, { mustExist: true });
   const ext = path.extname(source.full).slice(1).toLowerCase();
   const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : 'image/png';
   const dataUrl = `data:${mime};base64,${fs.readFileSync(source.full).toString('base64')}`;
 
-  const result = await openBrowser(async browser => {
+  const raw = await openBrowser(async browser => {
     try {
       const page = await browser.newPage();
-      return await page.evaluate(async ({ dataUrl, tileWidth, tileHeight, start, scale }) => {
+      const first = await page.evaluate(async ({ dataUrl, tileWidth, tileHeight, start, scale }) => {
         const img = new Image();
         img.src = dataUrl;
         await img.decode();
@@ -199,15 +267,47 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
         ctx.textBaseline = 'top';
 
         const nonEmpty = [];
+        const metrics = [];
+        const halfW = (tileWidth - 1) / 2;
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
             const id = start + r * cols + c;
             const pixels = pctx.getImageData(c * tileWidth, r * tileHeight, tileWidth, tileHeight).data;
-            let visible = false;
-            for (let i = 3; i < pixels.length; i += 4) {
-              if (pixels[i] > 0) { visible = true; break; }
+            let minX = tileWidth, maxX = -1, minY = tileHeight, maxY = -1;
+            let semiTransparent = 0;
+            for (let y = 0; y < tileHeight; y++) {
+              for (let x = 0; x < tileWidth; x++) {
+                const alpha = pixels[(y * tileWidth + x) * 4 + 3];
+                if (alpha > 0) {
+                  if (x < minX) minX = x;
+                  if (x > maxX) maxX = x;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                  if (alpha < 255) semiTransparent += 1;
+                }
+              }
             }
+            const visible = maxX >= 0;
             if (visible) nonEmpty.push(id);
+            metrics.push(visible ? {
+              id,
+              col: c,
+              row: r,
+              empty: false,
+              bottom: maxY + 1,
+              height: maxY - minY + 1,
+              offsetX: Number((((minX + maxX) / 2) - halfW).toFixed(1)),
+              semiTransparent
+            } : {
+              id,
+              col: c,
+              row: r,
+              empty: true,
+              bottom: null,
+              height: 0,
+              offsetX: null,
+              semiTransparent: 0
+            });
             const x = gap + c * (cellW + gap);
             const y = gap + r * (cellH + padTop + gap);
             ctx.fillStyle = visible ? '#1f2924' : '#2b3631';
@@ -224,9 +324,90 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
           rows,
           total: cols * rows,
           nonEmpty,
+          metrics,
           png: canvas.toDataURL('image/png').split(',')[1]
         };
       }, { dataUrl, tileWidth, tileHeight, start, scale });
+
+      // 校验动作帧编号并做统计分析
+      let analyzed = null;
+      let previewPng = null;
+      if (animations?.length) {
+        const metricsMap = new Map(first.metrics.map(m => [m.id, m]));
+        const maxId = start + first.total - 1;
+        for (const anim of animations) {
+          for (const id of anim.frames) {
+            if (!metricsMap.has(id)) throw Error(`动作 ${anim.name} 里的帧 ${id} 超出范围（${start} 到 ${maxId}）`);
+          }
+        }
+        analyzed = animations.map(anim => analyzeAnimation(anim, metricsMap));
+
+        // 按格子原位排成一行，画共同脚底参考线，不自动对齐，免得把抖动藏起来
+        const rowsSpec = analyzed.map(({ name, reference, frames }) => ({
+          name,
+          refBottom: reference.bottom,
+          frames: frames.map(({ frame, col, row, empty }) => ({ frame, col, row, empty }))
+        }));
+        previewPng = await page.evaluate(async ({ dataUrl, tileWidth, tileHeight, scale, rowsSpec }) => {
+          const img = new Image();
+          img.src = dataUrl;
+          await img.decode();
+          const cellW = tileWidth * scale;
+          const cellH = tileHeight * scale;
+          const gap = 8;
+          const labelH = 22;
+          const frameTagH = 16;
+          const maxCols = Math.max(...rowsSpec.map(r => r.frames.length));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.min(4096, gap + maxCols * (cellW + gap));
+          canvas.height = Math.min(4096, gap + rowsSpec.length * (labelH + frameTagH + cellH + gap * 2));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#24292f';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.imageSmoothingEnabled = false;
+
+          let y = gap;
+          for (const row of rowsSpec) {
+            ctx.fillStyle = '#f0f6fc';
+            ctx.font = 'bold 13px sans-serif';
+            ctx.textBaseline = 'top';
+            ctx.fillText(`${row.name}${row.refBottom !== null ? `（参考脚底 y=${row.refBottom}）` : '（全部空白）'}`, gap, y);
+            y += labelH;
+
+            const rowTop = y + frameTagH;
+            ctx.font = 'bold 11px monospace';
+            for (let i = 0; i < row.frames.length; i++) {
+              const f = row.frames[i];
+              const x = gap + i * (cellW + gap);
+              ctx.fillStyle = f.empty ? '#30363d' : '#161b22';
+              ctx.fillRect(x, rowTop, cellW, cellH);
+              ctx.strokeStyle = '#3b434b';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(x + 0.5, rowTop + 0.5, cellW - 1, cellH - 1);
+              ctx.drawImage(img, f.col * tileWidth, f.row * tileHeight, tileWidth, tileHeight, x, rowTop, cellW, cellH);
+              ctx.fillStyle = f.empty ? '#8b949e' : '#c9d1d9';
+              ctx.fillText(f.empty ? `#${f.frame} 空` : `#${f.frame}`, x + 2, y + 2);
+            }
+
+            // 贯穿整行的共同脚底参考线
+            if (row.refBottom !== null) {
+              const lineY = rowTop + row.refBottom * scale - 0.5;
+              ctx.save();
+              ctx.strokeStyle = 'rgba(255, 85, 85, 0.9)';
+              ctx.lineWidth = 1;
+              ctx.setLineDash([4, 3]);
+              ctx.beginPath();
+              ctx.moveTo(gap, lineY);
+              ctx.lineTo(gap + row.frames.length * (cellW + gap) - gap, lineY);
+              ctx.stroke();
+              ctx.restore();
+            }
+            y = rowTop + cellH + gap * 2;
+          }
+          return canvas.toDataURL('image/png').split(',')[1];
+        }, { dataUrl, tileWidth, tileHeight, scale, rowsSpec });
+      }
+      return { ...first, analyzed, previewPng };
     } finally {
       await browser.close();
     }
@@ -234,19 +415,52 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
 
   const outFile = out ? path.resolve(out) : path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-sprite-')), 'index.png');
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  fs.writeFileSync(outFile, Buffer.from(result.png, 'base64'));
+  fs.writeFileSync(outFile, Buffer.from(raw.png, 'base64'));
+
+  let previewFile = null;
+  if (raw.previewPng) {
+    const parsed = path.parse(outFile);
+    previewFile = path.join(parsed.dir, `${parsed.name}-animations.png`);
+    fs.writeFileSync(previewFile, Buffer.from(raw.previewPng, 'base64'));
+  }
+
   return {
     file: source.rel,
-    width: result.width,
-    height: result.height,
+    width: raw.width,
+    height: raw.height,
     tileWidth,
     tileHeight,
-    cols: result.cols,
-    rows: result.rows,
-    total: result.total,
-    nonEmpty: result.nonEmpty,
-    outFile
+    cols: raw.cols,
+    rows: raw.rows,
+    total: raw.total,
+    nonEmpty: raw.nonEmpty,
+    outFile,
+    ...(raw.analyzed && { animations: raw.analyzed, previewFile })
   };
+}
+
+export function describeSpriteInspect(res) {
+  const lines = [
+    `图块表 ${res.file}（${res.width}×${res.height}）：按 ${res.tileWidth}×${res.tileHeight} 切成 ${res.cols}×${res.rows} 共 ${res.total} 格，其中 ${res.nonEmpty.length} 格有画面。`,
+    `索引图在 ${res.outFile}`
+  ];
+  if (res.animations?.length) {
+    lines.push(`动作连续帧预览在 ${res.previewFile}（按格子原位排列，红线为参考脚底，仅作提示不算失败）`);
+    for (const anim of res.animations) {
+      lines.push(`动作 ${anim.name}（参考脚底 ${anim.reference.bottom ?? '-'}，高度 ${anim.reference.height ?? '-'}，左右偏移 ${anim.reference.offsetX ?? '-'}）：`);
+      for (const f of anim.frames) {
+        lines.push(f.empty
+          ? `    第 ${f.index + 1} 帧（#${f.frame}）：空白帧`
+          : `    第 ${f.index + 1} 帧（#${f.frame}）：脚底 ${f.bottom}，高度 ${f.height}，左右偏移 ${f.offsetX}，半透明像素 ${f.semiTransparent}`);
+      }
+      if (anim.hints.length) {
+        for (const hint of anim.hints) lines.push(`    提示：${hint}`);
+      } else {
+        lines.push('    没有发现对齐或半透明异常。');
+      }
+    }
+  }
+  return lines.join('\n');
 }
 
 // 把多张截图拼成一张带编号和标题的网格图（JPEG），方便智能体一次看全或发给手机用户

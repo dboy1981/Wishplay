@@ -16,7 +16,7 @@
       "description": "Generate a deterministic 16-bit WAV sound effect offline using jsfxr presets and parameters, and save it inside the game folder. Automatically updates credits.json when present."
     },
     "sprite_inspect": {
-      "description": "Inspect a sprite sheet or tileset in the game folder by rendering an enlarged, numbered index image and reporting non-empty tile IDs."
+      "description": "Inspect a sprite sheet or tileset in the game folder by rendering an enlarged, numbered index image and reporting non-empty tile IDs. Pass animations to measure per-frame foot baseline, height, horizontal offset, semi-transparent pixels and blank frames, returning a side-by-side strip preview with a shared baseline (read-only hints, never modifies the source image)."
     },
     "sprite_make": {
       "description": "Generate a single-frame or multi-frame RGBA PNG sprite sheet offline from a color palette and character grid, saving it inside the game folder and optionally updating credits.json."

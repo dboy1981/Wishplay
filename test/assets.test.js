@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { makeSound, presetNames } from '../packages/assets/sound.js';
-import { inspectSprite, makeSprite } from '../packages/assets/sprite.js';
+import { describeSpriteInspect, inspectSprite, makeSprite } from '../packages/assets/sprite.js';
 import { entryPath } from '../packages/formats/index.js';
 import { describeFork, describeSearch, loadLibrary, prepareFork, searchLibrary } from '../packages/registry/library.js';
 import { change, readJson, tempDir } from './helpers.js';
@@ -86,6 +86,73 @@ test('sprite_make 与 sprite_inspect：离线生成多帧 PNG 精灵表，并生
   assert.throws(() => makeSprite({ dir, file: 'a.png', palette: {}, frames: ['Z'] }), /调色板里没有定义/);
   assert.throws(() => makeSprite({ dir, file: 'a.png', palette: { X: '#fff' }, frames: [['XX', 'X']] }), /宽度不对/);
   await assert.rejects(inspectSprite({ dir, file: '../hero.png' }), /路径必须是游戏目录里的相对路径/);
+});
+
+test('sprite_inspect 动作帧检查：对齐组无提示、错开 2 像素准确指明、跳跃有提示但不算失败、原图逐字节不变', { timeout: 60_000 }, async t => {
+  const dir = tempDir(t);
+  // 8 帧 8x8 精灵表：
+  // 0,1,2：脚底对齐（bottom=8，高度=4，居中，无半透明）
+  // 3：故意上浮 2 像素（bottom=6，高度=4）
+  // 4：跳跃高点（bottom=4，高度=4）
+  // 5：含半透明像素（2 个半透明像素，bottom=8，高度=4）
+  // 6：空白帧
+  const frameAt = (top, ch = 'A') => Array.from({ length: 8 }, (_, y) => (y >= top && y < top + 4 ? `..${ch}${ch}${ch}${ch}..` : '........'));
+  const semiFrame = Array.from({ length: 8 }, (_, y) => (y === 4 ? '..SAAA..' : y === 5 ? '..AAAS..' : y >= 4 ? '..AAAA..' : '........'));
+  const blankFrame = Array(8).fill('........');
+
+  const made = makeSprite({
+    dir,
+    file: 'assets/char.png',
+    palette: { '.': 'transparent', A: '#3366ff', S: '#3366ff80' },
+    frames: [frameAt(4), frameAt(4), frameAt(4), frameAt(2), frameAt(0), semiFrame, blankFrame],
+    scale: 1
+  });
+  const beforeBytes = fs.readFileSync(made.file);
+
+  const out = path.join(tempDir(t), 'char-index.png');
+  const res = await inspectSprite({
+    dir,
+    file: 'assets/char.png',
+    tileWidth: 8,
+    tileHeight: 8,
+    scale: 3,
+    out,
+    animations: [
+      { name: 'walk_ok', frames: [0, 1, 2] },
+      { name: 'walk_bad', frames: [0, 1, 3, 2] },
+      { name: 'jump', frames: [0, 3, 4, 0] },
+      { name: 'fx_and_blank', frames: [0, 5, 6] }
+    ]
+  });
+
+  // 原图逐字节完全一致
+  assert.deepEqual(fs.readFileSync(made.file), beforeBytes);
+  // 生成了连续帧预览图
+  assert.ok(res.previewFile && fs.existsSync(res.previewFile));
+  assert.equal(fs.readFileSync(res.previewFile).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+
+  const byName = Object.fromEntries(res.animations.map(a => [a.name, a]));
+  // 1) 脚底对齐组：没有任何提示
+  assert.deepEqual(byName.walk_ok.hints, []);
+  // 2) 错开 2 像素组：准确指出第 3 帧（#3）脚底偏高 2 像素
+  assert.equal(byName.walk_bad.hints.length, 1);
+  assert.match(byName.walk_bad.hints[0], /第 3 帧（#3）脚底偏高 2 像素/);
+  // 3) 跳跃动作：有脚底变化提示，但正常返回不算失败
+  assert.ok(byName.jump.hints.some(h => /第 2 帧（#3）脚底偏高 2 像素/.test(h)));
+  assert.ok(byName.jump.hints.some(h => /第 3 帧（#4）脚底偏高 4 像素/.test(h)));
+  // 4) 半透明像素与空白帧分别标明
+  assert.ok(byName.fx_and_blank.hints.some(h => /第 2 帧（#5）有 2 个半透明像素/.test(h)));
+  assert.ok(byName.fx_and_blank.hints.some(h => /第 3 帧（#6）是空白帧/.test(h)));
+
+  const summary = describeSpriteInspect(res);
+  assert.match(summary, /动作连续帧预览在 .*仅作提示不算失败/);
+  assert.match(summary, /动作 walk_ok[\s\S]*没有发现对齐或半透明异常/);
+
+  // 帧编号越界时报错
+  await assert.rejects(
+    inspectSprite({ dir, file: 'assets/char.png', tileWidth: 8, animations: [{ name: 'bad', frames: [99] }] }),
+    /动作 bad 里的帧 99 超出范围/
+  );
 });
 
 test('library_search 与 prepareFork：按关键词与设备检索，安全生成锁定提交的 Fork 命令，拦截已下架', async t => {

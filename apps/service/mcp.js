@@ -6,7 +6,7 @@ import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/s
 import { z } from 'zod';
 import pkg from '../../package.json' with { type: 'json' };
 import { makeSound, presetNames } from '../../packages/assets/sound.js';
-import { inspectSprite, makeSprite } from '../../packages/assets/sprite.js';
+import { describeSpriteInspect, inspectSprite, makeSprite } from '../../packages/assets/sprite.js';
 import { checkGame, describeReport } from '../../packages/checks/index.js';
 import { playtestFormat } from '../../packages/formats/index.js';
 import { createGame, previewGame, templates } from '../../packages/projects/index.js';
@@ -137,25 +137,27 @@ function createServer(pictures) {
   });
 
   server.registerTool('sprite_inspect', {
-    title: '查看图块编号表',
-    description: '把游戏目录里的精灵表或图块表按格子放大并标上编号，返回带编号的索引图和非空图块列表，方便准确挑选图块编号，不用临时写脚本。',
+    title: '查看图块编号表与动作帧',
+    description: '把游戏目录里的精灵表或图块表按格子放大并标上编号，返回带编号的索引图和非空图块列表。传 animations 时还会逐帧测量每个动作的脚底位置、高度、左右偏移、半透明像素和空白帧，输出带共同脚底参考线的连续帧预览图（不改原图、不自动对齐，结果只作提示不算失败）。',
     inputSchema: z.object({
       dir: gameDir,
       file: z.string().describe('精灵图在游戏目录里的相对路径，例如 assets/town.png'),
       tileWidth: z.number().int().min(1).max(512).default(16).describe('单个图块的像素宽，默认 16'),
       tileHeight: z.number().int().min(1).max(512).optional().describe('单个图块的像素高，默认和 tileWidth 相同'),
       start: z.number().int().min(0).default(0).describe('第一个图块的起始编号，默认 0'),
-      scale: z.number().int().min(1).max(10).default(4).describe('放大倍数，默认 4')
+      scale: z.number().int().min(1).max(10).default(4).describe('放大倍数，默认 4'),
+      animations: z.array(z.object({
+        name: z.string().min(1).describe('动作名称，例如 walk、jump、attack'),
+        frames: z.array(z.number().int()).min(1).describe('按播放顺序排列的帧编号列表')
+      })).optional().describe('可选，传入动作列表则逐帧测量脚底、高度、左右偏移和半透明像素，并生成带共同脚底参考线的连续帧预览图')
     }),
     annotations: { readOnlyHint: true, openWorldHint: false }
   }, async ({ dir, ...options }, context) => {
     const res = await reportWhile(context, () => inspectSprite({ dir, ...options }));
     return {
       content: [
-        {
-          type: 'text',
-          text: `图块表 ${res.file}（${res.width}×${res.height}）：按 ${res.tileWidth}×${res.tileHeight} 切成 ${res.cols}×${res.rows} 共 ${res.total} 格，其中 ${res.nonEmpty.length} 格有画面。\n索引图在 ${res.outFile}`
-        },
+        { type: 'text', text: describeSpriteInspect(res) },
+        ...res.previewFile ? [{ type: 'image', data: fs.readFileSync(res.previewFile, 'base64'), mimeType: 'image/png' }] : [],
         { type: 'image', data: fs.readFileSync(res.outFile, 'base64'), mimeType: 'image/png' }
       ]
     };

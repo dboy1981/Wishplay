@@ -17,8 +17,8 @@ wishplay playtest <游戏目录> [--json] 照 tests/playtest.json 里的步骤�
     [--layout] [--sheet]             顺带检查文字和按钮是否出界重叠 / 把多张截图拼成一张
 wishplay sound <游戏目录> <相对路径.wav> 生成可复现的 16-bit WAV 音效，有 credits.json 自动登记
     [--preset pickup|jump|...] [--seed 1]
-wishplay sprite inspect <游戏目录> <图块相对路径> 给图块表放大标号，输出索引图
-    [--tile 16] [--scale 4] [--start 0] [--out 输出.png]
+wishplay sprite inspect <游戏目录> <图块相对路径> 给图块表放大标号，输出索引图；加 --anim 顺带做动作帧检查
+    [--tile 16] [--scale 4] [--start 0] [--anim walk:0,1,2,3;jump:4,5] [--out 输出.png] [--json]
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
 wishplay prepare <游戏目录>          准备发布：列出会公开的内容和要运行的命令，不会自己公开
     --repo 作者/仓库 --tag v1.0.0    发布到哪个 GitHub 仓库，和版本号。发布完再来一次，就准备登记
@@ -80,10 +80,15 @@ const commands = {
     const res = makeSound({ dir, file, ...(preset && { preset }), ...(seed !== undefined && { seed: Number(seed) }) });
     console.log(`已生成 ${res.file}（${res.preset}，seed=${res.seed}，${res.durationMs} ms，${res.bytes} 字节）${res.creditUpdated ? '，已登记到 credits.json' : ''}`);
   },
-  async sprite({ tile, scale, start, out }, action, dir, file) {
+  async sprite({ tile, scale, start, anim, out, json }, action, dir, file) {
     if (action !== 'inspect' || !dir || !file) throw Error(usage);
-    const { inspectSprite } = await import('../packages/assets/sprite.js');
+    const { describeSpriteInspect, inspectSprite } = await import('../packages/assets/sprite.js');
     const [w, h] = (tile ?? '16').split('x').map(Number);
+    const animations = anim ? anim.split(';').map(part => part.trim()).filter(Boolean).map(spec => {
+      const [name, list] = spec.split(':');
+      const frames = (list ?? '').split(',').map(s => s.trim()).filter(Boolean).map(Number);
+      return { name: name?.trim(), frames };
+    }) : undefined;
     const res = await inspectSprite({
       dir,
       file,
@@ -91,9 +96,10 @@ const commands = {
       tileHeight: h || w,
       ...(scale !== undefined && { scale: Number(scale) }),
       ...(start !== undefined && { start: Number(start) }),
+      ...(animations?.length && { animations }),
       ...(out && { out })
     });
-    console.log(`图块表 ${res.file}（${res.width}×${res.height}）：${res.cols}×${res.rows} 共 ${res.total} 格，有画面 ${res.nonEmpty.length} 格。\n索引图：${res.outFile}`);
+    console.log(json ? JSON.stringify(res, null, 2) : describeSpriteInspect(res));
   },
   async check({ json }, dir) {
     if (!dir) throw Error(usage);
@@ -206,6 +212,7 @@ try {
       tile: { type: 'string' },
       scale: { type: 'string' },
       start: { type: 'string' },
+      anim: { type: 'string' },
       source: { type: 'string' },
       device: { type: 'string' },
       online: { type: 'boolean' },
