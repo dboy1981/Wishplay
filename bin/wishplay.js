@@ -34,7 +34,7 @@ wishplay entry <作者/仓库>           从 GitHub 上已经公开的版本生�
     [--out 登记库目录]               写进登记库，不加就直接显示
 wishplay entry <条目.json>           按已有的条目重新生成
 wishplay refresh <登记库目录>        复查登记库里已收录游戏的新版本或失效状态
-    [--only 作者/仓库] [--write] [--json]
+    [--only 作者/仓库] [--write] [--out 报告.json] [--json]
 wishplay scan                        从 GitHub 搜索候选开源游戏并批量跑检查
     [--registry 登记库目录] [--out 输出目录] [--limit 数量] [--topics 列表] [--since 日期] [--json]
 wishplay upstreams                   列出已登记的开源工具和锁定的版本
@@ -152,11 +152,16 @@ const commands = {
     fs.writeFileSync(file, formatEntry(entry));
     console.log(`已写入 ${file}`);
   },
-  async refresh({ only, write, json }, dir) {
+  async refresh({ only, write, out, json }, dir) {
     if (!dir) throw Error(usage);
     const { describeRefresh, refreshRegistry } = await import('../packages/registry/refresh.js');
     const { createGitHub, localToken } = await import('../packages/registry/github.js');
     const report = await refreshRegistry(dir, createGitHub({ token: localToken() }), { only, write });
+    if (out) {
+      const dest = path.resolve(out);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, `${JSON.stringify(report, null, 2)}\n`);
+    }
     console.log(json ? JSON.stringify(report, null, 2) : describeRefresh(report));
     if (report.failed) process.exitCode = 1;
   },

@@ -43,7 +43,7 @@ npm start
 | `npm start -- check test/fixtures/game-ok` | 检查一个游戏目录，这里用的是自带样本 |
 | `npm start -- prepare ../my-game --repo 作者/仓库 --tag v1.0.0` | 准备发布到 GitHub（带构建步骤的项目可加 `--dist dist`） |
 | `npm start -- entry 作者/仓库` | 下载 GitHub 上已经公开的游戏，检查后生成登记条目（支持 `--branch` 和 `docs/`） |
-| `npm start -- refresh 登记库目录` | 复查登记库中已收录游戏的新版本或失效状态（加 `--write` 写回） |
+| `npm start -- refresh 登记库目录` | 复查登记库中已收录游戏的新版本或失效状态（支持 `--out 报告.json`、`--write`） |
 | `npm start -- scan --registry 登记库目录` | 从 GitHub 搜索候选开源游戏并批量跑登记检查 |
 | `npm start -- library search 像素 --online` | 搜索如意资源库；`library fork 作者/仓库 目标目录` 准备克隆命令 |
 | `npm run site -- preview 登记库目录` | 生成展示资源库的网站，在本机打开看。登记库要先克隆到电脑上 |

@@ -445,6 +445,62 @@ test('复查登记库：发现新版本与失效仓库，默认只读，加 writ
   assert.equal(second.unavailable, 1);
   assert.equal(JSON.parse(fs.readFileSync(keepFile, 'utf8')).release.tag, 'v1.1');
   assert.equal(JSON.parse(fs.readFileSync(goneFile, 'utf8')).status, 'unavailable');
+
+  // 命令行支持 --out 输出复查 JSON 报告
+  const reportFile = path.join(tempDir(t), 'out', 'refresh.json');
+  const cli = await runNode(['bin/wishplay.js', 'refresh', dir, '--out', reportFile], await hub.env(t));
+  assert.equal(cli.status, 0, cli.stderr);
+  const saved = JSON.parse(fs.readFileSync(reportFile, 'utf8'));
+  assert.equal(saved.checked, 1);
+  assert.equal(saved.unchanged, 1);
+});
+
+test('复查登记库守卫：拦截新增外部请求、许可证变更与网页版退化', { timeout: 60_000 }, async t => {
+  const hub = fakeGitHub(t);
+  const github = createGitHub(hub);
+  const { 'index.html': page, 'game.js': script, LICENSE } = goodFiles;
+  const dir = tempDir(t);
+
+  // 1. 新增外部请求
+  const netRepo = hub.repo('alice/net-game', { LICENSE, 'index.html': page, 'game.js': script });
+  const netBuilt = await buildEntry({ id: 'alice/net-game', status: 'indexed', release: {}, authored: { title: { zh: '网游测试' }, summary: { zh: '说明' }, tags: ['动作'] } }, github);
+  assert.ok(netBuilt.entry);
+  const netFile = path.join(dir, entryPath('alice/net-game'));
+  fs.mkdirSync(path.dirname(netFile), { recursive: true });
+  fs.writeFileSync(netFile, formatEntry(netBuilt.entry));
+  netRepo.commit({ 'game.js': `${script}\nfetch('https://cdn.example/track.js').catch(() => {});` });
+
+  // 2. 许可证变更（MIT -> GPL-3.0）
+  const licRepo = hub.repo('alice/lic-game', { LICENSE, 'index.html': page, 'game.js': script });
+  const licBuilt = await buildEntry({ id: 'alice/lic-game', status: 'indexed', release: {}, authored: { title: { zh: '许可测试' }, summary: { zh: '说明' }, tags: ['动作'] } }, github);
+  assert.ok(licBuilt.entry);
+  const licFile = path.join(dir, entryPath('alice/lic-game'));
+  fs.mkdirSync(path.dirname(licFile), { recursive: true });
+  fs.writeFileSync(licFile, formatEntry(licBuilt.entry));
+  licRepo.license = 'GPL-3.0';
+  licRepo.commit({ LICENSE: 'GNU GENERAL PUBLIC LICENSE Version 3' });
+
+  // 3. 网页版退化（原本 sameAsRelease: true，新版本网页未同步）
+  const webRepo = hub.repo('alice/web-game', { LICENSE, 'index.html': page, 'game.js': script });
+  webRepo.pages = { 'index.html': page, 'game.js': script };
+  const webBuilt = await buildEntry({ id: 'alice/web-game', status: 'indexed', release: {}, authored: { title: { zh: '网页测试' }, summary: { zh: '说明' }, tags: ['动作'] } }, github);
+  assert.equal(webBuilt.entry?.web?.sameAsRelease, true);
+  const webFile = path.join(dir, entryPath('alice/web-game'));
+  fs.mkdirSync(path.dirname(webFile), { recursive: true });
+  fs.writeFileSync(webFile, formatEntry(webBuilt.entry));
+  webRepo.commit({ 'game.js': `${script}\n// unpushed to pages` });
+
+  const report = await refreshRegistry(dir, github, { write: true });
+  assert.equal(report.failed, 3);
+  assert.equal(report.updated, 0);
+  const byId = Object.fromEntries(report.results.map(r => [r.id, r]));
+  assert.match(byId['alice/net-game'].problems.join('；'), /新增了外部请求：cdn\.example/);
+  assert.match(byId['alice/lic-game'].problems.join('；'), /许可证从 MIT 变更为 GPL-3\.0/);
+  assert.match(byId['alice/web-game'].problems.join('；'), /无法继续在线试玩/);
+  // 任何退化都不会改写原条目
+  assert.equal(JSON.parse(fs.readFileSync(netFile, 'utf8')).release.commit, netBuilt.entry.release.commit);
+  assert.equal(JSON.parse(fs.readFileSync(licFile, 'utf8')).release.commit, licBuilt.entry.release.commit);
+  assert.equal(JSON.parse(fs.readFileSync(webFile, 'utf8')).release.commit, webBuilt.entry.release.commit);
 });
 
 test('候选筛选：跳过已收录、已下架与关键词排除的仓库，输出 result.jsonl 和候选条目', async t => {

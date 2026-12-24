@@ -92,12 +92,16 @@ test('Cindy 插件：五个工具都能用，文字和画面都交回去', { tim
   assert.match((await call('preview', { dir: game }, { workdir })).result.text, /^右侧栏没有打开：太快了。/);
 
   const played = await call('playtest', { dir: goodGame, screen: 'phone', steps: [{ shot: '一' }, { shot: '二' }, { shot: '三' }] });
+  assert.equal(played.ok, true, played.message);
   assert.match(played.result.text, /^✓ 试玩（手机竖着拿）：3 步都做完了\n[^]*图片太多，下面只附最后 2 张，其他的看文件。$/);
   assert.deepEqual(Array.from(played.images, ({ data }) => Buffer.from(data, 'base64').subarray(0, 2).toString('hex')), ['ffd8', 'ffd8']);
   fs.rmSync(played.result.text.match(/截图在 (.*)/)[1], { recursive: true, force: true, maxRetries: 3 });
 
-  assert.match((await call('publish_check', { dir: goodGame })).result.text, /9 项检查全部通过。$/);
+  const checked = await call('publish_check', { dir: goodGame });
+  assert.equal(checked.ok, true, checked.message);
+  assert.match(checked.result.text, /9 项检查全部通过。$/);
   const prepared = await call('publish_prepare', { dir: copyGame(t, game => { game.publishers = ['lamp']; }), repo: 'lamp/lamp-game', tag: 'v1.0.0' });
+  assert.equal(prepared.ok, true, prepared.message);
   assert.match(prepared.result.text, /^lamp\/lamp-game v1\.0\.0 备好了，还没有公开任何东西。/);
   assert.equal(prepared.images.length, 1);
   fs.rmSync(path.dirname(prepared.result.text.match(/同意以后，到 (.*) 里/)[1]), { recursive: true, force: true, maxRetries: 3 });

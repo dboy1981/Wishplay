@@ -30,7 +30,7 @@
 没有安装和构建。但 `index.html` 不能双击打开，要经过本机的网页服务器。有 Wishplay 就用它的两个工具：
 
 - `preview`，命令是 `wishplay preview .`：在浏览器里打开，改了代码页面会自己刷新。
-- `playtest`，命令是 `wishplay playtest .`：照 `tests/playtest.json` 里的步骤，用键盘和触屏各玩一段，带回截图、报错和游戏状态。每改好一处就试一遍，截图也要看，没有报错不等于画面是对的。
+- `playtest`，命令是 `wishplay playtest .`：照 `tests/playtest.json` 里的步骤，用键盘和触屏各玩一段，带回截图、报错和游戏状态。加 `--layout` 可同时检查文字和按钮是否出界或重叠，加 `--sheet` 可把多张截图拼成一张。每改好一处就试一遍，截图也要看，没有报错不等于画面是对的。
 
 没有 Wishplay 就用 `python3 -m http.server 8000`，改完自己刷新。
 
@@ -42,7 +42,7 @@
 { "run": "const bot = await import('./tests/bot.js'); bot.play()", "until": "state.done", "seconds": 120 }
 ```
 
-脚本看 `window.__GAME__.state()` 决定怎么走，按键用 `dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }))`，松开是 `keyup`。不要直接改游戏里的数值，那样试不出操作有没有坏。
+脚本看 `window.__GAME__.state()` 决定怎么走，每隔 50–150 毫秒再决策一次以模拟人的反应，按键用 `dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }))`，松开是 `keyup`。不要直接改游戏里的数值，那样试不出操作有没有坏。
 
 ## 常见的改法
 

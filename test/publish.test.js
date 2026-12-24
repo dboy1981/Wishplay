@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { entryPath } from '../packages/formats/index.js';
 import { describePublish, preparePublish } from '../packages/projects/publish.js';
+import { buildEntry, formatEntry } from '../packages/registry/entry.js';
 import { createGitHub } from '../packages/registry/github.js';
+import { loadLibrary, prepareFork, searchLibrary } from '../packages/registry/library.js';
 import { readyToPublish } from './fake-github.js';
-import { runNode } from './helpers.js';
+import { goodGame, runNode, tempDir } from './helpers.js';
 
 test('更新已有的仓库：接在线上的内容后面，中途断了只给剩下的命令', { timeout: 120_000 }, async t => {
   const { hub, dir, prepare, run, leftovers } = readyToPublish(t, { edit: game => { game.entry = 'play/index.html'; } });
@@ -106,5 +109,52 @@ test('带构建步骤的项目（--dist）：主分支留源码，发布包和�
 
   // 二次调用，验证构建产物发布的版本也能顺利准备登记条目
   const regPlan = await prepare({ tag: 'v1.0.0', dist: 'dist' });
+  assert.match(describePublish(regPlan), /登记条目也备好了/);
+});
+
+test('搜库 → Fork → 改版 → 重新准备发布闭环', { timeout: 120_000 }, async t => {
+  const { hub, github, run } = readyToPublish(t);
+  const goodFiles = Object.fromEntries(['index.html', 'game.js', 'game.json', 'LICENSE'].map(f => [f, fs.readFileSync(path.join(goodGame, f), 'utf8')]));
+  // 1. 准备一个已收录在本地登记库里的开源游戏
+  const originGame = JSON.parse(goodFiles['game.json']);
+  originGame.title = { zh: '星灯原版', en: 'Star Lamp' };
+  originGame.publishers = ['origin'];
+  const originRepo = hub.repo('origin/star-lamp', { ...goodFiles, 'game.json': JSON.stringify(originGame, null, 2) });
+  originRepo.pages = { 'index.html': goodFiles['index.html'], 'game.js': goodFiles['game.js'] };
+  const built = await buildEntry({ id: 'origin/star-lamp', status: 'listed', release: {} }, github);
+  assert.equal(built.entry?.web?.sameAsRelease, true);
+
+  const registryDir = tempDir(t);
+  const entryFile = path.join(registryDir, entryPath('origin/star-lamp'));
+  fs.mkdirSync(path.dirname(entryFile), { recursive: true });
+  fs.writeFileSync(entryFile, formatEntry(built.entry));
+
+  // 2. 搜库并准备 Fork 命令
+  const { games, blockedIds } = await loadLibrary({ source: registryDir });
+  const found = searchLibrary(games, { query: '星灯', onlineOnly: true });
+  assert.equal(found.items.length, 1);
+  assert.equal(found.items[0].id, 'origin/star-lamp');
+
+  const workDir = path.join(tempDir(t), 'star-lamp-remix');
+  const forkPlan = prepareFork(games, { id: found.items[0].id, dir: workDir, blockedIds });
+  assert.equal(forkPlan.commit, built.entry.release.commit);
+  assert.match(forkPlan.note, /MIT/);
+
+  // 3. 按 prepareFork 给出的命令克隆到锁定提交，并改版（保留原 LICENSE）
+  for (const cmd of forkPlan.commands) hub.run(cmd, path.dirname(workDir));
+  const remixMeta = JSON.parse(fs.readFileSync(path.join(workDir, 'game.json'), 'utf8'));
+  remixMeta.title = { zh: '星灯改版', en: 'Star Lamp Remix' };
+  remixMeta.publishers = ['lamp'];
+  fs.writeFileSync(path.join(workDir, 'game.json'), `${JSON.stringify(remixMeta, null, 2)}\n`);
+  fs.writeFileSync(path.join(workDir, 'game.js'), `${goodFiles['game.js']}\n// remix by lamp\n`);
+
+  // 4. 用改版后的目录走发布准备、推送发布，再二次准备登记条目
+  const pubPlan = await preparePublish(workDir, { repo: 'lamp/star-lamp-remix', tag: 'v1.0.0', web: true }, github);
+  assert.match(describePublish(pubPlan), /星灯改版/);
+  run(pubPlan);
+  const remixRepo = hub.find('lamp/star-lamp-remix');
+  remixRepo.pages = Object.fromEntries(Object.entries(remixRepo.files('gh-pages')));
+
+  const regPlan = await preparePublish(workDir, { repo: 'lamp/star-lamp-remix', tag: 'v1.0.0', web: true }, github);
   assert.match(describePublish(regPlan), /登记条目也备好了/);
 });

@@ -19,12 +19,17 @@ async function api(path, body) {
   return data;
 }
 
-const blobUrls = [];
-async function loadMedia(mediaId, alt) {
+const blobGroups = new Map();
+function releaseGroup(group) {
+  for (const url of blobGroups.get(group) ?? []) URL.revokeObjectURL(url);
+  blobGroups.set(group, []);
+}
+async function loadMedia(mediaId, alt, group) {
   const response = await fetch(`/api/media/${encodeURIComponent(mediaId)}`, { headers: authHeaders() });
   if (!response.ok) return null;
   const url = URL.createObjectURL(await response.blob());
-  blobUrls.push(url);
+  if (!blobGroups.has(group)) blobGroups.set(group, []);
+  blobGroups.get(group).push(url);
   return element('img', { src: url, alt, className: 'shot' });
 }
 
@@ -85,20 +90,27 @@ $('playtest').addEventListener('submit', async event => {
       checkLayout: $('pt-layout').checked,
       contactSheet: $('pt-sheet').checked
     });
+    releaseGroup('playtest');
     const parts = [
       element('p', { className: data.ok ? 'summary passed' : 'summary failed' }, data.ok ? '试玩通过' : '试玩发现问题'),
       element('pre', { className: 'log' }, data.text)
     ];
-    if (data.sheetMediaId) {
-      const img = await loadMedia(data.sheetMediaId, '试玩拼图');
-      if (img) parts.push(element('figure', { className: 'card' }, img, element('figcaption', {}, '试玩拼图')));
-    } else if (data.shots.length) {
+    const buildGallery = async () => {
       const grid = element('div', { className: 'gallery' });
       for (const { name, mediaId } of data.shots) {
-        const img = await loadMedia(mediaId, name);
+        const img = await loadMedia(mediaId, name, 'playtest');
         if (img) grid.append(element('figure', { className: 'card' }, img, element('figcaption', {}, name)));
       }
-      parts.push(grid);
+      return grid;
+    };
+    if (data.sheetMediaId) {
+      const img = await loadMedia(data.sheetMediaId, '试玩拼图', 'playtest');
+      if (img) parts.push(element('figure', { className: 'card' }, img, element('figcaption', {}, '试玩拼图')));
+      if (data.shots.length) {
+        parts.push(element('details', { className: 'more' }, element('summary', {}, `展开全部 ${data.shots.length} 张单张截图`), await buildGallery()));
+      }
+    } else if (data.shots.length) {
+      parts.push(await buildGallery());
     }
     $('playtest-out').replaceChildren(...parts);
   } catch (error) {
@@ -123,9 +135,10 @@ $('publish').addEventListener('submit', async event => {
       dist: $('pub-dist').value.trim() || undefined,
       web: $('pub-web').checked
     });
+    releaseGroup('publish');
     const parts = [element('p', { className: 'summary' }, data.heading)];
     if (data.coverMediaId) {
-      const img = await loadMedia(data.coverMediaId, '游戏封面');
+      const img = await loadMedia(data.coverMediaId, '游戏封面', 'publish');
       if (img) parts.push(element('figure', { className: 'card' }, img, element('figcaption', {}, '自动截取的封面')));
     }
     if (data.confirm.length) {
@@ -152,7 +165,7 @@ $('publish').addEventListener('submit', async event => {
 });
 
 window.addEventListener('unload', () => {
-  for (const url of blobUrls) URL.revokeObjectURL(url);
+  for (const group of blobGroups.keys()) releaseGroup(group);
 });
 
 try {

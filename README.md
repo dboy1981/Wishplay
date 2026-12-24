@@ -43,7 +43,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample |
 | `npm start -- prepare ../my-game --repo owner/repository --tag v1.0.0` | Prepares a release on GitHub (add `--dist dist` for bundled projects) |
 | `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry (supports `--branch` and `docs/`) |
-| `npm start -- refresh path/to/registry` | Rechecks listed games for new versions or removed repos (`--write` to update locally) |
+| `npm start -- refresh path/to/registry` | Rechecks listed games for new versions or removed repos (`--out report.json`, `--write` to update locally) |
 | `npm start -- scan --registry path/to/registry` | Searches GitHub for candidate open-source games and runs entry checks in batches |
 | `npm start -- library search pixel --online` | Searches the Wishplay library; `library fork owner/repo dir` prepares verified clone commands |
 | `npm run site -- preview path/to/registry` | Generates the library's website and serves it on this computer. Clone the registry first |

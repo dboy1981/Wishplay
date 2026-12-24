@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startService } from '../apps/service/server.js';
 import pkg from '../package.json' with { type: 'json' };
+import { openBrowser } from '../packages/checks/play.js';
 import { createGitHub } from '../packages/registry/github.js';
 import { readyToPublish } from './fake-github.js';
 import { goodGame, raw } from './helpers.js';
@@ -104,4 +105,66 @@ test('审阅接口：试玩截图与发布预览只读返回并通过受口令�
   assert.ok(pubData.coverMediaId);
   assert.equal((await fetch(`${service.url}/api/media/${pubData.coverMediaId}`, { headers })).status, 200);
   assert.ok(hub.calls.every(({ method }) => method === 'GET'));
+});
+
+test('审阅页面：320px 宽、深色模式、纯键盘操作可用，无横向溢出与外链请求', { timeout: 90_000 }, async t => {
+  const { url, link } = await start(t);
+  const { browser, page } = await openBrowser(async b => {
+    const context = await b.newContext({ viewport: { width: 320, height: 640 }, colorScheme: 'dark' });
+    return { browser: b, page: await context.newPage() };
+  });
+  t.after(() => browser.close().catch(() => {}));
+
+  const external = [];
+  const errors = [];
+  page.on('request', req => {
+    const u = req.url();
+    if (!u.startsWith(url) && !u.startsWith('blob:') && !u.startsWith('data:')) external.push(u);
+  });
+  page.on('pageerror', err => errors.push(err.message));
+
+  await page.goto(link, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#tools li');
+
+  // 口令已从地址栏清除、输入框都有 label、深色背景生效且 320px 下无横向溢出
+  const initial = await page.evaluate(() => ({
+    hash: location.hash,
+    tools: document.querySelectorAll('#tools li').length,
+    unlabeled: [...document.querySelectorAll('input')].filter(el => !el.labels?.length && !el.getAttribute('aria-label')).map(el => el.id),
+    overflow: document.documentElement.scrollWidth - window.innerWidth,
+    darkBg: getComputedStyle(document.body).backgroundColor
+  }));
+  assert.equal(initial.hash, '');
+  assert.equal(initial.tools, 3);
+  assert.deepEqual(initial.unlabeled, []);
+  assert.ok(initial.overflow <= 0, `320px 下横向溢出 ${initial.overflow}px`);
+  assert.notEqual(initial.darkBg, 'rgb(255, 255, 255)');
+
+  // 纯键盘操作：Tab 到目录输入框，输入路径后按回车触发检查
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'dir');
+  await page.keyboard.type(goodGame);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#report ul li', { timeout: 30_000 });
+  assert.match(await page.textContent('#report .summary'), /全部通过/);
+
+  // 继续用 Tab 移到试玩按钮（跳过提交按钮和两个勾选框），按回车运行并展示截图
+  await page.keyboard.press('Tab'); // 开始检查按钮
+  await page.keyboard.press('Tab'); // pt-layout
+  await page.keyboard.press('Tab'); // pt-sheet
+  await page.keyboard.press('Space'); // 勾选拼图
+  await page.keyboard.press('Tab'); // 运行试玩审阅按钮
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#playtest-out img.shot', { timeout: 60_000 });
+
+  const after = await page.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth - window.innerWidth,
+    shots: document.querySelectorAll('#playtest-out img.shot').length,
+    hasDetails: Boolean(document.querySelector('#playtest-out details.more'))
+  }));
+  assert.ok(after.overflow <= 0, `展示结果后 320px 下横向溢出 ${after.overflow}px`);
+  assert.ok(after.shots >= 1);
+  assert.equal(after.hasDetails, true);
+  assert.deepEqual(external, []);
+  assert.deepEqual(errors, []);
 });

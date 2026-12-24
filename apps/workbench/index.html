@@ -50,11 +50,20 @@
       <p>只查 GitHub 和本地文件，不会公开任何内容。先看封面、清单和命令，满意后再自行执行。</p>
       <form id="publish">
         <div class="row">
-          <input id="pub-repo" placeholder="作者/仓库名，例如 lamp/my-game" required autocomplete="off" autocapitalize="off" spellcheck="false">
-          <input id="pub-tag" placeholder="版本号，例如 v1.0.0" required autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="field">
+            <label for="pub-repo">GitHub 仓库</label>
+            <input id="pub-repo" placeholder="作者/仓库名，例如 lamp/my-game" required autocomplete="off" autocapitalize="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="pub-tag">版本号</label>
+            <input id="pub-tag" placeholder="例如 v1.0.0" required autocomplete="off" autocapitalize="off" spellcheck="false">
+          </div>
         </div>
         <div class="row">
-          <input id="pub-dist" placeholder="可选：构建产物目录（如 dist），免构建项目留空" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="field">
+            <label for="pub-dist">构建产物目录（可选）</label>
+            <input id="pub-dist" placeholder="如 dist，免构建项目留空" autocomplete="off" autocapitalize="off" spellcheck="false">
+          </div>
           <button type="submit">预览发布清单</button>
         </div>
         <div class="checks">

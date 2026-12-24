@@ -93,6 +93,20 @@ async function checkOne(github, { file, entry }, { write }) {
   if (!built.entry) {
     return { id: entry.id, file, action: 'failed', problems: built.problems };
   }
+  // 防止自动复查静默接受新增外链、许可证变化或网页版退化
+  const regressions = [];
+  const prevHosts = new Set(entry.measured?.externalRequests ?? []);
+  const addedHosts = (built.entry.measured?.externalRequests ?? []).filter(host => !prevHosts.has(host));
+  if (addedHosts.length) regressions.push(`新版本新增了外部请求：${addedHosts.join('、')}`);
+  if (entry.repo?.license && built.entry.repo?.license !== entry.repo.license) {
+    regressions.push(`许可证从 ${entry.repo.license} 变更为 ${built.entry.repo?.license ?? '未识别'}，需要人工复核`);
+  }
+  if (entry.web?.sameAsRelease && !built.entry.web?.sameAsRelease) {
+    regressions.push(`新版本无法继续在线试玩（${whyNotOnline(built.entry) ?? '原因未知'}），需要人工复核`);
+  }
+  if (regressions.length) {
+    return { id: entry.id, file, action: 'failed', problems: regressions };
+  }
   if (write) fs.writeFileSync(file, formatEntry(built.entry));
   return {
     id: entry.id,
