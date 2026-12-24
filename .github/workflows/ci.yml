@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 1 * * 1'
+  workflow_dispatch:
   workflow_call:
     outputs:
       artifact_id:
@@ -13,20 +16,28 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces the run that is still testing the previous one.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node }}, ${{ matrix.part.name }})
     runs-on: ${{ matrix.os }}
-    # These machines draw 3D games without a graphics card, and Windows is the slowest.
-    timeout-minutes: 25
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
-        node: ['22.13.0']
-        include:
-          - os: ubuntu-24.04
-            node: '26.x'
+        os: [ubuntu-24.04, windows-2025]
+        node: ['22.13.0', '26.x']
+        # These machines draw games without a graphics card, so the template games get one to themselves.
+        part:
+          - { name: templates, files: test/templates.test.js }
+          - { name: 1 of 2, files: --test-shard=1/2 "test/!(templates).test.js" }
+          - { name: 2 of 2, files: --test-shard=2/2 "test/!(templates).test.js" }
+        exclude:
+          - { os: windows-2025, node: '26.x' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,11 +47,29 @@ jobs:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      - run: node --test --test-timeout=300000 ${{ matrix.part.files }}
+        shell: bash
+
+  # GitHub often has no free macOS machine, so this runs weekly, on demand and before every release.
+  macos:
+    name: Test (macos-15, Node 22.13.0)
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.13.0'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
       - run: npm test
 
   package:
     name: Test and package
-    needs: test
+    needs: [test, macos]
     # GitHub treats a skipped required check as passed, so always run and fail here instead.
     if: ${{ always() }}
     runs-on: ubuntu-24.04
@@ -49,7 +78,7 @@ jobs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Require every platform to pass
-        if: ${{ needs.test.result != 'success' }}
+        if: ${{ needs.test.result != 'success' || (needs.macos.result != 'success' && needs.macos.result != 'skipped') }}
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

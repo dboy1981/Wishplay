@@ -1,5 +1,6 @@
 // 要用浏览器运行的五项检查。需要 Chrome 或 Edge，全程不联网。
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import dgram from 'node:dgram';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -7,7 +8,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { checkGame, checkPackage } from '../packages/checks/index.js';
-import { playGame } from '../packages/checks/play.js';
+import { offline, playGame } from '../packages/checks/play.js';
 import { copyGame, tempDir } from './helpers.js';
 
 // 好样本后面接上一段脚本，得到要试的游戏
@@ -19,6 +20,11 @@ function gameWith(t, script, edit) {
 
 const checked = async dir => Object.fromEntries((await checkGame(dir)).results.map(({ id, status, problems }) => [id, { status, problems }]));
 const passed = { status: 'passed', problems: [] };
+
+test('浏览器退出以后，留下的子进程还占着输出管道，也不会一直等', { timeout: 15_000 }, async () => {
+  const leave = `require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { detached: true, stdio: 'inherit' }).unref()`;
+  await once(spawn(process.execPath, ['-e', leave, '--', offline]), 'close'); // Playwright 等的也是这个事件
+});
 
 // 同时跑 3 条，慢的排在前面。一起打开太多浏览器，容易遇到没有反应的
 describe('要运行游戏的检查', { concurrency: 3 }, () => {

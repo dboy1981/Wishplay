@@ -30,7 +30,15 @@ export class View {
     this.focus = new THREE.Vector3(); // 镜头看着哪里
     this.floor = 0; // 最近一次站着的高度
     this.near = 0.6; // 玩的时候是 1，开始和到终点的时候拉近
-    this.pace = 0; // 最近每一帧要多少秒
+    this.now = 0; // 画了多少秒
+    this.drawnAt = 0; // 上一帧是什么时候画的
+    this.waits = []; // 最近每一帧等了多少秒
+    // 太慢的时候，照这个顺序一样一样省，够快了就停
+    this.savings = [
+      () => { this.clouds.visible = false; },
+      () => { this.sun.castShadow = false; }
+    ];
+    if (this.renderer.getPixelRatio() > 1) this.savings.unshift(() => this.renderer.setPixelRatio(1));
     new ResizeObserver(() => this.fit()).observe(stage);
     this.fit();
   }
@@ -109,7 +117,7 @@ export class View {
 
   // 每一帧都照着 run 重新摆一遍。seconds 是离上一帧过了几秒
   draw(run, seconds) {
-    this.now = (this.now ?? 0) + seconds;
+    this.now += seconds;
     this.drawPlatforms(run);
     this.drawCoins(run);
     this.drawHero(run, seconds);
@@ -119,9 +127,18 @@ export class View {
     this.clouds.position.x = Math.sin(this.now * 0.06) * 4;
     this.renderer.render(this.scene, this.camera);
 
-    // 太慢就把清晰度降下来。手机省电时本来就只有 30 帧，不算慢
-    this.pace = damp(this.pace, seconds, 1, seconds);
-    if (run.time > 3 && this.pace > 1 / 26 && this.renderer.getPixelRatio() > 1) this.renderer.setPixelRatio(1);
+    this.saveIfSlow();
+  }
+
+  // 每两秒看一次，太慢就省一样。看中间那一帧，偶尔卡一下不算。手机省电时本来就只有 30 帧，也不算慢
+  saveIfSlow() {
+    const now = performance.now() / 1000;
+    this.waits.push(Math.min(0.5, now - this.drawnAt));
+    this.drawnAt = now;
+    if (this.waits.reduce((sum, wait) => sum + wait) < 2) return;
+    const middle = this.waits.sort((a, b) => a - b)[this.waits.length >> 1];
+    if (middle > 1 / 26) this.savings.shift()?.();
+    this.waits = [];
   }
 
   drawPlatforms(run) {

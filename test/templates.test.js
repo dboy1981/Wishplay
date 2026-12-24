@@ -157,7 +157,8 @@ function findMess() {
   });
 }
 
-describe('新建的游戏', { concurrency: 2 }, () => {
+// 一条一条跑：没有显卡的电脑同时画两个游戏，整台机器都会停住
+describe('新建的游戏', () => {
   // 没有显卡的电脑一秒只有几帧，所以步骤里都写等到什么结果，不数时间
   for (const template of ['2d', '3d']) {
     test(`${template.toUpperCase()}：照自带的步骤，键盘和触屏都能玩`, { timeout: 180_000 }, async t => {

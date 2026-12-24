@@ -67,4 +67,4 @@ npm run check:distribution
 
 小范围回归可运行 `node --test test/service.test.js`。`check:distribution` 会核对 git 跟踪的文件，新文件要先 `git add`。改了 `upstreams.yaml` 或编译脚本时，运行 `npm run build:upstream -- <编号>`，产物在 `dist/upstreams/`。测试不联网，也不依赖个人电脑上的数据。报告测试失败或跳过的具体原因，涉及协议变更时至少验证一个通用 MCP 客户端。
 
-CI 在 PR 和主分支推送时，用 Linux、macOS 和 Windows 跑测试，并保留安装包 7 天。维护者推送与 `package.json` 对应的 `vX.Y.Z` 标签后，发布流程复用 CI，在当前仓库创建 GitHub Release，附安装包和 SHA256SUMS。带预发布后缀的版本标为预发布。
+CI 在 PR 和主分支推送时，用 Linux 和 Windows 分几台机器跑测试，并保留安装包 7 天。GitHub 的 macOS 机器常常排不上，所以 macOS 每周、手动运行时和发版前跑，平时在自己的 Mac 上跑完 `npm test` 再合并。维护者推送与 `package.json` 对应的 `vX.Y.Z` 标签后，发布流程复用 CI，在当前仓库创建 GitHub Release，附安装包和 SHA256SUMS。带预发布后缀的版本标为预发布。

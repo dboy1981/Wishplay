@@ -27,7 +27,7 @@
   },
   "scripts": {
     "start": "node bin/wishplay.js",
-    "test": "node --test \"test/*.test.js\"",
+    "test": "node --test --test-timeout=300000 \"test/*.test.js\"",
     "site": "node apps/site/cli.js",
     "build:upstream": "node distribution/build-upstream.mjs",
     "check:distribution": "node .github/scripts/check-distribution.mjs"

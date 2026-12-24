@@ -1,6 +1,7 @@
 // 在断网的浏览器里打开游戏，玩几秒，记下画面、报错和请求。
 // 游戏是陌生人的代码：浏览器开着沙箱，用一次性的空白环境。所有请求都要经过这里的本机代理，只放行游戏自己的文件。
 import { randomBytes } from 'node:crypto';
+import { subscribe } from 'node:diagnostics_channel';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -84,6 +85,13 @@ async function openPages(browser, proxy, screen) {
   return { browser, judge, context, page, ...await inspectPage(context, page) };
 }
 
+export const offline = '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1'; // 浏览器自己也不联网
+
+// 浏览器退出以后，它留下的子进程可能还占着输出管道，Playwright 会一直等下去，命令也就结束不了。过 2 秒还占着，就不管它们了
+subscribe('child_process', ({ process: child }) => child.once('exit', () => {
+  if (child.spawnargs.includes(offline)) setTimeout(() => child.stdio.forEach(pipe => pipe?.destroy()), 2_000).unref();
+}));
+
 // 打开电脑上已装的 Chrome 或 Edge。open 用它打开需要的页面，结果原样返回
 export async function openBrowser(open) {
   const { chromium } = await import('playwright-core');
@@ -99,7 +107,7 @@ export async function openBrowser(open) {
         chromiumSandbox: true,
         timeout: 30_000, // 刚开机的电脑第一次打开浏览器，可能要十几秒
         args: [
-          '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', // 浏览器自己也不联网
+          offline,
           '--webrtc-ip-handling-policy=disable_non_proxied_udp', // WebRTC 会绕过代理，单独关掉
           '--autofill-server-url=about:blank', // 页面有输入框时，浏览器会自己去问自动填充服务，别算到游戏头上
           '--autoplay-policy=no-user-gesture-required' // 否则没点画面就放声音会报错，那不是游戏的问题
