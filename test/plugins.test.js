@@ -97,12 +97,13 @@ test('Cindy 插件：五个工具都能用，文字和画面都交回去', { tim
   assert.deepEqual(Array.from(played.images, ({ data }) => Buffer.from(data, 'base64').subarray(0, 2).toString('hex')), ['ffd8', 'ffd8']);
   fs.rmSync(played.result.text.match(/截图在 (.*)/)[1], { recursive: true, force: true, maxRetries: 3 });
 
-  const checked = await call('publish_check', { dir: goodGame });
+  const checked = await call('publish_check', { dir: goodGame, cover: true });
   assert.equal(checked.ok, true, checked.message);
   assert.match(checked.result.text, /9 项检查全部通过。$/);
-  const prepared = await call('publish_prepare', { dir: copyGame(t, game => { game.publishers = ['lamp']; }), repo: 'lamp/lamp-game', tag: 'v1.0.0' });
+  assert.equal(checked.images.length, 1);
+  const prepared = await call('publish_prepare', { dir: copyGame(t, game => { game.publishers = ['lamp']; }), repo: 'lamp/lamp-cindy', tag: 'v1.0.0' }); // 仓库名和别的测试文件不同：同一个仓库只留最近备好的一份，同时跑会互相删
   assert.equal(prepared.ok, true, prepared.message);
-  assert.match(prepared.result.text, /^lamp\/lamp-game v1\.0\.0 备好了，还没有公开任何东西。/);
+  assert.match(prepared.result.text, /^lamp\/lamp-cindy v1\.0\.0 备好了，还没有公开任何东西。/);
   assert.equal(prepared.images.length, 1);
   fs.rmSync(path.dirname(prepared.result.text.match(/同意以后，到 (.*) 里/)[1]), { recursive: true, force: true, maxRetries: 3 });
 

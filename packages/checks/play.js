@@ -204,6 +204,17 @@ async function takeCover({ page, look }) {
   return best;
 }
 
+// 报错出在游戏的哪个文件第几行。home 是游戏所在的网址，出错的地方不在游戏文件里就是空的
+function whereIn(stack, home) {
+  const [, file, line] = stack?.split(home)[1]?.match(/^([^\s?#)]+?)(?:[?#][^\s)]*?)?:(\d+):\d+/) ?? [];
+  if (!file) return '';
+  try {
+    return `（${decodeURIComponent(file)} 第 ${line} 行）`;
+  } catch {
+    return `（${file} 第 ${line} 行）`;
+  }
+}
+
 // 准备好断网的浏览器，交给 play 去玩，玩完全部关掉。play 里先用 open 打开游戏，拿到画面的位置和等了多久，10 秒没出画面时位置是 null。
 // 除了 play 的结果，还带回报错和请求。screen 是 Playwright 的屏幕设置
 export async function withGame(files, entry, screen, play) {
@@ -213,7 +224,10 @@ export async function withGame(files, entry, screen, play) {
     try {
       const { context, page } = pages;
       const errors = new Set();
-      context.on('weberror', error => errors.add(String(error.error()?.message ?? error.error())));
+      context.on('weberror', event => {
+        const error = event.error();
+        errors.add(`${error?.message ?? error}${whereIn(error?.stack, site.home)}`);
+      });
       page.on('crash', () => errors.add('页面崩溃了'));
       async function open() {
         const started = performance.now();

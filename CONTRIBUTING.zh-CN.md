@@ -71,7 +71,7 @@ node --test test/service.test.js
 npm run build:upstream -- jsfxr
 ```
 
-改了模板的玩法、操作或界面时，`tests/playtest.json` 里的步骤也要改，再用键盘和触屏各从头玩到尾，手机横着、竖着都看一遍。`boot.js`、`shell.js` 和 `style.css` 是几个模板共用的，`controls.js` 和 nipplejs 是 2D 和 3D 共用的，要改就一起改。解谜模板改了规则或关卡，运行 `node templates/puzzle/tests/levels.js` 逐关核对。
+改了模板的玩法、操作或界面时，`tests/playtest.json` 里的步骤也要改，再用键盘和触屏各从头玩到尾，手机横着、竖着都看一遍。`boot.js`、`shell.js` 和 `style.css` 是几个模板共用的，`controls.js` 和 nipplejs 是 2D 和 3D 共用的，要改就一起改。解谜模板改了规则或关卡，运行 `node templates/puzzle/tests/levels.js` 逐关核对；塔防模板改了数值，运行 `node templates/defense/tests/simulate.mjs` 看难度；节奏模板改了曲子、规则或音色，运行 `node templates/rhythm/tests/check.mjs`。
 
 升级 Phaser 或 Three.js 时，把 `templates/*/vendor/` 里的文件换成同一个版本的官方文件，再改模板的 `game.json`、`credits.json`、说明，以及 `test/templates.test.js` 里的校验值。
 

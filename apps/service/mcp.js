@@ -192,11 +192,21 @@ function createServer(pictures) {
   server.registerTool('publish_check', {
     title: '发布前检查',
     description: '检查一个本地 HTML 游戏目录能不能发布。目录里要有 game.json、入口页面和许可证文件。会在断网的浏览器里打开游戏，点一下画面、按几个键，看有没有画面、报错、缺失的文件和外部请求，有没有让人复制命令去运行。还会找有没有夹带密钥，一般要几秒。电脑上要装 Chrome 或 Edge。结果里标为 skipped 的没有检查，不能当成通过。',
-    inputSchema: z.object({ dir: gameDir }),
+    inputSchema: z.object({
+      dir: gameDir,
+      cover: z.boolean().default(false).describe('写 true 就顺便带回发布时会用的封面，多花几秒。封面是打开游戏、点一下、按几个键以后自动截的，想换就改开局那一屏')
+    }),
     annotations: { readOnlyHint: true, openWorldHint: false }
-  }, async ({ dir }, context) => {
-    const report = await reportWhile(context, () => checkGame(dir));
-    return { content: [{ type: 'text', text: describeReport(report) }], structuredContent: report };
+  }, async ({ dir, ...options }, context) => {
+    const { cover, ...report } = await reportWhile(context, () => checkGame(dir, options));
+    const note = options.cover && !cover ? '\n没有截到封面。' : '';
+    return {
+      content: [
+        { type: 'text', text: describeReport(report) + note },
+        ...cover ? [{ type: 'image', data: cover.toString('base64'), mimeType: 'image/webp' }] : []
+      ],
+      structuredContent: report
+    };
   });
 
   server.registerTool('publish_prepare', {

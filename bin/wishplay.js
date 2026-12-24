@@ -7,7 +7,7 @@ const usage = `如意 Wishplay
 
 wishplay [--port 端口]               启动本机工作台，打印打开链接
 wishplay new <新目录>                用模板新建一个能直接玩的游戏，不用安装和构建
-    [--template 2d|3d|puzzle]        2d 用 Phaser，3d 用 Three.js，puzzle 是不用引擎的解谜，默认 2d
+    [--template 2d]                  从哪个小游戏改起：2d 走动收集、3d 跳台、puzzle 解谜、defense 塔防、rhythm 音乐节奏
     [--title 标题]                   默认用目录的名字
     [--author GitHub用户名]          写进许可证和游戏名片，不写就先空着
 wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，改了代码页面会自己刷新
@@ -23,6 +23,7 @@ wishplay sprite make <游戏目录> <相对路径.png> 按 JSON 规格绘制像�
 wishplay sprite inspect <游戏目录> <图块相对路径> 给图块表放大标号，输出索引图；加 --anim 顺带做动作帧检查
     [--tile 16 或 16x32] [--scale 4] [--start 0] [--anim walk:0,1,2,3;jump:4,5] [--out 输出.png] [--json]
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
+    [--cover 封面.webp]              顺便把发布时会用的封面存下来看，多花几秒
 wishplay prepare <游戏目录>          准备发布：列出会公开的内容和要运行的命令，不会自己公开
     --repo 作者/仓库 --tag v1.0.0    发布到哪个 GitHub 仓库，和版本号。发布完再来一次，就准备登记
     [--dist 产物目录]                带构建步骤（如 Vite）的项目传产物目录，主分支留源码
@@ -73,7 +74,9 @@ const commands = {
   async playtest({ out, json, steps, layout, sheet }, dir) {
     if (!dir) throw Error(usage);
     const { describePlaytest, playtest } = await import('../packages/projects/playtest.js');
-    const report = await playtest(dir, { out, planFile: steps, checkLayout: Boolean(layout), contactSheet: Boolean(sheet) });
+    // 进度写到标准错误，标准输出里还是只有结果
+    const tell = line => console.error(line.replace(/\p{C}+/gu, ' '));
+    const report = await playtest(dir, { out, planFile: steps, checkLayout: Boolean(layout), contactSheet: Boolean(sheet), tell });
     console.log(json ? JSON.stringify(report, null, 2) : describePlaytest(report));
     if (!report.ok) process.exitCode = 1;
   },
@@ -118,11 +121,13 @@ const commands = {
     });
     console.log(json ? JSON.stringify(res, null, 2) : describeSpriteInspect(res));
   },
-  async check({ json }, dir) {
+  async check({ json, cover: file }, dir) {
     if (!dir) throw Error(usage);
     const { checkGame, describeReport } = await import('../packages/checks/index.js');
-    const report = await checkGame(dir);
+    const { cover, ...report } = await checkGame(dir, { cover: Boolean(file) });
     console.log(json ? JSON.stringify(report, null, 2) : describeReport(report));
+    if (cover) fs.writeFileSync(file, cover);
+    if (file) console.error(cover ? `封面存到了 ${path.resolve(file)}` : '没有截到封面');
     if (!report.ok) process.exitCode = 1;
   },
   async prepare({ repo, tag, dist, 'no-web': offline }, dir) {
@@ -230,6 +235,7 @@ try {
       steps: { type: 'string' },
       layout: { type: 'boolean' },
       sheet: { type: 'boolean' },
+      cover: { type: 'string' },
       preset: { type: 'string' },
       seed: { type: 'string' },
       tile: { type: 'string' },

@@ -154,11 +154,13 @@ export function listProblems(results) {
   return (failed.length ? failed : results).flatMap(({ title, problems }) => problems.map(problem => `${title}：${problem}`));
 }
 
-// 检查本机的游戏目录，只看会发布的文件
-export async function checkGame(directory) {
+// 检查本机的游戏目录，只看会发布的文件。cover 为 true 时多玩几秒，顺便带回发布时会用的封面，没截到就是 null
+export async function checkGame(directory, { cover = false } = {}) {
   const dir = path.resolve(directory);
   if (!fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${dir}`);
-  return runChecks({ dir, files: publicFiles(dir) });
+  const context = { dir, files: publicFiles(dir), options: { cover } };
+  const report = await runChecks(context);
+  return cover ? { ...report, cover: (await context.play)?.cover ?? null } : report;
 }
 
 // 检查已经发布的包，里面的文件全部算进来。平台收录的游戏没有 game.json，入口页面写在 game 里，名片和许可证另外查。

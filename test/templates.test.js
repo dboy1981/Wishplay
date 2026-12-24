@@ -1,10 +1,11 @@
 // 游戏模板：来源写清楚，关卡走得完，用它们新建的游戏能通过检查，键盘和触屏都能玩。
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { checkGame, describeReport, publicFiles } from '../packages/checks/index.js';
+import { checkGame, checkPackage, describeReport, publicFiles } from '../packages/checks/index.js';
 import { createGame, templates } from '../packages/projects/index.js';
 import { describePlaytest, playtest } from '../packages/projects/playtest.js';
 import { readUpstreams } from '../packages/upstreams/index.js';
@@ -15,6 +16,9 @@ import { Run } from '../templates/3d/src/run.js';
 import { Garden } from '../templates/puzzle/src/garden.js';
 import { chapters, levels } from '../templates/puzzle/src/levels.js';
 import { solve } from '../templates/puzzle/src/solver.js';
+import { buildChart, checkChart } from '../templates/rhythm/src/chart.js';
+import { songs } from '../templates/rhythm/src/songs.js';
+import { run as simulate, ways } from '../templates/defense/tests/simulate.mjs';
 import { root, tempDir } from './helpers.js';
 
 const ids = Object.keys(templates);
@@ -23,10 +27,11 @@ const read = (id, name) => fs.readFileSync(files[id].get(name), 'utf8');
 
 // 官方文件的 SHA-256。升级引擎时，换上新文件，再改这里
 const nipplejs = '6539da3ea8457a15e1b251ddd8b418847f8eadaa62bd3a37f141877ff23c4700';
+const phaserFile = '5d4b22d425d03eca0dddca625c1eaf064e0fc531b988f915f8f2ffe485bc98b3';
 const official = {
   '2d': {
     'vendor/nipplejs.js': nipplejs,
-    'vendor/phaser.esm.min.js': '5d4b22d425d03eca0dddca625c1eaf064e0fc531b988f915f8f2ffe485bc98b3'
+    'vendor/phaser.esm.min.js': phaserFile
   },
   '3d': {
     'vendor/nipplejs.js': nipplejs,
@@ -36,7 +41,9 @@ const official = {
     'vendor/three/three.core.js': 'd1b39908842386771ba74ea324af1e0e9778f9c3667a95fb2e4bef07038519a7',
     'vendor/three/three.module.js': '39285d39d35cc2200d6f702a4ecdd72289ee905fdc47efee823b3b254221e25d'
   },
-  puzzle: {}
+  puzzle: {},
+  defense: { 'vendor/phaser.esm.min.js': phaserFile },
+  rhythm: {}
 };
 
 test('引擎是官方原文件，版本和登记的一样', () => {
@@ -46,9 +53,8 @@ test('引擎是官方原文件，版本和登记的一样', () => {
     assert.deepEqual(Object.fromEntries(scripts.map(([name, file]) => [name, createHash('sha256').update(fs.readFileSync(file)).digest('hex')])), expected);
   }
   const { phaser, three } = Object.fromEntries(readUpstreams().map(({ id, version }) => [id, version.replace(/^\D+/, '')]));
-  assert.equal(JSON.parse(read('2d', 'game.json')).engine, `phaser@${phaser}`);
-  assert.equal(JSON.parse(read('3d', 'game.json')).engine, `three@0.${three}.0`);
-  assert.equal(JSON.parse(read('puzzle', 'game.json')).engine, undefined);
+  const engines = { '2d': `phaser@${phaser}`, '3d': `three@0.${three}.0`, puzzle: undefined, defense: `phaser@${phaser}`, rhythm: undefined };
+  for (const id of ids) assert.equal(JSON.parse(read(id, 'game.json')).engine, engines[id], id);
   assert.ok(read('2d', 'vendor/phaser.esm.min.js').includes(`VERSION:"${phaser}"`));
   assert.ok(read('3d', 'vendor/three/three.core.js').includes(`REVISION = '${three}'`));
 });
@@ -57,7 +63,7 @@ test('几个模板共用的文件一模一样', () => {
   for (const name of ['LICENSE', 'src/boot.js', 'src/shell.js', 'src/style.css']) {
     for (const id of ids) assert.equal(read(id, name), read('2d', name), `${id} ${name}`);
   }
-  for (const name of ['src/controls.js', 'vendor/nipplejs.LICENSE']) assert.equal(read('2d', name), read('3d', name), name); // 解谜的不用摇杆
+  for (const name of ['src/controls.js', 'vendor/nipplejs.LICENSE']) assert.equal(read('2d', name), read('3d', name), name); // 只有这两个用摇杆
 });
 
 test('每个素材和引擎文件都写了来源，没有多写也没有漏写', () => {
@@ -191,11 +197,47 @@ test('解谜规则：推镜子、转镜、水晶；关卡写错了会说出在�
   assert.throws(() => new Garden(['####', '#@*#', '####']), /^Error: 没有月亮/);
 });
 
-// 在游戏页面里运行：数字都换成两位数，提示换成最长的一句，最后打开的面板写着新纪录
+test('塔防难度：搭配着摆守得住，只用一种塔、什么都不摆都守不住', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const { over, fu } = simulate(ways['搭配，位置挑好'], seed);
+    assert.equal(over, 'won', `第 ${seed} 局`);
+    assert.ok(fu >= 6, `第 ${seed} 局剩 ${fu} 个福`);
+    for (const way of ['只摆爆竹', '只摆灯笼', '只摆铜锣', '只摆烟花', '什么都不摆']) assert.equal(simulate(ways[way], seed).over, 'lost', `${way}，第 ${seed} 局`);
+  }
+});
+
+test('节奏曲谱：写错了会说出在哪一首第几句第几小节，手指来不及也会说', () => {
+  const song = (line, more) => ({ ...songs[0], title: '试', intro: '1', lines: [{ chords: '1', notes: '1 2 3 4', lanes: '1234', words: '一二三四', ...line }], ...more });
+  assert.deepEqual(buildChart(song()).drops.map(({ lane, letter }) => [lane, letter.word]), [[0, '一'], [1, '二'], [2, '三'], [3, '四']]);
+  for (const [line, expected] of [
+    [{ notes: '1 2 3' }, /^《试》第 1 句第 1 小节：一共 3 拍，要凑满 4 拍$/],
+    [{ notes: '1 2 9 4' }, /第 1 小节：看不懂 9$/],
+    [{ notes: '1 2 3 4 | 1 2 3', chords: '1 | 1' }, /第 2 小节：一共 3 拍/],
+    [{ lanes: '123' }, /有 4 滴雨，lanes 写了 3 个$/],
+    [{ lanes: '1235' }, /lanes 只能写 1 到 4$/],
+    [{ words: '一二三' }, /要点 4 次，words 写了 3 个字$/],
+    [{ chords: '1 | 1' }, /chords 有 2 小节，notes 有 1 小节$/]
+  ]) assert.throws(() => buildChart(song(line)), { message: expected });
+  const [tight] = checkChart(buildChart(song({ notes: '1= 2= 3= 4= 1 2 3', lanes: '1111234', words: undefined })));
+  assert.match(tight, /第 1 片荷叶：离上一滴只有 \d+ 毫秒$/);
+});
+
+test('节奏：曲谱、判定、音准和毛笔字，自带的核对都过；换了名字，会说缺哪几个毛笔字', t => {
+  const check = dir => spawnSync(process.execPath, [path.join(dir, 'tests', 'check.mjs')], { encoding: 'utf8' });
+  const good = check(path.join(root, 'templates', 'rhythm'));
+  assert.equal(good.status, 0, good.stdout + good.stderr);
+  const bad = check(createGame(path.join(tempDir(t), '新曲'), { template: 'rhythm', title: '星星' }));
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /✗ 毛笔字体里的字够用[^]*缺 星。/);
+});
+
+// 在游戏页面里运行：数字都换成最长的，提示换成最长的一句，最后打开的面板写着新纪录
 function fill() {
   const long = {
-    time: '12:34', result: '123.4', best: '比上次最快的 145.6 秒还快！',
-    name: '月满西楼', title: '花开得正好', rate: '最少 28 步。走得越省，月亮越圆。', next: '回到第一关', full: '已经有 24 轮满月，一共 24 关'
+    time: '12:34', result: '123.4', best: '一个都没丢，年兽明年怕是不敢来了。',
+    name: '月满西楼', title: '花开得正好', rate: '最少 28 步。走得越省，月亮越圆。', next: '回到第一关', full: '已经有 24 轮满月，一共 24 关',
+    coins: '1234', wave: '第 12/12 波', praise: '红红火火！', advice: '放跑的多半是铁壳。爆竹打不动它，用烟花炸，旁边点上灯笼。',
+    combo: '201', longest: '201', accuracy: '100%', nudge: '+280 毫秒', flowers: '开了五朵荷花', drift: '你平均点晚了 280 毫秒，多半是蓝牙耳机慢了。外放更跟手。'
   };
   for (const item of document.querySelectorAll('[data-show]')) item.textContent = long[item.dataset.show] ?? '12';
   document.getElementById('say').textContent = '影子追来了！躲到灯旁边，或者冲刺穿过去';
@@ -205,7 +247,7 @@ function fill() {
 function findMess() {
   const visible = (root, selector) => [...root?.querySelectorAll(selector) ?? []].filter(item => item.checkVisibility());
   const panel = [...document.querySelectorAll('dialog[open]')].at(-1);
-  return [visible(document, '#hud > *, #say, #action, #tools button'), visible(panel, 'h1, h2, h3, p, button')].flatMap(items => {
+  return [visible(document, '#hud > *, #say, #action, #tools button, #bar button, #side button'), visible(panel, 'h1, h2, h3, p, button')].flatMap(items => {
     const boxes = items.map(item => ({ name: item.ariaLabel || item.textContent.trim(), button: item.matches('button'), ...item.getBoundingClientRect().toJSON() }));
     return boxes.flatMap(({ name, button, left, top, right, bottom, width, height }, i) => [
       ...left < 0 || top < 0 || right > innerWidth || bottom > innerHeight ? [`${name} 伸到屏幕外面`] : [],
@@ -233,20 +275,36 @@ describe('新建的游戏', () => {
       const look = [{ run: `(${fill})()` }, { run: `(${findMess})()` }, { turn: true, run: `(${findMess})()` }, { turn: true }];
       const open = panel => ({ run: `document.getElementById('${panel}').showModal()` });
       const panels = [...page.matchAll(/<dialog id="(won|lost)"/g)].map(([, id]) => id);
-      const action = page.includes('id="action"') ? "document.querySelector('#action').checkVisibility()" : null; // 解谜的没有动作按钮
+      const action = page.includes('id="action"') ? "document.querySelector('#action').checkVisibility()" : null; // 只有 2D 和 3D 的有动作按钮
       const picker = page.includes('id="levels"') ? [{ tap: '#paused [data-do=levels]' }, ...look, { tap: '#levels [data-do=back]' }] : [];
+      const unsplit = "[...document.querySelectorAll('dialog p')].filter(p => /[，。！？；：、]./.test(p.textContent) && !p.querySelector('wbr')).map(p => p.textContent)"; // 标点后面没有放可以换行的记号，iPhone 上会从词中间断开
       const report = await playtest(game, { screen: 'phone-small', out: tempDir(t), steps: [
-        { until: "state.phase === 'ready'" }, ...look,
+        { until: "state.phase === 'ready'", run: unsplit }, ...look,
         { tap: '#start button', until: `state.phase === 'playing' && ${action ?? true}` }, ...look,
         { tap: '[data-do=pause]', until: `state.phase === 'paused' && !${action ?? false}` }, ...look, ...picker,
         ...panels.flatMap(panel => [open(panel), ...look])
       ] });
       assert.equal(report.ok, true, describePlaytest(report));
       const { returned } = report.runs[0];
-      assert.equal(returned.length, 2 * (3 + panels.length + (picker.length ? 1 : 0)));
+      assert.equal(returned.length, 1 + 2 * (3 + panels.length + (picker.length ? 1 : 0)));
       assert.deepEqual(returned.flatMap(({ value }) => value), []);
     });
   }
+
+  test('塔防：小屏手机横着竖着，摆塔和升级的菜单都摆得下', async t => {
+    const game = createGame(path.join(tempDir(t), '试玩'), { template: 'defense', title: '试玩', author: 'octocat' });
+    const look = [{ run: `(${findMess})()` }, { turn: true, run: `(${findMess})()` }, { turn: true }];
+    const act = (name, detail, until) => ({ run: `const { village } = await import('./src/main.js'); village.siege.coins = 1234; village.act('${name}', ${detail}); null`, until });
+    const report = await playtest(game, { screen: 'phone-small', out: tempDir(t), steps: [
+      { until: "state.phase === 'ready'" },
+      { tap: '#start button', until: "state.phase === 'playing'" },
+      act('pick', 'village.siege.spots[4]', "[...document.querySelectorAll('.card')].every(card => card.checkVisibility() && !card.getAnimations().length)"), ...look, // 等卡片升上来停稳
+      act('build', "'cracker'", "document.querySelector('#manage').checkVisibility() && state.spots[4].level === 1"), ...look,
+      act('upgrade', null, 'state.spots[4].level === 2'), act('upgrade', null, 'state.spots[4].level === 3'), ...look
+    ] });
+    assert.equal(report.ok, true, describePlaytest(report));
+    assert.deepEqual(report.runs[0].returned.flatMap(({ value }) => value ?? []), []);
+  });
 
   test('2D：画布跟着窗口变大变小，不露出地图外面；看得到整张地图；上一局的提示不留到下一局', async t => {
     const game = createGame(path.join(tempDir(t), '试玩'), { template: '2d', title: '试玩', author: 'octocat' });
@@ -291,10 +349,12 @@ describe('新建的游戏', () => {
     assert.deepEqual(report.runs[0].returned.map(({ value }) => value), [1, ['2 绕廊 5/5']]);
   });
 
-  for (const template of ['2d', 'puzzle']) {
-    test(`${template.toUpperCase()}：写了作者就能通过全部检查`, async t => {
-      const report = await checkGame(createGame(path.join(tempDir(t), '新游戏'), { template, title: '新游戏', author: 'octocat' }));
+  for (const template of ids.filter(id => id !== '3d')) {
+    test(`${template.toUpperCase()}：写了作者就能通过全部检查，用了引擎的认得出来`, async t => {
+      const { report, measured } = await checkPackage(createGame(path.join(tempDir(t), '新游戏'), { template, title: '新游戏', author: 'octocat' }));
       assert.equal(report.summary, '9 项检查全部通过。', describeReport(report));
+      const { engine } = measured;
+      assert.equal(engine ? `${engine.name}@${engine.version}` : undefined, JSON.parse(read(template, 'game.json')).engine);
     });
   }
 

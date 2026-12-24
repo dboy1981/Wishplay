@@ -173,6 +173,14 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.deepEqual(problems, ['第 1 步没有做到：等了 5 秒，页面上没有看到 #nope']);
   });
 
+  test('按钮还灰着，就等它能按了再点；一直灰着就说出来', async t => {
+    const grey = "const go = document.getElementById('go'); go.disabled = true; go.onclick = () => log.push('按到了');";
+    const soon = await play(t, recorder(t, `${grey} setTimeout(() => { go.disabled = false; }, 1500);`), 'computer', { tap: '#go', until: "state.log.at(-1) === '按到了'" });
+    assert.equal(soon.ok, true, soon.text);
+    const never = await play(t, recorder(t, grey), 'phone', { tap: '#go' });
+    assert.deepEqual(never.problems, ['第 1 步没有做到：等了 5 秒，#go 还是灰的，按不了']);
+  });
+
   test('报错、缺失的文件和外部请求都列出来，引擎的启动横幅不列', async t => {
     const { ok, problems, external, console, text } = await play(t, recorder(t, `
       console.log('%cEngine v1.0 run: npx something', 'color: red');
@@ -181,7 +189,8 @@ describe('自动试玩', { concurrency: 3 }, () => {
       setTimeout(() => { throw Error('boom'); });
     `), 'computer', { seconds: 0.5 });
     assert.equal(ok, false);
-    assert.deepEqual(problems, ['报错：boom', '找不到文件 nope.png', '用到了 /root.png，换一个目录就找不到，请改成游戏目录里的相对路径']);
+    assert.match(problems.shift(), /^报错：boom（index\.html 第 \d+ 行）$/);
+    assert.deepEqual(problems, ['找不到文件 nope.png', '用到了 /root.png，换一个目录就找不到，请改成游戏目录里的相对路径']);
     assert.deepEqual([external, console], [['cdn.example'], ['[warning] low memory']]);
     assert.match(text, /想访问 cdn\.example，试玩时不联网，已经拦下\n {4}控制台 \[warning\] low memory\n/);
   });
@@ -242,7 +251,10 @@ describe('自动试玩', { concurrency: 3 }, () => {
       b.style.cssText = 'position:fixed;left:40px;top:20px;width:120px;height:40px;';
       const c = document.createElement('button'); c.id = 'c'; c.textContent = '出界按钮';
       c.style.cssText = 'position:fixed;left:300px;top:10px;width:120px;height:40px;';
-      document.body.append(a, b, c);
+      const [d, e] = ['推动铜镜照到昙花上。', '推动铜镜，照到<b style="font-size: 24px">3</b>，好。'].map(text => Object.assign(document.createElement('p'), { innerHTML: text }));
+      d.style.cssText = e.style.cssText = 'position:fixed;top:100px;margin:0;width:144px;font:16px/1.5 sans-serif;word-break:keep-all;overflow-wrap:anywhere;';
+      e.style.top = '200px';
+      document.body.append(a, b, c, d, e);
     `);
     const out = tempDir(t);
     const report = await playtest(dir, {
@@ -256,6 +268,8 @@ describe('自动试玩', { concurrency: 3 }, () => {
     const issues = report.runs[0].layout.join('\n');
     assert.match(issues, /出界 #c\(出界按钮\)/);
     assert.match(issues, /重叠 #a\(按钮甲\) × #b\(按钮乙\)/);
+    assert.match(issues, /有一行只剩标点 p\(推动铜镜照到昙花上。\)/);
+    assert.doesNotMatch(issues, /标点 p\(推动铜镜，/);
     assert.ok(report.sheet && fs.existsSync(report.sheet));
     const { width, height } = jpegSize(report.sheet);
     // 横的 568×320 夹在两张竖的 320×568 中间，正好排成一行，每张上面有一条 26 高的标题，四周隔开 10。截图的宽有时会差一两个像素

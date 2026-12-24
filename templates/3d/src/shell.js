@@ -25,6 +25,19 @@ export const saved = {
 // 把秒数写成 1:05
 export const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
+// 一句话放不下的时候，只在标点后面换行。Safari 要看到 <wbr> 才肯在那里换，文字本身没有变
+function phrase(element) {
+  const texts = [];
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) texts.push(walker.currentNode);
+  for (const text of texts) {
+    // 从后往前切，前面的位置才不会变
+    for (const { 0: mark, index } of [...text.data.matchAll(/[，。！？；：、]+[”’」』）》]*/g)].reverse()) {
+      text.splitText(index + mark.length).before(document.createElement('wbr'));
+    }
+  }
+}
+
 // 游戏要提供四个函数：start() 开始新的一局，pause()，resume()，mute(要不要静音)。
 // 按钮还要做别的事，就多写几个函数。例如多写一个 undo(按下的按钮)，页面上写 data-do="undo"
 export function createShell({ start, pause, resume, mute, ...more }) {
@@ -87,6 +100,8 @@ export function createShell({ start, pause, resume, mute, ...more }) {
     ...more
   };
 
+  for (const text of document.querySelectorAll('dialog p')) phrase(text);
+
   function applySound() {
     soundButton.setAttribute('aria-pressed', muted);
     mute(muted);
@@ -126,13 +141,16 @@ export function createShell({ start, pause, resume, mute, ...more }) {
     show(values) {
       for (const [name, value] of Object.entries(values)) {
         for (const element of document.querySelectorAll(`[data-show="${name}"]`)) {
-          if (element.textContent !== `${value}`) element.textContent = value; // 每一帧都会问，没变就不动页面
+          if (element.textContent === `${value}`) continue; // 每一帧都会问，没变就不动页面
+          element.textContent = value;
+          phrase(element);
         }
       }
     },
 
     say(text, seconds = 4) {
       speech.textContent = text;
+      phrase(speech);
       speech.classList.add('on');
       clearTimeout(speechTimer);
       speechTimer = setTimeout(() => speech.classList.remove('on'), seconds * 1000);

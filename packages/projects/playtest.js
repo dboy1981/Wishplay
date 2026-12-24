@@ -59,8 +59,8 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
   // 按下以后停一会儿再松开，不然游戏可能看不到
   const settle = () => Promise.all([sleep(80), redraw()]);
 
-  // 位置写成 x,y，或者写 CSS 选择器，取正中间
-  async function locate(place) {
+  // 位置写成 x,y，或者写 CSS 选择器，取正中间。pressing 是要按它，灰着的按钮按了没有用，先等它能按
+  async function locate(place, { pressing = false } = {}) {
     const { width, height } = viewport;
     const isInside = ([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height;
     if (/^\s*[\d.]+\s*,\s*[\d.]+\s*$/.test(place)) {
@@ -73,14 +73,23 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
       const { x, y, width, height } = await target.boundingBox({ timeout: 5_000 });
       return [x + width / 2, y + height / 2];
     };
+    let isGrey = pressing;
     try {
-      const at = await center();
-      if (isInside(at)) return at;
-      await target.scrollIntoViewIfNeeded({ timeout: 5_000 });
-      return await center();
+      const end = performance.now() + 5_000;
+      while (isGrey && performance.now() < end) {
+        isGrey = await target.isDisabled({ timeout: 5_000 });
+        if (isGrey) await sleep(50);
+      }
+      if (!isGrey) {
+        const at = await center();
+        if (isInside(at)) return at;
+        await target.scrollIntoViewIfNeeded({ timeout: 5_000 });
+        return await center();
+      }
     } catch (error) {
       throw Error(error.name === 'TimeoutError' ? `等了 5 秒，页面上没有看到 ${place}` : `选择器 ${place} 不对：${firstLine(error)}`);
     }
+    throw Error(`等了 5 秒，${place} 还是灰的，按不了`);
   }
 
   async function press(key) {
@@ -174,7 +183,7 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
     await holdFinger(places);
     if (move) await pointer.move(1, await locate(move));
     if (tap) {
-      const at = await locate(tap);
+      const at = await locate(tap, { pressing: true });
       await pointer.down(2, at);
       await settle();
       await pointer.up(2, at);
@@ -221,6 +230,27 @@ const measureLayoutCode = `(() => {
     if (a.l < -0.5 || a.t < -0.5 || a.r > W + 0.5 || a.b > H + 0.5) issues.push('出界 ' + a.name);
     if (a.clipped) issues.push('截断 ' + a.name);
   }
+  // 一句话换行以后，有没有哪一行只剩标点。一个字一个字地量，往下又往回退了，就是换了一行
+  for (const { el, name } of items) {
+    if (!el.matches('#say, h1, h2, h3, p') || getComputedStyle(el).writingMode !== 'horizontal-tb') continue;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const lines = [''];
+    let last = null;
+    while (walker.nextNode()) {
+      const { data } = walker.currentNode;
+      for (let i = 0; i < data.length && i < 500; i++) {
+        range.setStart(walker.currentNode, i);
+        range.setEnd(walker.currentNode, i + 1);
+        const box = range.getBoundingClientRect();
+        if (!box.width) continue;
+        if (last && box.top > last.top + 2 && box.left <= last.left) lines.push('');
+        last = box;
+        lines[lines.length - 1] += data[i];
+      }
+    }
+    if (lines.length > 1 && lines.some(line => line.trim() && /^[\\s\\p{P}]+$/u.test(line))) issues.push('有一行只剩标点 ' + name);
+  }
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
       const a = items[i], b = items[j];
@@ -234,7 +264,7 @@ const measureLayoutCode = `(() => {
 })()`;
 
 // 玩一段。clock.left() 是还能玩多少毫秒，对方不等了，clock.stopped 就会有结果
-async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false } = {}) {
+async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false, tell = () => {} } = {}) {
   const options = await browserScreen(screens[screen]);
   const playOnce = () => withGame(files, entry, options, async game => {
     const { page, evaluate } = game;
@@ -280,6 +310,7 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
         break;
       }
       done += 1;
+      tell(`  做完第 ${done} 步，一共 ${steps.length} 步${step.shot ? `：${step.shot}` : ''}`);
       if (outcome.value !== undefined) returned.push({ step: done, value: outcome.value });
       if (step.layout || (checkLayout && step.shot)) await measureLayout(step.shot ?? `第 ${done} 步`);
       if (step.shot) await shot(step.shot);
@@ -319,8 +350,9 @@ function readPlan(files, planFile = defaultPlan) {
 }
 
 // 写了 steps 就照着玩，没写就照步骤文件 planFile 玩，默认是游戏目录里的 tests/playtest.json。
-// 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久，signal 用来中途停下
-export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, contactSheet = false, signal } = {}) {
+// 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久，signal 用来中途停下。
+// 长的要玩好几分钟，tell 会一路收到玩到哪里了
+export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, contactSheet = false, signal, tell = () => {} } = {}) {
   const { dir, ...game } = findGame(directory);
   const runs = steps ? [{ name: '试玩', screen, steps }] : readPlan(game.files, planFile);
   const shotsDir = out ? path.resolve(out) : fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-playtest-'));
@@ -346,8 +378,9 @@ export async function playtest(directory, { screen, steps, planFile, out, second
   }
 
   const results = [];
-  for (const run of runs) {
-    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout })
+  for (const [i, run] of runs.entries()) {
+    tell(`正在玩第 ${i + 1} 段，一共 ${runs.length} 段：${run.name}（${screens[run.screen ?? 'computer'].label}）`);
+    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout, tell })
       : { name: run.name, screen: run.screen ?? 'computer', steps: run.steps.length, done: 0, ok: false, problems: [`没有玩到：${clock.over}`], layout: [], external: [], returned: [], console: [], state: null, shots: [] });
   }
   const allShots = results.flatMap(({ shots }) => shots);
@@ -357,6 +390,9 @@ export async function playtest(directory, { screen, steps, planFile, out, second
   }
   return { dir, ok: results.every(({ ok }) => ok), shotsDir, ...(sheet && { sheet }), runs: results };
 }
+
+// 很长的列表只写开头几个，后面的状态才看得到
+const shorten = (key, value) => Array.isArray(value) && value.length > 5 ? [...value.slice(0, 3), `还有 ${value.length - 3} 个`] : value;
 
 export function describePlaytest({ ok, shotsDir, sheet, runs }) {
   const shots = runs.flatMap(({ shots }) => shots);
@@ -368,7 +404,7 @@ export function describePlaytest({ ok, shotsDir, sheet, runs }) {
       ...external.map(host => `    想访问 ${host}，试玩时不联网，已经拦下`),
       ...tidy(returned.map(({ step, value }) => `第 ${step} 步带回来的值：${JSON.stringify(value)}`), 2_000, mostLines).map(line => `    ${line}`),
       ...console.map(line => `    控制台 ${line}`),
-      ...state === null ? [] : [`    最后的状态：${tidy([JSON.stringify(state)], 2_000)}`]
+      ...state === null ? [] : [`    最后的状态：${tidy([JSON.stringify(state, shorten)], 2_000)}`]
     ]),
     ...shots.length ? [`截图在 ${shotsDir}`, ...shots.map(({ name, file }) => `    ${path.basename(file)} ${name}`)] : [],
     ...sheet ? [`拼图在 ${sheet}`] : [],

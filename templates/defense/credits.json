@@ -1,0 +1,161 @@
+[
+  {
+    "files": [
+      "assets/nian.png",
+      "assets/swift.png",
+      "assets/shell.png",
+      "assets/ball.png",
+      "assets/boss.png"
+    ],
+    "name": "年兽",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "为这个模板画的像素画，每种四帧走路"
+  },
+  {
+    "files": [
+      "assets/cracker.png",
+      "assets/lantern.png",
+      "assets/gong.png",
+      "assets/rocket.png"
+    ],
+    "name": "爆竹、灯笼、铜锣、烟花",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "为这个模板画的像素画，每种三帧，一级一帧"
+  },
+  {
+    "files": [
+      "assets/gate.png",
+      "assets/house.png",
+      "assets/pavilion.png",
+      "assets/bell.png",
+      "assets/wick.png",
+      "assets/pad.png"
+    ],
+    "name": "村子",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "为这个模板画的像素画：村门、房子、钟亭、钟、小灯、石台"
+  },
+  {
+    "files": [
+      "assets/pine.png",
+      "assets/pine-mid.png",
+      "assets/pine-small.png",
+      "assets/rock.png",
+      "assets/snowman.png",
+      "assets/wood.png"
+    ],
+    "name": "雪地里的东西",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "为这个模板画的像素画"
+  },
+  {
+    "files": [
+      "assets/coin.png",
+      "assets/fuse.png",
+      "assets/digits.png"
+    ],
+    "name": "铜钱、鞭炮和数字",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "为这个模板画的像素画"
+  },
+  {
+    "files": [
+      "assets/icon-fu.png",
+      "assets/icon-coin.png",
+      "assets/icon-bell.png"
+    ],
+    "name": "图标",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "为这个模板画的像素画"
+  },
+  {
+    "files": [
+      "assets/sounds/pop.wav",
+      "assets/sounds/boom.wav",
+      "assets/sounds/melt.wav"
+    ],
+    "name": "爆竹、烟花炸开、化成雪的声音",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "用 jsfxr（https://github.com/chr15m/jsfxr）合成，从 explosion 预设改的参数"
+  },
+  {
+    "files": [
+      "assets/sounds/gong.wav",
+      "assets/sounds/bell.wav",
+      "assets/sounds/launch.wav",
+      "assets/sounds/roar.wav"
+    ],
+    "name": "锣、钟、烟花升空、年兽叫的声音",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "用 jsfxr（https://github.com/chr15m/jsfxr）合成，从 synth 预设改的参数"
+  },
+  {
+    "files": [
+      "assets/sounds/build.wav",
+      "assets/sounds/lose.wav"
+    ],
+    "name": "摆下、丢福的声音",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "用 jsfxr（https://github.com/chr15m/jsfxr）合成，从 hit 预设改的参数"
+  },
+  {
+    "files": [
+      "assets/sounds/sell.wav",
+      "assets/sounds/nope.wav"
+    ],
+    "name": "拆掉、不行的声音",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "用 jsfxr（https://github.com/chr15m/jsfxr）合成，从 blip 预设改的参数"
+  },
+  {
+    "files": [
+      "assets/sounds/coin.wav"
+    ],
+    "name": "铜钱的声音",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "用 jsfxr（https://github.com/chr15m/jsfxr）合成，从 pickup 预设改的参数"
+  },
+  {
+    "files": [
+      "assets/sounds/upgrade.wav"
+    ],
+    "name": "升级的声音",
+    "author": "dboy1981",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/nian-is-coming",
+    "changes": "用 jsfxr（https://github.com/chr15m/jsfxr）合成，从 powerup 预设改的参数"
+  },
+  {
+    "files": [
+      "vendor/phaser.esm.min.js",
+      "vendor/phaser.LICENSE.md"
+    ],
+    "name": "Phaser 4.3.0",
+    "author": "Richard Davey, Phaser Studio Inc.",
+    "license": "MIT",
+    "source": "https://github.com/phaserjs/phaser/tree/v4.3.0",
+    "changes": "没有改动，是官方 npm 包里的 dist/phaser.esm.min.js"
+  }
+]

@@ -41,7 +41,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | Generates a deterministic 16-bit WAV sound effect and updates `credits.json` |
 | `npm start -- sprite make ../my-game assets/hero.png --spec hero.json` | Renders a pixel-matrix sprite sheet PNG and updates `credits.json` |
 | `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | Renders an enlarged, numbered tileset index (supports `16x32` and `--anim` frame checks) |
-| `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample |
+| `npm start -- check test/fixtures/game-ok` | Checks a game folder, here the included sample (add `--cover cover.webp` to preview the cover) |
 | `npm start -- prepare ../my-game --repo owner/repository --tag v1.0.0` | Prepares a release on GitHub (add `--dist dist` for bundled projects) |
 | `npm start -- entry owner/repository` | Downloads a game that is public on GitHub, checks it and builds its library entry (supports `--branch` and `docs/`) |
 | `npm start -- refresh path/to/registry` | Rechecks listed games for new versions or removed repos (`--out report.json`, `--write` to update locally) |
@@ -83,6 +83,8 @@ It follows `tests/playtest.json` in the game folder, once with a keyboard and on
 | `2d` | Lamp Keeper: pixel art. Light eight lamps at night and stay away from the shadows | Phaser 4.3.0 |
 | `3d` | Cloud Hopper: jump between platforms in the clouds, pick up coins and reach the flag | Three.js r188 |
 | `puzzle` | Moonlight Mirrors: push mirrors to bend the moonlight until every flower blooms. 24 levels with a level picker, undo and hints | None |
+| `defense` | Nian Is Coming: tower defense on New Year's Eve. Line the snowy road with firecrackers, lanterns, gongs and fireworks and hold out until midnight. Twelve waves, with a script that tests the difficulty without a browser | Phaser 4.3.0 |
+| `rhythm` | Rain on Lotus: tap as each raindrop lands on a leaf to play a song. Three songs written in numbered notation, with every instrument synthesized in the browser | None |
 
 They can all be played from start to finish with a keyboard or a touch screen, with the phone upright or on its side. The engine, art and sounds are all in the game folder. Its `AGENTS.md` is written for agents: what each file does, how to make common changes, and what to do before publishing.
 
@@ -144,7 +146,7 @@ There are nine tools so far:
 - `sound_make` generates deterministic 16-bit WAV sound effects offline using jsfxr presets and parameters, updating `credits.json` when present.
 - `sprite_inspect` renders an enlarged, numbered index image for a sprite sheet or tileset and reports non-empty tile IDs; when given `animations`, it also measures per-frame foot baseline, height, horizontal offset, semi-transparent pixels and blank frames and outputs a side-by-side strip preview with a shared baseline (read-only hints, never modifies the source image).
 - `sprite_make` generates single-frame or multi-frame RGBA PNG sprite sheets offline from a palette and character grid, optionally updating `credits.json`.
-- `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths, requests to other sites, and pages that tell players to copy a command and run it. It also looks for secrets left in the files.
+- `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths, requests to other sites, and pages that tell players to copy a command and run it. It also looks for secrets left in the files. Pass `cover` to preview the cover picture a release would use.
 - `publish_prepare` prepares a release and returns the cover, what will become public and the commands to run (pass `dist` for projects with a build step). It publishes nothing itself, and the author must agree before those commands are run.
 - `library_search` searches the open-source Wishplay game library, and when given `forkId` and `dir`, prepares verified clone/fork commands locked to the checked commit.
 

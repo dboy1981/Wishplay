@@ -71,7 +71,7 @@ If you change `upstreams.yaml` or the build scripts, rebuild the affected tool. 
 npm run build:upstream -- jsfxr
 ```
 
-If you change how a template plays, how it is controlled or how it looks, update its `tests/playtest.json`. Then play it from start to finish with a keyboard and again with touch, and look at it on an upright phone and on its side. All templates share `boot.js`, `shell.js` and `style.css`, and the 2D and 3D ones also share `controls.js` and nipplejs, so change them together. After changing the rules or levels of the puzzle template, run `node templates/puzzle/tests/levels.js` to check every level.
+If you change how a template plays, how it is controlled or how it looks, update its `tests/playtest.json`. Then play it from start to finish with a keyboard and again with touch, and look at it on an upright phone and on its side. All templates share `boot.js`, `shell.js` and `style.css`, and the 2D and 3D ones also share `controls.js` and nipplejs, so change them together. After changing the rules or levels of the puzzle template, run `node templates/puzzle/tests/levels.js` to check every level. After changing the numbers in the tower defense template, run `node templates/defense/tests/simulate.mjs` to see how hard it is. After changing the songs, rules or instruments of the rhythm template, run `node templates/rhythm/tests/check.mjs`.
 
 When you upgrade Phaser or Three.js, replace the files in `templates/*/vendor/` with the official files of the same version. Then update the template's `game.json`, `credits.json` and docs, and the checksums in `test/templates.test.js`.
 

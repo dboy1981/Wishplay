@@ -170,9 +170,9 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
     fs.writeFileSync(path.join(dir, 'node_modules', 'x', 'a.png'), '');
     const { runtime, portable } = await checked(dir);
     assert.equal(runtime.status, 'failed');
-    assert.deepEqual(runtime.problems.toSorted(), [
-      '报错：没有接住',
-      '报错：按键出错 [31m',
+    assert.deepEqual(runtime.problems.map(problem => problem.replace(/第 \d+ 行/, '第几行')).toSorted(), [
+      '报错：没有接住（game.js 第几行）',
+      '报错：按键出错 [31m（game.js 第几行）',
       '找不到文件 none.png',
       '找不到文件 lamp.png，只有大小写不同的 Lamp.png，放到网上会打不开',
       '找不到文件 node_modules/x/a.png，node_modules 和点开头的文件不会发布，请换个位置'

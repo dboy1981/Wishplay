@@ -37,10 +37,13 @@ test('命令行：说明、版本、上游列表和错误提示', t => {
   }
 });
 
-test('命令行：检查结果决定退出码', t => {
-  const good = run(['check', 'game-ok', '--json'], { cwd: path.dirname(goodGame) });
+test('命令行：检查结果决定退出码，还能先看看封面', t => {
+  const cover = path.join(tempDir(t), '封面.webp');
+  const good = run(['check', 'game-ok', '--json', '--cover', cover], { cwd: path.dirname(goodGame) });
   assert.equal(good.status, 0, good.stderr);
   assert.equal(JSON.parse(good.stdout).ok, true);
+  assert.equal(fs.readFileSync(cover).toString('latin1', 8, 12), 'WEBP');
+  assert.match(good.stderr, /封面存到了 .*封面\.webp/);
   const bad = run(['check', copyGame(t, game => { delete game.title; })]);
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /✗ 游戏名片格式正确\n {4}title：缺少这一项/);
@@ -50,6 +53,7 @@ test('命令行：自动试玩的结果决定退出码，截图放进指定的�
   const out = path.join(tempDir(t), 'shots');
   const good = run(['playtest', goodGame, '--out', out, '--json']);
   assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stderr, /^正在玩第 1 段，一共 2 段：打开看看（电脑）\n正在玩第 2 段，一共 2 段：打开看看（手机竖着拿）\n$/); // 进度不混进结果里
   assert.deepEqual(JSON.parse(good.stdout).runs.map(({ ok, screen, shots }) => [ok, screen, shots[0].file]), [[true, 'computer', path.join(out, '01.jpg')], [true, 'phone', path.join(out, '02.jpg')]]);
   const dir = copyGame(t);
   fs.appendFileSync(path.join(dir, 'game.js'), "new Image().src = 'nope.png';");

@@ -96,7 +96,7 @@ test('审阅接口：试玩截图与发布预览只读返回并通过受口令�
   const pubRes = await fetch(`${service.url}/api/publish-preview`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ dir, repo: 'lamp/lamp-game', tag: 'v1.0.0', web: true })
+    body: JSON.stringify({ dir, repo: 'lamp/lamp-web', tag: 'v1.0.0', web: true }) // 仓库名和别的测试文件不同：同一个仓库只留最近备好的一份，同时跑会互相删
   });
   assert.equal(pubRes.status, 200);
   const pubData = await pubRes.json();

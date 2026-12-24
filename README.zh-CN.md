@@ -41,7 +41,7 @@ npm start
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | 离线生成可复现的 16-bit WAV 音效并同步写入 `credits.json` |
 | `npm start -- sprite make ../my-game assets/hero.png --spec hero.json` | 按像素矩阵 JSON 绘制精灵图并自动登记 `credits.json` |
 | `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | 给图块表放大标号，支持 `16x32` 与 `--anim` 动作帧检查 |
-| `npm start -- check test/fixtures/game-ok` | 检查一个游戏目录，这里用的是自带样本 |
+| `npm start -- check test/fixtures/game-ok` | 检查一个游戏目录，这里用的是自带样本（加 `--cover 封面.webp` 可先看看封面） |
 | `npm start -- prepare ../my-game --repo 作者/仓库 --tag v1.0.0` | 准备发布到 GitHub（带构建步骤的项目可加 `--dist dist`） |
 | `npm start -- entry 作者/仓库` | 下载 GitHub 上已经公开的游戏，检查后生成登记条目（支持 `--branch` 和 `docs/`） |
 | `npm start -- refresh 登记库目录` | 复查登记库中已收录游戏的新版本或失效状态（支持 `--out 报告.json`、`--write`） |
@@ -81,6 +81,8 @@ npm start -- playtest ../my-game
 | `2d` | 《拾灯》：像素画，在夜里点亮八盏灯，躲开影子 | Phaser 4.3.0 |
 | `3d` | 《踏云》：在云上的浮台之间跳，捡金币，摸到终点的旗子 | Three.js r188 |
 | `puzzle` | 《引月》：推镜子让月光拐弯，照开每一朵昙花。24 关，能选关、撤销、看提示 | 没有用引擎 |
+| `defense` | 《年来了》：除夕夜在雪路边摆爆竹、灯笼、铜锣和烟花，守到零点。十二波年兽，不开浏览器就能批量试难度 | Phaser 4.3.0 |
+| `rhythm` | 《听雨》：雨滴落到荷叶上时点下去，弹出一首曲子。三首曲子，照简谱写，古筝和箫都是当场合成的 | 没有用引擎 |
 
 都能用键盘或触屏从头玩到尾，手机横着、竖着拿都行。引擎、图片和声音都在游戏目录里。目录里的 `AGENTS.md` 写给智能体看：每个文件管什么、常见的改法、发布前要做什么。
 
@@ -142,7 +144,7 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 - `sound_make`：基于 jsfxr 离线生成可复现的 16-bit WAV 音效，有 `credits.json` 时自动登记来源。
 - `sprite_inspect`：给精灵图/图块表按格子放大标号，返回编号索引图与非空图块列表；传 `animations` 时顺带逐帧测量脚底、高度、左右偏移和半透明像素，并生成带共同脚底参考线的连续帧预览图（不改原图，仅作提示）。
 - `sprite_make`：用调色板和像素字符矩阵离线生成单帧或多帧 RGBA PNG 精灵表，并可选自动登记来源。
-- `publish_check`：检查一个游戏目录。它在断网、开着沙箱的浏览器里打开游戏，点一下、按几个键，然后报告有没有黑屏、报错、缺失的文件、绝对路径和外部请求，页面有没有让人复制命令去运行，还会找出夹带的密钥。
+- `publish_check`：检查一个游戏目录。它在断网、开着沙箱的浏览器里打开游戏，点一下、按几个键，然后报告有没有黑屏、报错、缺失的文件、绝对路径和外部请求，页面有没有让人复制命令去运行，还会找出夹带的密钥。传 `cover` 可先看看发布时会用的封面。
 - `publish_prepare`：准备发布，带回封面、会公开的内容和要运行的命令（带构建步骤的项目可传 `dist`）。它自己不公开任何东西，那些命令要作者同意才能运行。
 - `library_search`：搜索如意开源游戏资源库；指定 `forkId` 和 `dir` 时，同时准备克隆已核对版本的命令和许可证提醒。
 

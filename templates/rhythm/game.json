@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "title": {
+    "zh": "听雨",
+    "en": "Rain on Lotus"
+  },
+  "summary": {
+    "zh": "雨落进荷塘，每一滴都是一个音。落到荷叶上的时候点下去，就弹出《茉莉花》《送别》和一场骤雨。",
+    "en": "Rain falls on a lotus pond, and every drop is a note. Tap as each one lands on a leaf to play Jasmine Flower, Farewell and a summer storm."
+  },
+  "tags": [
+    "音乐",
+    "节奏",
+    "水墨",
+    "国风",
+    "古筝"
+  ],
+  "devices": [
+    "phone",
+    "computer"
+  ],
+  "entry": "index.html",
+  "license": {
+    "code": "MIT",
+    "assets": "OFL-1.1"
+  },
+  "publishers": [
+    "your-github-name"
+  ]
+}

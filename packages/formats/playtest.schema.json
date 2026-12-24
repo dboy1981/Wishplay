@@ -36,7 +36,7 @@
               "properties": {
                 "press": { "type": "string", "pattern": "\\S", "maxLength": 100, "description": "按一下的键，例如 Space、Enter、Escape、ArrowUp、KeyW。几个键一起按，用空格隔开" },
                 "hold": { "type": "string", "pattern": "\\S", "maxLength": 100, "description": "这一步一直按住的键，几个键用空格隔开。下一步还写着就不松开，没写就松开" },
-                "tap": { "type": "string", "pattern": "\\S", "maxLength": 300, "description": "点一下哪里。写 CSS 选择器就点它的正中间；写 x,y 就是从左上角数的位置，例如 196,300，和截图上的位置一样" },
+                "tap": { "type": "string", "pattern": "\\S", "maxLength": 300, "description": "点一下哪里。写 CSS 选择器就点它的正中间；写 x,y 就是从左上角数的位置，例如 196,300，和截图上的位置一样。写选择器时，按钮还灰着就等它能按，最多等 5 秒" },
                 "drag": {
                   "type": "array",
                   "minItems": 2,

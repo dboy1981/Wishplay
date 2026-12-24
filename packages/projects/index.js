@@ -19,7 +19,9 @@ const shelf = fileURLToPath(new URL('../../templates/', import.meta.url));
 export const templates = {
   '2d': '用 Phaser 做的俯视角小游戏，走路、冲刺、收集、躲敌人',
   '3d': '用 Three.js 做的平台跳跃小游戏，跑、跳、捡金币、到终点',
-  puzzle: '不用引擎的一格一格解谜小游戏，推镜子引光，有关卡、选关、撤销、提示和自动求解'
+  puzzle: '不用引擎的一格一格解谜小游戏，推镜子引光，有关卡、选关、撤销、提示和自动求解',
+  defense: '用 Phaser 做的塔防小游戏，十二波敌人、四种能升级的塔，数值写在一处，不开浏览器就能批量试难度',
+  rhythm: '不用引擎的音乐节奏小游戏，照曲谱落下雨滴，点中才响，乐器当场合成，能选曲、长按、对齐声音'
 };
 
 const escapeHtml = text => text.replace(/[&<>"]/g, char => `&#${char.charCodeAt()};`);
