@@ -83,6 +83,7 @@ export const cindyBridge = {
   listProjects: () => call('projects/list'),
   addProject: payload => call('projects/add', payload),
   removeProject: id => call('projects/remove', { id }),
+  pruneMissing: () => call('projects/prune-missing'),
   createProject: payload => call('projects/create', payload),
   bindProjectRepo: (id, repo) => call('projects/bind-repo', { id, repo }),
   listLibrary: (payload = {}) => call('library/list', payload),

@@ -297,6 +297,7 @@ export function createConsoleRpc(options = {}) {
     'wishplay/console/projects/list': () => controller.listProjects(),
     'wishplay/console/projects/add': params => controller.addProject(params),
     'wishplay/console/projects/remove': params => controller.removeProject(params),
+    'wishplay/console/projects/prune-missing': () => controller.pruneMissing(),
     'wishplay/console/projects/create': params => controller.createProject(params),
     'wishplay/console/projects/bind-repo': params => controller.bindProjectRepo(params),
     'wishplay/console/projects/preview': params => controller.startPreview(params),

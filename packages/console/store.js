@@ -149,18 +149,43 @@ export function bindProjectRepo(id, repo, home) {
   return { project, store };
 }
 
-function isInsideTemp(dir) {
-  const tmp = path.resolve(os.tmpdir());
-  const target = path.resolve(dir);
-  const rel = path.relative(tmp, target);
+function isInsideDir(base, target) {
+  if (!base) return false;
+  const rel = path.relative(path.resolve(base), target);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
-// 供 MCP 工具调用后静默更新清单，本机目录只读或异常时绝不干扰原工具结果；未显式指定 WISHPLAY_HOME 时跳过临时目录，避免测试污染本机清单
+export function isTestOrTempPath(dir) {
+  const target = path.resolve(dir);
+  const posix = target.split(path.sep).join('/');
+  const tmpRoots = [os.tmpdir()];
+  try {
+    tmpRoots.push(fs.realpathSync(os.tmpdir()));
+  } catch {
+    // ignore
+  }
+  if (tmpRoots.some(root => isInsideDir(root, target))) return true;
+  if (/^\/(?:private\/)?(?:tmp|var\/folders)\//i.test(posix)) return true;
+  if (/\/AppData\/Local\/Temp\//i.test(posix)) return true;
+  if (/\/wishplay-test-[^/]+(?:\/|$)/i.test(posix)) return true;
+  if (/\/test\/fixtures\//i.test(posix)) return true;
+  return false;
+}
+
+export function pruneMissingProjects(home) {
+  const store = readStore(home);
+  const before = store.projects.length;
+  store.projects = store.projects.filter(item => fs.lstatSync(item.dir, { throwIfNoEntry: false })?.isDirectory());
+  const removed = before - store.projects.length;
+  if (removed > 0) writeStore(store, home);
+  return { removed, store };
+}
+
+// 供 MCP 工具调用后静默更新清单，本机目录只读或异常时绝不干扰原工具结果；未显式指定 WISHPLAY_HOME 时跳过临时/测试目录，避免测试污染本机清单
 export function safeTouchProject(patch, home) {
   try {
     if (process.env.WISHPLAY_NO_TOUCH === '1') return null;
-    if (!home && !process.env.WISHPLAY_HOME && patch?.dir && isInsideTemp(patch.dir)) return null;
+    if (!home && !process.env.WISHPLAY_HOME && patch?.dir && isTestOrTempPath(patch.dir)) return null;
     return upsertProject(patch, home);
   } catch {
     return null;

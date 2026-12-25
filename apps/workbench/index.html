@@ -13,7 +13,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="favicon.svg" width="24" height="24" alt="">
+      <img src="favicon.svg" width="22" height="22" alt="">
       <h1>如意 Wishplay</h1>
       <span id="version"></span>
     </div>
@@ -22,8 +22,8 @@
       <button id="tab-library" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="view-library">资源库</button>
     </nav>
     <div class="top-actions">
+      <button id="btn-add-dir" class="small secondary" type="button">导入目录</button>
       <button id="btn-new-game" class="small" type="button">+ 新建游戏</button>
-      <button id="btn-add-dir" class="small secondary" type="button">添加目录</button>
     </div>
   </header>
 
@@ -35,7 +35,7 @@
       <div class="main-col">
         <section id="view-projects" role="tabpanel" aria-labelledby="tab-projects">
           <div class="toolbar">
-            <input id="project-search" class="search-box" type="search" aria-label="搜索我的作品" placeholder="搜索作品名、路径或仓库…">
+            <input id="project-search" class="search-box" type="search" aria-label="搜索我的作品" placeholder="搜索作品名、仓库或引擎…">
             <div class="pills" role="group" aria-label="作品状态筛选">
               <button class="pill" type="button" data-project-filter="all" aria-pressed="true">全部</button>
               <button class="pill" type="button" data-project-filter="listed" aria-pressed="false">已上线</button>
@@ -44,6 +44,7 @@
             </div>
             <button id="btn-refresh-projects" class="small secondary" type="button">刷新</button>
           </div>
+          <div id="missing-banner" hidden></div>
           <div id="projects-container"></div>
         </section>
 
@@ -56,15 +57,15 @@
               <button class="pill" type="button" data-library-filter="phone" aria-pressed="false">手机可玩</button>
               <button class="pill" type="button" data-library-filter="online" aria-pressed="false">网页直玩</button>
             </div>
-            <button id="btn-refresh-library" class="small secondary" type="button">刷新资源库</button>
+            <button id="btn-refresh-library" class="small secondary" type="button">刷新索引</button>
           </div>
           <div id="library-meta" class="meta-bar"></div>
           <div id="library-container"></div>
         </section>
 
         <details class="footer-tools" id="tools-section">
-          <summary>已登记的开源工具与快速路径检查</summary>
-          <p class="card-sub quick-note">可直接填写任意本地游戏目录快速检查，或查看已锁定版本的开源引擎与工具。</p>
+          <summary>开源工具清单与快速路径检查</summary>
+          <p class="card-sub quick-note">可直接输入任意本地游戏目录快速加入并检查，或查看锁定的开源引擎与工具版本。</p>
           <form id="quick-check-form" class="row quick-form">
             <div class="field mb-0">
               <label for="dir">游戏目录的完整路径</label>
@@ -85,6 +86,7 @@
       <h2 id="dialog-new-title">用模板新建游戏</h2>
       <button type="button" class="small ghost" data-close-dialog>关闭</button>
     </div>
+    <p class="dialog-hint">免安装、免构建，引擎与素材都在游戏目录内，创建后即可直接试玩。</p>
     <form id="form-new-game">
       <div class="field">
         <label for="new-template">选择模板</label>
@@ -114,22 +116,23 @@
 
   <dialog id="dialog-add" aria-labelledby="dialog-add-title">
     <div class="dialog-head">
-      <h2 id="dialog-add-title">添加本地游戏目录</h2>
+      <h2 id="dialog-add-title">导入本地游戏目录</h2>
       <button type="button" class="small ghost" data-close-dialog>关闭</button>
     </div>
+    <p class="dialog-hint">选中单个游戏目录，或选中存放多个游戏的父目录（将自动识别所有含 game.json 的作品）。</p>
     <form id="form-add-dir">
+      <div id="pick-add-wrap" class="mb-sm" hidden>
+        <button id="btn-pick-add-dir" type="button" class="tonal full">选择本地文件夹…</button>
+      </div>
       <div class="field">
-        <label for="add-dir">游戏目录或工作区父目录的完整路径</label>
-        <div class="row">
-          <input id="add-dir" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/Users/you/games">
-          <button id="btn-pick-add-dir" type="button" class="small secondary" hidden>选择文件夹</button>
-        </div>
+        <label for="add-dir">游戏目录或父目录的完整路径</label>
+        <input id="add-dir" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/Users/you/games">
       </div>
       <div class="checks">
-        <label class="inline"><input id="add-scan" type="checkbox"> 扫描该目录下所有含 game.json 的子目录（最多 2 层）</label>
+        <label class="inline"><input id="add-scan" type="checkbox" checked> 自动扫描该目录下全部含 game.json 的游戏（最多 2 层）</label>
       </div>
       <div class="row">
-        <button type="submit">添加到我的作品</button>
+        <button type="submit">导入到我的作品</button>
         <button type="button" class="secondary" data-close-dialog>取消</button>
       </div>
     </form>

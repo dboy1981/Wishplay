@@ -7,7 +7,7 @@ import { getCachedCover, getCachedLibrary, trimCoverCache } from '../packages/co
 import { buildAgentPrompt, createConsoleController } from '../packages/console/index.js';
 import { checkTemplateDrift, inspectProjectDir, readStaticGitInfo, scanGameDirectories } from '../packages/console/inspect.js';
 import { reconcileAll } from '../packages/console/reconcile.js';
-import { bindProjectRepo, readStore, removeProject, safeTouchProject, upsertProject } from '../packages/console/store.js';
+import { bindProjectRepo, isTestOrTempPath, pruneMissingProjects, readStore, removeProject, safeTouchProject, upsertProject } from '../packages/console/store.js';
 import { createGame } from '../packages/projects/index.js';
 import { copyGame, tempDir } from './helpers.js';
 
@@ -75,11 +75,24 @@ test('本机清单 store：增删改去重、仓库绑定与临时目录保护',
   removeProject(first.project.id, home);
   assert.equal(readStore(home).projects.length, 0);
 
-  // 未显式指定 home / WISHPLAY_HOME 时，safeTouchProject 跳过系统临时目录
+  // 一键清理失效目录
+  const goneDir = path.join(tempDir(t), 'deleted-game');
+  upsertProject({ dir: dirA, addedBy: 'manual' }, home);
+  upsertProject({ dir: goneDir, addedBy: 'manual' }, home);
+  assert.equal(pruneMissingProjects(home).removed, 1);
+  assert.equal(readStore(home).projects.length, 1);
+
+  // 各类临时目录和测试夹具路径均被 safeTouchProject 拦截
+  assert.equal(isTestOrTempPath('/var/folders/_1/abc/T/wishplay-test-123/game'), true);
+  assert.equal(isTestOrTempPath('/Users/alice/Wishplay/test/fixtures/game-ok'), true);
+  assert.equal(isTestOrTempPath('/Users/alice/games/moon-mirror'), false);
+
+  // 未显式指定 home / WISHPLAY_HOME 时，safeTouchProject 跳过系统临时目录和测试目录
   const prevHome = process.env.WISHPLAY_HOME;
   delete process.env.WISHPLAY_HOME;
   try {
     assert.equal(safeTouchProject({ dir: path.join(os.tmpdir(), 'wishplay-should-skip') }), null);
+    assert.equal(safeTouchProject({ dir: '/var/folders/_1/xyz/T/wishplay-test-abc/game' }), null);
   } finally {
     if (prevHome !== undefined) process.env.WISHPLAY_HOME = prevHome;
   }

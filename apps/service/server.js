@@ -58,6 +58,7 @@ export async function startService({ port = 0, github, home, librarySource, fetc
   app.get('/api/projects', handle(() => controller.listProjects()));
   app.post('/api/projects/add', handle(async c => controller.addProject(await body(c))));
   app.post('/api/projects/remove', handle(async c => controller.removeProject(await body(c))));
+  app.post('/api/projects/prune-missing', handle(() => controller.pruneMissing()));
   app.post('/api/projects/create', handle(async c => controller.createProject(await body(c))));
   app.post('/api/projects/bind-repo', handle(async c => controller.bindProjectRepo(await body(c))));
   app.post('/api/projects/preview', handle(async c => controller.startPreview(await body(c))));

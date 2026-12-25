@@ -13,7 +13,7 @@ import { readUpstreams, versionLabel } from '../upstreams/index.js';
 import { getCachedCover, getCachedLibrary } from './cache.js';
 import { inspectProjectDir, scanGameDirectories } from './inspect.js';
 import { reconcileAll } from './reconcile.js';
-import { bindProjectRepo, readStore, removeProject, upsertProject } from './store.js';
+import { bindProjectRepo, pruneMissingProjects, readStore, removeProject, upsertProject } from './store.js';
 
 function safeUpstreams() {
   try {
@@ -131,20 +131,40 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
       return { projects: snap.projects };
     },
 
-    async addProject({ dir, scan = false } = {}) {
+    async addProject({ dir, scan = 'auto' } = {}) {
       if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw Error('请填写游戏目录的完整路径');
       const resolved = path.resolve(dir);
       if (!fs.statSync(resolved, { throwIfNoEntry: false })?.isDirectory()) {
         throw Error(`找不到目录：${resolved}`);
       }
 
-      const targets = scan ? scanGameDirectories(resolved) : [resolved];
-      if (scan && !targets.length) throw Error(`在这个目录下没有找到包含 game.json 的游戏目录：${resolved}`);
+      let targets;
+      let usedScan = false;
+      if (scan === true) {
+        targets = scanGameDirectories(resolved);
+        usedScan = true;
+        if (!targets.length) throw Error(`在这个目录下没有找到包含 game.json 的游戏目录：${resolved}`);
+      } else if (scan === 'auto') {
+        const hasGameJson = fs.lstatSync(path.join(resolved, 'game.json'), { throwIfNoEntry: false })?.isFile();
+        if (hasGameJson) {
+          targets = [resolved];
+        } else {
+          const found = scanGameDirectories(resolved);
+          if (found.length) {
+            targets = found;
+            usedScan = true;
+          } else {
+            targets = [resolved];
+          }
+        }
+      } else {
+        targets = [resolved];
+      }
 
       const added = [];
       const existing = [];
       for (const target of targets) {
-        const { project, created } = upsertProject({ dir: target, addedBy: scan ? 'scan' : 'manual' }, home);
+        const { project, created } = upsertProject({ dir: target, addedBy: usedScan ? 'scan' : 'manual' }, home);
         if (created) added.push(project.dir);
         else existing.push(project.dir);
       }
@@ -157,6 +177,12 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
       removeProject(id, home);
       const snap = await loadSnapshot({ refresh: false });
       return { projects: snap.projects };
+    },
+
+    async pruneMissing() {
+      const { removed } = pruneMissingProjects(home);
+      const snap = await loadSnapshot({ refresh: false });
+      return { removed, projects: snap.projects };
     },
 
     async bindProjectRepo({ id, repo = null } = {}) {

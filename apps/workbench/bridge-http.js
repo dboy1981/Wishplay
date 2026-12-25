@@ -38,6 +38,7 @@ export const httpBridge = {
   listProjects: () => api('/api/projects'),
   addProject: payload => api('/api/projects/add', payload),
   removeProject: id => api('/api/projects/remove', { id }),
+  pruneMissing: () => api('/api/projects/prune-missing', {}),
   createProject: payload => api('/api/projects/create', payload),
   bindProjectRepo: (id, repo) => api('/api/projects/bind-repo', { id, repo }),
   listLibrary: ({ refresh = false, query = '', device = '', onlineOnly = false, limit = 50 } = {}) => {

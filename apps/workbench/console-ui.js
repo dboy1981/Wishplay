@@ -34,13 +34,36 @@ function formatTime(iso) {
   return new Date(ts).toLocaleDateString('zh-CN');
 }
 
+// 缩短本地长路径，仅展示最后两段（完整路径保留在 title 浮层提示中）
+function compactPath(fullPath) {
+  if (!fullPath) return '';
+  const parts = fullPath.split(/[\\/]+/).filter(Boolean);
+  if (parts.length <= 2) return fullPath;
+  return `…/${parts.slice(-2).join('/')}`;
+}
+
+// 确定性挑选 6 套渐变封面色板之一，避免空白灰框
+function artClass(seed, missing = false) {
+  if (missing) return 'art-missing';
+  let h = 0;
+  for (const ch of String(seed || 'wishplay')) h = ((h * 31) + ch.charCodeAt(0)) % 997;
+  return `art-${h % 6}`;
+}
+
+function glassStatusPill(label, tone) {
+  return el('span', { className: 'glass-pill' },
+    el('span', { className: `status-dot ${tone || ''}` }),
+    label
+  );
+}
+
 const CHECK_LABELS = { passed: '通过', failed: '没通过', skipped: '没检查' };
 
 export function mountConsole(bridge) {
   if (bridge.host === 'cindy') document.body.classList.add('host-cindy');
 
   const state = {
-    tab: 'projects', // 'projects' | 'library'
+    tab: 'projects',
     projectFilter: 'all',
     projectQuery: '',
     libraryFilter: 'all',
@@ -50,8 +73,8 @@ export function mountConsole(bridge) {
     libraryMeta: null,
     templates: [],
     upstreams: [],
-    selected: null, // { kind: 'project', id } | { kind: 'library', id }
-    drawerTab: 'overview', // 'overview' | 'check' | 'playtest' | 'publish'
+    selected: null,
+    drawerTab: 'overview',
     lastReportByDir: new Map(),
     lastPlaytestByDir: new Map(),
     lastPublishByDir: new Map(),
@@ -75,17 +98,38 @@ export function mountConsole(bridge) {
     return el('img', { src: url, alt, className: 'shot' });
   }
 
-  async function attachCover(box, commit, fallbackChar) {
-    box.replaceChildren(fallbackChar || '游');
-    if (!commit) return;
-    if (coverCache.has(commit)) {
-      const cached = coverCache.get(commit);
-      if (cached) box.replaceChildren(el('img', { src: cached, alt: '', loading: 'lazy' }));
-      return;
+  function buildCoverFrame({ commit, seed, label, missing = false, topLeft = [], bottomRight = [], extraClass = '' }) {
+    const box = el('div', { className: `thumb ${artClass(seed, missing)}${extraClass ? ` ${extraClass}` : ''}` },
+      el('div', { className: 'thumb-pattern', ariaHidden: 'true' }),
+      el('span', { className: 'thumb-mono', ariaHidden: 'true' }, [...(label || '游')][0]?.toUpperCase() || '游')
+    );
+
+    const tl = topLeft.filter(Boolean);
+    if (tl.length) box.append(el('div', { className: 'thumb-overlay-tl' }, ...tl));
+    const br = bottomRight.filter(Boolean);
+    if (br.length) box.append(el('div', { className: 'thumb-overlay-br' }, ...br));
+
+    const mountImage = url => {
+      if (!url || !box.isConnected) return;
+      box.querySelector('.thumb-mono')?.remove();
+      box.querySelector('.thumb-pattern')?.remove();
+      box.prepend(el('img', { src: url, alt: '', loading: 'lazy' }));
+    };
+
+    if (commit) {
+      if (coverCache.has(commit)) {
+        const cached = coverCache.get(commit);
+        if (cached) queueMicrotask(() => mountImage(cached));
+      } else {
+        bridge.getCoverBlobUrl(commit).then(url => {
+          coverCache.set(commit, url);
+          mountImage(url);
+        }).catch(() => {
+          coverCache.set(commit, null);
+        });
+      }
     }
-    const url = await bridge.getCoverBlobUrl(commit).catch(() => null);
-    coverCache.set(commit, url);
-    if (url && box.isConnected) box.replaceChildren(el('img', { src: url, alt: '', loading: 'lazy' }));
+    return box;
   }
 
   function notify(message = '') {
@@ -98,9 +142,7 @@ export function mountConsole(bridge) {
     if (toastTimer) clearTimeout(toastTimer);
     $('toast').textContent = message;
     $('toast').hidden = !message;
-    if (message) {
-      toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
-    }
+    if (message) toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
   }
 
   function copyButton(text, label = '复制') {
@@ -114,6 +156,10 @@ export function mountConsole(bridge) {
   }
 
   function switchTab(tab) {
+    if (state.tab !== tab) {
+      state.selected = null;
+      state.agentPromptNote = null;
+    }
     state.tab = tab;
     $('tab-projects').setAttribute('aria-selected', String(tab === 'projects'));
     $('tab-library').setAttribute('aria-selected', String(tab === 'library'));
@@ -184,24 +230,67 @@ export function mountConsole(bridge) {
   }
 
   function updateTabCounts() {
-    $('tab-projects').textContent = `我的作品 (${state.projects.length})`;
-    $('tab-library').textContent = `资源库 (${state.library.length})`;
+    $('tab-projects').textContent = `我的作品 ${state.projects.length}`;
+    $('tab-library').textContent = `资源库 ${state.library.length}`;
   }
 
   function renderProjects() {
+    const banner = $('missing-banner');
+    const missingCount = state.projects.filter(p => !p.exists).length;
+    if (missingCount > 0) {
+      const pruneBtn = el('button', { type: 'button', className: 'small danger' }, `一键清理 (${missingCount})`);
+      pruneBtn.addEventListener('click', async () => {
+        pruneBtn.disabled = true;
+        try {
+          const res = await bridge.pruneMissing();
+          state.projects = res.projects;
+          if (state.selected?.kind === 'project' && !state.projects.some(p => p.id === state.selected.id)) {
+            state.selected = null;
+          }
+          renderAll();
+          toast(`已清理 ${res.removed} 条失效目录记录。`);
+        } catch (error) {
+          notify(error.message);
+        } finally {
+          pruneBtn.disabled = false;
+        }
+      });
+      banner.className = 'alert-strip';
+      banner.hidden = false;
+      banner.replaceChildren(
+        el('span', {}, `有 ${missingCount} 个作品对应的本地目录已移动或删除。`),
+        pruneBtn
+      );
+    } else {
+      banner.hidden = true;
+      banner.replaceChildren();
+    }
+
     const container = $('projects-container');
     const items = filteredProjects();
     if (!state.projects.length) {
-      const btnNew = el('button', { type: 'button' }, '用模板新建游戏');
-      btnNew.addEventListener('click', () => openNewDialog());
-      const btnAdd = el('button', { type: 'button', className: 'secondary' }, '添加已有目录');
-      btnAdd.addEventListener('click', () => openAddDialog());
-      const btnLib = el('button', { type: 'button', className: 'secondary' }, '去资源库挑一款改版');
-      btnLib.addEventListener('click', () => switchTab('library'));
+      const cardNew = el('button', { type: 'button', className: 'starter-card' },
+        el('strong', {}, '用模板新建游戏'),
+        el('span', {}, '从 2D、3D、解谜、塔防、节奏 5 套完整模板起步，免构建即玩。')
+      );
+      cardNew.addEventListener('click', () => openNewDialog());
+
+      const cardImport = el('button', { type: 'button', className: 'starter-card' },
+        el('strong', {}, '导入本地作品目录'),
+        el('span', {}, '选中单个游戏或工作区父目录，自动识别全部含 game.json 的作品。')
+      );
+      cardImport.addEventListener('click', () => openAddDialog());
+
+      const cardLib = el('button', { type: 'button', className: 'starter-card' },
+        el('strong', {}, '逛开源游戏资源库'),
+        el('span', {}, `浏览已收录的 ${state.library.length} 款开源游戏，直玩或锁定提交改版。`)
+      );
+      cardLib.addEventListener('click', () => switchTab('library'));
+
       container.replaceChildren(el('div', { className: 'empty-box' },
-        el('h2', {}, '还没有登记的本地作品'),
-        el('p', {}, '用模板新建、添加已有目录，或者通过智能体试玩/检查过游戏后，作品会自动出现在这里，并与资源库建立双向关联。'),
-        el('div', { className: 'empty-actions' }, btnNew, btnAdd, btnLib)
+        el('h2', {}, '开始管理你的网页游戏'),
+        el('p', {}, '导入已有作品或新建项目后，控制台会自动与开源资源库对齐发布状态、版本差异和改版血缘。'),
+        el('div', { className: 'starter-grid' }, cardNew, cardImport, cardLib)
       ));
       return;
     }
@@ -217,48 +306,77 @@ export function mountConsole(bridge) {
     const list = el('ul', { className: 'grid' });
     for (const item of items) {
       const isSelected = state.selected?.kind === 'project' && state.selected.id === item.id;
-      const thumb = el('div', { className: 'thumb', ariaHidden: 'true' });
-      attachCover(thumb, item.online?.commit, [...item.title][0] ?? '游');
+      const thumb = buildCoverFrame({
+        commit: item.online?.commit,
+        seed: item.id,
+        label: item.title,
+        missing: !item.exists,
+        topLeft: [glassStatusPill(item.statusLabel, item.statusTone)],
+        bottomRight: [
+          item.engine && el('span', { className: 'glass-pill' }, item.engine.split('@')[0]),
+          item.origin?.kind === 'template' && !item.engine && el('span', { className: 'glass-pill' }, item.origin.template)
+        ]
+      });
 
-      const badges = el('div', { className: 'badges' },
-        el('span', { className: `badge ${item.statusTone}` }, item.statusLabel),
-        item.engine && el('span', { className: 'badge' }, item.engine),
+      const subText = item.boundRepo ? item.boundRepo : compactPath(item.dir);
+      const extraBadges = el('div', { className: 'badges' },
         item.license?.code && el('span', { className: 'badge' }, item.license.code),
-        item.origin?.kind === 'library' && el('span', { className: 'badge accent' }, `改自 ${item.origin.repo}`),
+        item.origin?.kind === 'library' && el('span', { className: 'badge accent' }, `改自 ${item.origin.repo.split('/')[1]}`),
         item.templateDrift?.length > 0 && el('span', { className: 'badge warn' }, `共用文件可同步 (${item.templateDrift.length})`)
       );
 
-      const btnPlay = el('button', { type: 'button', className: 'small', disabled: !item.exists }, '试玩');
-      btnPlay.addEventListener('click', async () => {
-        btnPlay.disabled = true;
-        notify();
-        try {
-          const res = await bridge.startPreview(item.dir);
-          toast(res.message || `试玩已打开：${res.url}`);
-        } catch (error) {
-          notify(error.message);
-        } finally {
-          btnPlay.disabled = !item.exists;
-        }
-      });
+      const footer = el('div', { className: 'card-footer' });
+      if (!item.exists) {
+        const btnDel = el('button', { type: 'button', className: 'small danger' }, '移出列表');
+        btnDel.addEventListener('click', async () => {
+          try {
+            const res = await bridge.removeProject(item.id);
+            state.projects = res.projects;
+            if (isSelected) state.selected = null;
+            renderAll();
+            toast('已移出失效目录记录。');
+          } catch (error) {
+            notify(error.message);
+          }
+        });
+        const btnDetail = el('button', { type: 'button', className: 'small ghost' }, '详情');
+        btnDetail.addEventListener('click', () => selectProject(item.id, 'overview'));
+        footer.append(btnDel, el('span', { className: 'spacer' }), btnDetail);
+      } else {
+        const btnPlay = el('button', { type: 'button', className: 'small tonal' }, '试玩');
+        btnPlay.addEventListener('click', async () => {
+          btnPlay.disabled = true;
+          notify();
+          try {
+            const res = await bridge.startPreview(item.dir);
+            toast(res.message || `试玩已打开：${res.url}`);
+          } catch (error) {
+            notify(error.message);
+          } finally {
+            btnPlay.disabled = false;
+          }
+        });
 
-      const btnCheck = el('button', { type: 'button', className: 'small secondary', disabled: !item.exists }, '检查');
-      btnCheck.addEventListener('click', () => {
-        selectProject(item.id, 'check');
-        triggerCheck(item);
-      });
+        const btnCheck = el('button', { type: 'button', className: 'small secondary' }, '检查');
+        btnCheck.addEventListener('click', () => {
+          selectProject(item.id, 'check');
+          triggerCheck(item);
+        });
 
-      const btnDetail = el('button', { type: 'button', className: 'small secondary' }, isSelected ? '查看中' : '详情');
-      btnDetail.addEventListener('click', () => selectProject(item.id, 'overview'));
+        const btnDetail = el('button', { type: 'button', className: 'small ghost' }, isSelected ? '查看中' : '详情');
+        btnDetail.addEventListener('click', () => selectProject(item.id, 'overview'));
 
-      list.append(el('li', { className: `game-card${isSelected ? ' selected' : ''}` },
+        footer.append(btnPlay, btnCheck, el('span', { className: 'spacer' }), btnDetail);
+      }
+
+      list.append(el('li', { className: `game-card${isSelected ? ' selected' : ''}${!item.exists ? ' is-missing' : ''}` },
         thumb,
-        el('div', { className: 'card-head' },
-          el('h3', { className: 'card-title' }, item.title)
+        el('div', { className: 'card-body' },
+          el('h3', { className: 'card-title', title: item.title }, item.title),
+          el('p', { className: 'card-sub', title: item.dir }, subText),
+          extraBadges.childNodes.length > 0 && extraBadges
         ),
-        el('p', { className: 'card-sub' }, item.boundRepo ? `${item.boundRepo} · ${item.name}` : item.dir),
-        badges,
-        el('div', { className: 'card-actions' }, btnPlay, btnCheck, btnDetail)
+        footer
       ));
     }
     container.replaceChildren(list);
@@ -268,12 +386,12 @@ export function mountConsole(bridge) {
     const metaBox = $('library-meta');
     const meta = state.libraryMeta;
     const statusParts = [];
-    if (meta?.fetchedAt) statusParts.push(`索引更新：${formatTime(meta.fetchedAt)}${meta.cached ? '（缓存）' : ''}`);
+    if (meta?.fetchedAt) statusParts.push(`索引更新于 ${formatTime(meta.fetchedAt)}${meta.cached ? '（本地缓存）' : ''}`);
     if (meta?.offline) statusParts.push('离线模式');
     if (meta?.error) statusParts.push(meta.error);
     metaBox.replaceChildren(
       el('span', {}, statusParts.join(' · ') || '资源库索引来自公开展示站'),
-      el('span', {}, '提示：标题与简介由原作者填写，仅作只读展示')
+      el('span', {}, '作者自填文案仅作只读展示')
     );
 
     const container = $('library-container');
@@ -281,7 +399,7 @@ export function mountConsole(bridge) {
     if (!items.length) {
       container.replaceChildren(el('div', { className: 'empty-box' },
         el('h2', {}, state.library.length ? '没有匹配的游戏' : '暂时没有加载到资源库条目'),
-        el('p', {}, state.library.length ? '换个关键词或筛选条件试试。' : '联网后点击「刷新资源库」拉取最新开源游戏目录。')
+        el('p', {}, state.library.length ? '换个关键词或筛选条件试试。' : '联网后点击「刷新索引」拉取最新开源游戏目录。')
       ));
       return;
     }
@@ -291,42 +409,57 @@ export function mountConsole(bridge) {
       const isSelected = state.selected?.kind === 'library' && state.selected.id === item.id;
       const title = pickTitle(item.title, item.id);
       const summary = pickTitle(item.summary, '');
-      const thumb = el('div', { className: 'thumb', ariaHidden: 'true' });
-      attachCover(thumb, item.commit, [...title][0] ?? '游');
+
+      const topLeft = [
+        item.myProjectIds?.length > 0 && glassStatusPill('我的作品', 'good'),
+        item.forkedProjectIds?.length > 0 && glassStatusPill(`已改版 ${item.forkedProjectIds.length}`, 'accent'),
+        !item.myProjectIds?.length && !item.forkedProjectIds?.length && glassStatusPill(item.online ? '网页直玩' : '仅下载', item.online ? 'good' : '')
+      ];
+      const bottomRight = [
+        item.phone && el('span', { className: 'glass-pill' }, '手机'),
+        item.engine && el('span', { className: 'glass-pill' }, item.engine.split('@')[0])
+      ];
+
+      const thumb = buildCoverFrame({
+        commit: item.commit,
+        seed: item.id,
+        label: title,
+        topLeft,
+        bottomRight
+      });
 
       const badges = el('div', { className: 'badges' },
-        item.myProjectIds?.length > 0 && el('span', { className: 'badge good' }, '我的作品'),
-        item.forkedProjectIds?.length > 0 && el('span', { className: 'badge accent' }, `已改版 ${item.forkedProjectIds.length} 款`),
-        el('span', { className: `badge ${item.online ? 'good' : ''}` }, item.online ? '网页直玩' : '仅下载'),
-        item.phone && el('span', { className: 'badge' }, '支持手机'),
-        item.engine && el('span', { className: 'badge' }, item.engine),
-        item.license && el('span', { className: 'badge' }, item.license)
+        item.license && el('span', { className: 'badge' }, item.license),
+        item.stars !== null && item.stars !== undefined && el('span', { className: 'badge' }, `★ ${item.stars}`)
       );
 
-      const btnDetail = el('button', { type: 'button', className: 'small' }, isSelected ? '查看中' : '查看 / 改版');
+      const footer = el('div', { className: 'card-footer' });
+      const btnDetail = el('button', { type: 'button', className: 'small tonal' }, isSelected ? '查看中' : '查看 / 改版');
       btnDetail.addEventListener('click', () => selectLibrary(item.id));
+      footer.append(btnDetail);
 
-      const actions = el('div', { className: 'card-actions' }, btnDetail);
       if (item.online && item.webUrl) {
-        actions.append(el('a', {
+        footer.append(el('a', {
           href: item.webUrl,
           target: '_blank',
           rel: 'noopener noreferrer',
-          className: 'badge accent link-pill'
+          className: 'link-pill'
         }, '直玩'));
       }
       if (item.myProjectIds?.length) {
-        const jump = el('button', { type: 'button', className: 'small secondary' }, '打开本地版');
+        const jump = el('button', { type: 'button', className: 'small ghost' }, '本地版');
         jump.addEventListener('click', () => selectProject(item.myProjectIds[0], 'overview'));
-        actions.append(jump);
+        footer.append(el('span', { className: 'spacer' }), jump);
       }
 
       list.append(el('li', { className: `game-card${isSelected ? ' selected' : ''}` },
         thumb,
-        el('div', { className: 'card-head' }, el('h3', { className: 'card-title' }, title)),
-        summary && el('p', { className: 'card-sub' }, summary),
-        badges,
-        actions
+        el('div', { className: 'card-body' },
+          el('h3', { className: 'card-title', title }, title),
+          summary ? el('p', { className: 'card-desc' }, summary) : el('p', { className: 'card-sub' }, item.id),
+          badges.childNodes.length > 0 && badges
+        ),
+        footer
       ));
     }
     container.replaceChildren(list);
@@ -385,6 +518,15 @@ export function mountConsole(bridge) {
     const closeBtn = el('button', { type: 'button', className: 'small ghost' }, '关闭');
     closeBtn.addEventListener('click', closeDrawer);
 
+    const hero = buildCoverFrame({
+      commit: project.online?.commit,
+      seed: project.id,
+      label: project.title,
+      missing: !project.exists,
+      extraClass: 'drawer-hero',
+      topLeft: [glassStatusPill(project.statusLabel, project.statusTone)]
+    });
+
     const btnPlay = el('button', { type: 'button', className: 'small', disabled: !project.exists }, '本机试玩');
     btnPlay.addEventListener('click', async () => {
       btnPlay.disabled = true;
@@ -399,8 +541,8 @@ export function mountConsole(bridge) {
       }
     });
 
-    const btnAgent = el('button', { type: 'button', className: 'small secondary', disabled: !project.exists },
-      bridge.capabilities.openInAgent ? '交给 Agent 继续改' : '复制 Agent 指令');
+    const btnAgent = el('button', { type: 'button', className: 'small tonal', disabled: !project.exists },
+      bridge.capabilities.openInAgent ? '交给 Agent 改' : '复制 Agent 指令');
     btnAgent.addEventListener('click', async () => {
       notify();
       try {
@@ -415,13 +557,13 @@ export function mountConsole(bridge) {
       }
     });
 
-    const btnRemove = el('button', { type: 'button', className: 'small danger' }, '移出列表');
+    const btnRemove = el('button', { type: 'button', className: 'small ghost' }, '移出列表');
     btnRemove.addEventListener('click', async () => {
       try {
         const res = await bridge.removeProject(project.id);
         state.projects = res.projects;
         closeDrawer();
-        toast('已从控制台列表移除（磁盘文件保留未动）。');
+        toast('已从控制台列表移出（磁盘文件保留未动）。');
       } catch (error) {
         notify(error.message);
       }
@@ -453,25 +595,32 @@ export function mountConsole(bridge) {
     }
 
     if (state.drawerTab === 'overview') {
+      body.append(el('div', { className: 'spec-grid' },
+        el('div', { className: 'spec-item' }, el('small', {}, '引擎'), el('strong', {}, project.engine || '无引擎 / 原生')),
+        el('div', { className: 'spec-item' }, el('small', {}, '许可证'), el('strong', {}, project.license ? `${project.license.code} / ${project.license.assets}` : '未填写')),
+        el('div', { className: 'spec-item' }, el('small', {}, '公开文件'), el('strong', {}, `${project.fileCount} 个`)),
+        el('div', { className: 'spec-item' }, el('small', {}, '自动试玩剧本'), el('strong', {}, project.hasPlaytest ? '已有 playtest.json' : '尚未编写'))
+      ));
+
       const relBlock = el('div', { className: 'block' },
         el('h3', {}, '线上资源库关联'),
-        el('p', {}, `当前状态：${project.statusLabel} · 下一步建议：${project.nextHint}`)
+        el('p', {}, `建议下一步：${project.nextHint}`)
       );
       if (project.online) {
         const jumpLib = el('button', { type: 'button', className: 'small secondary' }, '在资源库中查看');
         jumpLib.addEventListener('click', () => selectLibrary(project.online.id));
         const linkRow = el('div', { className: 'row my-sm' },
           jumpLib,
-          project.online.webUrl && el('a', { href: project.online.webUrl, target: '_blank', rel: 'noopener noreferrer' }, '打开线上网页版'),
-          el('a', { href: project.online.pageUrl, target: '_blank', rel: 'noopener noreferrer' }, '展示站详情')
+          project.online.webUrl && el('a', { href: project.online.webUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill accent' }, '线上网页版'),
+          el('a', { href: project.online.pageUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill' }, '展示站')
         );
         relBlock.append(
-          el('p', {}, `已关联条目：${project.online.id}${project.online.tag ? ` (${project.online.tag})` : ''} · 复查于 ${formatTime(project.online.checkedAt)}`),
+          el('p', {}, `条目 ${project.online.id}${project.online.tag ? ` (${project.online.tag})` : ''} · 复查于 ${formatTime(project.online.checkedAt)}`),
           project.online.offlineReason && el('p', { className: 'failed' }, `线上异常原因：${project.online.offlineReason}`),
           linkRow
         );
       } else if (project.suggestedRepo) {
-        const acceptBtn = el('button', { type: 'button', className: 'small' }, `关联到 ${project.suggestedRepo}`);
+        const acceptBtn = el('button', { type: 'button', className: 'small tonal' }, `关联到 ${project.suggestedRepo}`);
         acceptBtn.addEventListener('click', async () => {
           try {
             const res = await bridge.bindProjectRepo(project.id, project.suggestedRepo);
@@ -518,9 +667,9 @@ export function mountConsole(bridge) {
       if (project.upstream || project.origin) {
         const originBlock = el('div', { className: 'block' }, el('h3', {}, '血缘与来源'));
         if (project.upstream) {
-          originBlock.append(el('p', {}, `改版自开源游戏 ${project.upstream.id}（锁定提交 ${(project.upstream.commit ?? '').slice(0, 7) || '未知'} · 代码许可证 ${project.upstream.license ?? '未知'}）`));
+          originBlock.append(el('p', {}, `改版自 ${project.upstream.id}（锁定提交 ${(project.upstream.commit ?? '').slice(0, 7) || '未知'} · ${project.upstream.license ?? '未知'}）`));
           if (project.upstream.hasUpdate) {
-            originBlock.append(el('p', { className: 'badge warn' }, `上游仓库已更新到 ${project.upstream.latestCommit.slice(0, 7)}`));
+            originBlock.append(el('p', { className: 'badge warn' }, `上游已更新到 ${project.upstream.latestCommit.slice(0, 7)}`));
           }
           if (project.upstream.inLibrary) {
             const goUp = el('button', { type: 'button', className: 'small secondary' }, '查看上游条目');
@@ -535,23 +684,24 @@ export function mountConsole(bridge) {
 
       if (project.templateDrift?.length) {
         body.append(el('div', { className: 'block' },
-          el('h3', {}, `模板共用文件提示（${project.templateDrift.length} 项与当前模板不同）`),
-          el('p', {}, '仅作只读对比提醒，不会自动改动你的代码。发新版前可核对是否需要同步最新模板修复：'),
+          el('h3', {}, `模板共用文件提示（${project.templateDrift.length} 项）`),
+          el('p', {}, '以下文件与当前内置模板不同，仅作只读参考：'),
           el('pre', { className: 'log' }, project.templateDrift.join('\n'))
         ));
       }
 
-      body.append(el('div', { className: 'block' },
-        el('h3', {}, '作品摘要'),
-        el('p', {}, `公开文件 ${project.fileCount} 个 · 试玩剧本：${project.hasPlaytest ? '已有 tests/playtest.json' : '尚未编写'} · 素材署名：${project.hasCredits ? '已有 credits.json' : '无'}`),
-        project.lastCheck && el('p', {}, `上次检查（${formatTime(project.lastCheck.at)}）：${project.lastCheck.summary}`),
-        project.lastPlaytest && el('p', {}, `上次试玩（${formatTime(project.lastPlaytest.at)}）：${project.lastPlaytest.summary}`),
-        project.gameError && el('p', { className: 'failed' }, `名片异常：${project.gameError}`)
-      ));
+      if (project.lastCheck || project.lastPlaytest || project.gameError) {
+        body.append(el('div', { className: 'block' },
+          el('h3', {}, '最近记录'),
+          project.lastCheck && el('p', {}, `检查（${formatTime(project.lastCheck.at)}）：${project.lastCheck.summary}`),
+          project.lastPlaytest && el('p', {}, `试玩（${formatTime(project.lastPlaytest.at)}）：${project.lastPlaytest.summary}`),
+          project.gameError && el('p', { className: 'failed' }, `名片异常：${project.gameError}`)
+        ));
+      }
     }
 
     if (state.drawerTab === 'check') {
-      const runBtn = el('button', { type: 'button', disabled: !project.exists }, '运行发布前检查');
+      const runBtn = el('button', { type: 'button', className: 'small', disabled: !project.exists }, '运行发布前检查');
       const cached = state.lastReportByDir.get(project.dir);
       if (cached?.loading) runBtn.disabled = true;
       runBtn.addEventListener('click', () => triggerCheck(project));
@@ -568,11 +718,11 @@ export function mountConsole(bridge) {
           )))
         );
       } else if (project.lastCheck) {
-        reportBox.append(el('p', { className: 'summary' }, `上次检查结果：${project.lastCheck.summary}`));
+        reportBox.append(el('p', { className: 'summary' }, `上次检查：${project.lastCheck.summary}`));
       }
       body.append(el('div', { className: 'block' },
         el('h3', {}, '9 项断网发布前检查'),
-        el('p', {}, '在断网沙箱浏览器里验证画面、报错、外链、密钥、许可证与路径安全。'),
+        el('p', {}, '在断网沙箱浏览器里核对画面、报错、外链、密钥、许可证与路径安全。'),
         runBtn,
         reportBox
       ));
@@ -581,7 +731,7 @@ export function mountConsole(bridge) {
     if (state.drawerTab === 'playtest') {
       const layoutCb = el('input', { id: 'pt-layout', type: 'checkbox', checked: true });
       const sheetCb = el('input', { id: 'pt-sheet', type: 'checkbox' });
-      const runBtn = el('button', { type: 'submit', disabled: !project.exists }, '运行试玩审阅');
+      const runBtn = el('button', { type: 'submit', className: 'small', disabled: !project.exists }, '运行试玩审阅');
       const cached = state.lastPlaytestByDir.get(project.dir);
       if (cached?.loading) runBtn.disabled = true;
 
@@ -636,7 +786,7 @@ export function mountConsole(bridge) {
       }
       body.append(el('div', { className: 'block' },
         el('h3', {}, '试玩与截图审阅'),
-        el('p', {}, '照 tests/playtest.json（没有则用电脑和手机各看一眼）自动试玩并看截图。'),
+        el('p', {}, '照 tests/playtest.json（没有则电脑和手机各看一眼）自动试玩并看截图。'),
         form,
         out
       ));
@@ -667,7 +817,7 @@ export function mountConsole(bridge) {
         spellcheck: false
       });
       const webCb = el('input', { id: 'pub-web', type: 'checkbox', checked: true });
-      const runBtn = el('button', { type: 'submit', disabled: !project.exists }, '生成发布确认预览');
+      const runBtn = el('button', { type: 'submit', className: 'small', disabled: !project.exists }, '生成发布确认预览');
       const cached = state.lastPublishByDir.get(project.dir);
       if (cached?.loading) runBtn.disabled = true;
 
@@ -717,23 +867,15 @@ export function mountConsole(bridge) {
 
       body.append(el('div', { className: 'block' },
         el('h3', {}, '发布 / 发新版确认预览（只读）'),
-        el('p', {}, '只核对 GitHub 与本地文件，不会公开任何内容。确认无误后再执行列出的命令。'),
+        el('p', {}, '只核对 GitHub 与本地文件，不会公开任何内容。确认无误后再运行列出的命令。'),
         form,
         out
       ));
     }
 
     drawer.replaceChildren(
-      el('div', { className: 'drawer-head' },
-        el('div', {},
-          el('h2', {}, project.title),
-          el('div', { className: 'badges mt-sm' },
-            el('span', { className: `badge ${project.statusTone}` }, project.statusLabel),
-            project.engine && el('span', { className: 'badge' }, project.engine)
-          )
-        ),
-        closeBtn
-      ),
+      hero,
+      el('div', { className: 'drawer-head' }, el('h2', {}, project.title), closeBtn),
       el('p', { className: 'drawer-path' }, project.dir),
       el('div', { className: 'drawer-actions' }, btnPlay, btnAgent, btnRemove),
       subtabs,
@@ -748,13 +890,19 @@ export function mountConsole(bridge) {
     const closeBtn = el('button', { type: 'button', className: 'small ghost' }, '关闭');
     closeBtn.addEventListener('click', closeDrawer);
 
-    const thumb = el('div', { className: 'thumb mb-sm' });
-    attachCover(thumb, item.commit, [...title][0] ?? '游');
+    const hero = buildCoverFrame({
+      commit: item.commit,
+      seed: item.id,
+      label: title,
+      extraClass: 'drawer-hero',
+      topLeft: [glassStatusPill(item.online ? '网页直玩' : '仅下载', item.online ? 'good' : '')],
+      bottomRight: [item.phone && el('span', { className: 'glass-pill' }, '支持手机')]
+    });
 
     const links = el('div', { className: 'drawer-actions' },
-      item.online && item.webUrl && el('a', { href: item.webUrl, target: '_blank', rel: 'noopener noreferrer', className: 'badge accent link-pill-lg' }, '打开网页直玩'),
-      el('a', { href: item.pageUrl, target: '_blank', rel: 'noopener noreferrer', className: 'badge link-pill-lg' }, '展示站详情'),
-      el('a', { href: item.repoUrl, target: '_blank', rel: 'noopener noreferrer', className: 'badge link-pill-lg' }, 'GitHub 仓库')
+      item.online && item.webUrl && el('a', { href: item.webUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill accent' }, '打开网页直玩'),
+      el('a', { href: item.pageUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill' }, '展示站详情'),
+      el('a', { href: item.repoUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill' }, 'GitHub 仓库')
     );
 
     const relatedIds = [...new Set([...(item.myProjectIds ?? []), ...(item.forkedProjectIds ?? [])])];
@@ -790,8 +938,8 @@ export function mountConsole(bridge) {
     const cachedFork = state.lastForkById.get(item.id);
     if (cachedFork) {
       const allCmds = [...cachedFork.commands, `# 如需在自己账号下建 fork：\n${cachedFork.forkCommand}`].join('\n');
-      const agentForkBtn = el('button', { type: 'button', className: 'small' },
-        bridge.capabilities.openInAgent ? '交给 Agent 确认并改版' : '复制给 Agent 的改版指令');
+      const agentForkBtn = el('button', { type: 'button', className: 'small tonal' },
+        bridge.capabilities.openInAgent ? '交给 Agent 确认并改版' : '复制改版指令');
       agentForkBtn.addEventListener('click', async () => {
         try {
           const res = await bridge.openProjectInAgent({
@@ -809,7 +957,7 @@ export function mountConsole(bridge) {
       forkOut.append(
         el('p', { className: 'summary' }, `已备好锁定提交 ${cachedFork.commit.slice(0, 7)} 的克隆命令（尚未执行）`),
         el('pre', { className: 'log' }, allCmds),
-        el('div', { className: 'drawer-actions' }, copyButton(allCmds, '复制克隆命令'), agentForkBtn),
+        el('div', { className: 'drawer-actions' }, copyButton(allCmds, '复制命令'), agentForkBtn),
         el('p', {}, cachedFork.note)
       );
     }
@@ -834,23 +982,16 @@ export function mountConsole(bridge) {
     });
 
     drawer.replaceChildren(
-      el('div', { className: 'drawer-head' },
-        el('div', {},
-          el('h2', {}, title),
-          el('p', { className: 'drawer-path' }, item.id)
-        ),
-        closeBtn
-      ),
-      el('div', { className: 'data-banner' }, '以下标题、简介与标签来自原作者仓库，仅作阅读展示，不会拼入执行命令。'),
-      thumb,
-      summary && el('p', {}, summary),
-      el('div', { className: 'badges mb-sm' },
-        el('span', { className: `badge ${item.online ? 'good' : ''}` }, item.online ? '网页直玩' : '仅下载'),
-        item.phone && el('span', { className: 'badge' }, '支持手机'),
-        item.engine && el('span', { className: 'badge' }, item.engine),
-        item.license && el('span', { className: 'badge' }, `代码 ${item.license}`),
-        item.assetsLicense && el('span', { className: 'badge' }, `素材 ${item.assetsLicense}`),
-        item.commit && el('span', { className: 'badge' }, `提交 ${item.commit.slice(0, 7)}`)
+      hero,
+      el('div', { className: 'drawer-head' }, el('h2', {}, title), closeBtn),
+      el('p', { className: 'drawer-path' }, item.id),
+      el('div', { className: 'data-banner' }, '标题、简介与标签来自原作者仓库，仅作阅读展示，不会拼入执行命令。'),
+      summary && el('p', { className: 'mb-sm' }, summary),
+      el('div', { className: 'spec-grid' },
+        el('div', { className: 'spec-item' }, el('small', {}, '引擎'), el('strong', {}, item.engine || '原生 / 未知')),
+        el('div', { className: 'spec-item' }, el('small', {}, '许可证'), el('strong', {}, [item.license, item.assetsLicense].filter(Boolean).join(' / ') || '未知')),
+        el('div', { className: 'spec-item' }, el('small', {}, '锁定提交'), el('strong', {}, item.commit ? item.commit.slice(0, 10) : '未知')),
+        el('div', { className: 'spec-item' }, el('small', {}, '星标'), el('strong', {}, item.stars !== null && item.stars !== undefined ? `★ ${item.stars}` : '—'))
       ),
       links,
       relatedBlock,
@@ -916,7 +1057,7 @@ export function mountConsole(bridge) {
       const res = await bridge.listProjects();
       state.projects = res.projects;
     } catch {
-      // 静默刷新失败不覆盖已有提示
+      // ignore
     }
   }
 
@@ -947,11 +1088,10 @@ export function mountConsole(bridge) {
   }
 
   function openAddDialog() {
-    $('btn-pick-add-dir').hidden = !bridge.capabilities.pickDirectory;
+    $('pick-add-wrap').hidden = !bridge.capabilities.pickDirectory;
     $('dialog-add').showModal();
   }
 
-  // 事件绑定
   $('tab-projects').addEventListener('click', () => switchTab('projects'));
   $('tab-library').addEventListener('click', () => switchTab('library'));
   $('btn-new-game').addEventListener('click', openNewDialog);
@@ -1010,7 +1150,7 @@ export function mountConsole(bridge) {
   });
 
   $('btn-pick-add-dir').addEventListener('click', async () => {
-    const picked = await bridge.pickDirectory('选择要添加的游戏目录或父目录');
+    const picked = await bridge.pickDirectory('选择游戏目录或存放多个游戏的父目录');
     if (picked?.ok && picked.path) $('add-dir').value = picked.path;
   });
 
@@ -1046,15 +1186,16 @@ export function mountConsole(bridge) {
     try {
       const res = await bridge.addProject({
         dir: $('add-dir').value.trim(),
-        scan: $('add-scan').checked
+        scan: $('add-scan').checked ? 'auto' : false
       });
       state.projects = res.projects;
       $('dialog-add').close();
       e.target.reset();
+      $('add-scan').checked = true;
       if (res.added.length) {
         const first = state.projects.find(p => p.dir === res.added[0]);
         if (first) selectProject(first.id, 'overview');
-        toast(`已添加 ${res.added.length} 个作品。`);
+        toast(`已导入 ${res.added.length} 个作品。`);
       } else {
         renderAll();
         toast('所选目录已在我的作品清单中。');

@@ -1,52 +1,77 @@
-/* 工作台与控制台共用的颜色和文字；Cindy 内嵌模式自动映射宿主主题变量 */
+/* 如意 Wishplay 控制台色板：精致中性灰底 + 克制靛蓝主色；Cindy 内嵌模式自动映射宿主主题变量 */
 :root {
   color-scheme: light dark;
-  --page: #f2f0eb;
-  --panel: #fff;
-  --panel-alt: #f7f5f0;
-  --line: #dcd8cf;
-  --text: #1f1c18;
-  --muted: #6f6859;
-  --accent: #322b63;
-  --on-accent: #fff;
-  --good: #23683f;
-  --good-bg: rgba(35, 104, 63, .12);
-  --warn: #9a5b00;
-  --warn-bg: rgba(154, 91, 0, .14);
-  --bad: #a3341f;
-  --bad-bg: rgba(163, 52, 31, .12);
-  --accent-bg: rgba(50, 43, 99, .11);
+  --page: #f5f5f3;
+  --panel: #ffffff;
+  --panel-alt: #f0f0ed;
+  --panel-hover: #fafaf8;
+  --topbar-bg: rgba(255, 255, 255, 0.86);
+  --line: rgba(24, 24, 27, 0.09);
+  --line-strong: rgba(24, 24, 27, 0.16);
+  --text: #18181b;
+  --muted: #686873;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: rgba(79, 70, 229, 0.10);
+  --accent-soft-hover: rgba(79, 70, 229, 0.16);
+  --accent-text: #4338ca;
+  --on-accent: #ffffff;
+  --good: #059669;
+  --good-bg: rgba(5, 150, 105, 0.12);
+  --warn: #b45309;
+  --warn-bg: rgba(180, 83, 9, 0.12);
+  --bad: #dc2626;
+  --bad-bg: rgba(220, 38, 38, 0.11);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 18px rgba(0, 0, 0, 0.03);
+  --shadow-card-hover: 0 2px 6px rgba(0, 0, 0, 0.06), 0 12px 28px rgba(0, 0, 0, 0.07);
+  --shadow-drawer: 0 8px 32px rgba(0, 0, 0, 0.08);
+  --glass-bg: rgba(18, 18, 24, 0.68);
+  --glass-text: #f8fafc;
 }
 
-/* 不用 light-dark()：停在 iOS 16 的手机不认识它，整页会没有颜色 */
+/* 不用 light-dark()：停在 iOS 16 的手机不认识它 */
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #15131d;
-    --panel: #201d2b;
-    --panel-alt: #282436;
-    --line: #3a3650;
-    --text: #efedf6;
-    --muted: #aca6bf;
-    --accent: #b9adf5;
-    --on-accent: #1b1730;
-    --good: #7fd6a0;
-    --good-bg: rgba(127, 214, 160, .14);
-    --warn: #f4be6b;
-    --warn-bg: rgba(244, 190, 107, .16);
-    --bad: #ff9d88;
-    --bad-bg: rgba(255, 157, 136, .14);
-    --accent-bg: rgba(185, 173, 245, .15);
+    --page: #111114;
+    --panel: #19191e;
+    --panel-alt: #212128;
+    --panel-hover: #222229;
+    --topbar-bg: rgba(17, 17, 20, 0.84);
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --text: #f4f4f6;
+    --muted: #9393a3;
+    --accent: #6366f1;
+    --accent-hover: #818cf8;
+    --accent-soft: rgba(99, 102, 241, 0.18);
+    --accent-soft-hover: rgba(99, 102, 241, 0.28);
+    --accent-text: #a5b4fc;
+    --on-accent: #ffffff;
+    --good: #34d399;
+    --good-bg: rgba(52, 211, 153, 0.14);
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.14);
+    --bad: #fb7185;
+    --bad-bg: rgba(251, 113, 133, 0.14);
+    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.26);
+    --shadow-card-hover: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 14px 32px rgba(0, 0, 0, 0.42);
+    --shadow-drawer: 0 12px 40px rgba(0, 0, 0, 0.45);
+    --glass-bg: rgba(12, 12, 16, 0.72);
+    --glass-text: #f8fafc;
   }
 }
 
-/* Cindy mainView 模式：不覆盖宿主 color-scheme，背景随壁纸透明透出，卡片用宿主表面色 */
+/* Cindy mainView 模式：遵循宿主明暗与壁纸透出，不硬编码 color-scheme */
 body.host-cindy {
   --page: var(--panel-bg, transparent);
-  --panel: var(--surface, #ffffff);
-  --panel-alt: var(--surface-secondary, var(--surface, #f7f7f5));
-  --line: var(--border-default, #e4e4e0);
-  --text: var(--text-primary, #1a1a1a);
-  --muted: var(--text-secondary, #6b6b6b);
+  --panel: var(--surface, #19191e);
+  --panel-alt: var(--surface-secondary, rgba(128, 128, 148, 0.10));
+  --panel-hover: var(--surface-hover, rgba(128, 128, 148, 0.14));
+  --topbar-bg: var(--surface, rgba(25, 25, 30, 0.88));
+  --line: var(--border-default, rgba(128, 128, 148, 0.20));
+  --line-strong: var(--border-strong, rgba(128, 128, 148, 0.34));
+  --text: var(--text-primary, #f4f4f6);
+  --muted: var(--text-secondary, #9393a3);
   background: var(--panel-bg, transparent);
 }
 
@@ -56,9 +81,11 @@ body {
   margin: 0;
   background: var(--page);
   color: var(--text);
-  font: 15px/1.55 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
   overflow-wrap: anywhere;
 }
 
-a { color: var(--accent); font-weight: 600; }
+a { color: var(--accent-text); font-weight: 500; text-decoration: none; }
+a:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
