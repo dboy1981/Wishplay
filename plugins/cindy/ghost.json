@@ -25,7 +25,6 @@
     "open": "page"
   },
   "pick": true,
-  "workspace": true,
   "agent": {
     "tasks": true,
     "targets": true

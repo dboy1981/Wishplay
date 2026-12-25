@@ -518,7 +518,7 @@ export function mountConsole(bridge) {
 
   function renderProjectDrawer(project) {
     const drawer = $('drawer');
-    const closeBtn = el('button', { type: 'button', className: 'small ghost' }, '关闭');
+    const closeBtn = el('button', { type: 'button', className: 'small close' }, '关闭');
     closeBtn.addEventListener('click', closeDrawer);
 
     const hero = buildCoverFrame({
@@ -867,8 +867,8 @@ export function mountConsole(bridge) {
     }
 
     drawer.replaceChildren(
-      hero,
       el('div', { className: 'drawer-head' }, el('h2', {}, project.title), closeBtn),
+      hero,
       el('p', { className: 'drawer-path' }, project.dir),
       el('div', { className: 'drawer-actions' }, btnPlay, btnAgent, btnRemove),
       subtabs,
@@ -880,7 +880,7 @@ export function mountConsole(bridge) {
     const drawer = $('drawer');
     const title = pickTitle(item.title, item.id);
     const summary = pickTitle(item.summary, '');
-    const closeBtn = el('button', { type: 'button', className: 'small ghost' }, '关闭');
+    const closeBtn = el('button', { type: 'button', className: 'small close' }, '关闭');
     closeBtn.addEventListener('click', closeDrawer);
 
     const hero = buildCoverFrame({
@@ -979,9 +979,9 @@ export function mountConsole(bridge) {
       }
     });
 
-    drawer.replaceChildren(
-      hero,
+    drawer.replaceChildren(...[
       el('div', { className: 'drawer-head' }, el('h2', {}, title), closeBtn),
+      hero,
       el('p', { className: 'drawer-path' }, item.id),
       el('div', { className: 'data-banner' }, '标题、简介与标签来自原作者仓库，仅作阅读展示，不会拼入执行命令。'),
       summary && el('p', { className: 'mb-sm' }, summary),
@@ -999,7 +999,7 @@ export function mountConsole(bridge) {
         forkForm,
         forkOut
       )
-    );
+    ].filter(Boolean)); // 没有的那几块不能传进去，会显示成 null
   }
 
   function renderDrawer() {

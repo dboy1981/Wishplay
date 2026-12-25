@@ -264,6 +264,23 @@ test('控制台页面：320px 宽、深色模式、键盘操作与双视图关�
   // 点开资源库详情，确保陌生人数据隔离提示条显示，且按 Escape 可关闭抽屉
   await page.click('#library-container .game-card button:has-text("查看 / 改版")');
   await page.waitForSelector('#drawer .data-banner');
+  assert.doesNotMatch(await page.textContent('#drawer'), /null|undefined/);
+  // 面板滚到哪里，关闭按钮都在眼前，不被封面上的角标盖住
+  const closeInView = await page.evaluate(() => {
+    const drawer = document.getElementById('drawer');
+    drawer.style.maxHeight = '300px';
+    drawer.scrollIntoView();
+    scrollBy(0, -200); // 让开顶栏
+    const box = drawer.querySelector('button.close').getBoundingClientRect();
+    const seen = new Set();
+    for (let top = 0; top <= drawer.scrollHeight; top += 10) {
+      drawer.scrollTop = top;
+      seen.add(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.className);
+    }
+    drawer.style.maxHeight = '';
+    return [...seen];
+  });
+  assert.deepEqual(closeInView, ['small close']);
   await page.keyboard.press('Escape');
   assert.equal(await page.isHidden('#drawer'), true);
 

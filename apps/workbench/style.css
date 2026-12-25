@@ -291,6 +291,24 @@ button.ghost:hover:not(:disabled) {
   color: var(--text);
 }
 
+/* 关闭按钮：详情面板和弹窗共用，要一眼看得见 */
+button.close {
+  flex: none;
+  background: var(--panel-alt);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+}
+
+button.close::before {
+  content: "✕";
+  content: "✕" / ""; /* 读屏只读「关闭」 */
+}
+
+button.close:hover:not(:disabled) {
+  background: var(--panel-hover);
+  border-color: var(--muted);
+}
+
 button.danger {
   background: var(--bad-bg);
   color: var(--bad);
@@ -614,9 +632,9 @@ button:disabled {
 .drawer {
   position: sticky;
   top: 66px;
-  max-height: calc(100vh - 82px);
+  max-height: calc(100vh - 124px); /* 顶上让开顶栏，底下让开页面留白，滚到底也不会缩进顶栏下面 */
   overflow-y: auto;
-  padding: 16px;
+  padding: 0 16px 16px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--panel);
@@ -632,19 +650,31 @@ button:disabled {
 }
 
 .drawer-hero {
+  isolation: isolate; /* 角标滚上去时不盖住标题栏 */
   border-radius: 10px;
   margin-bottom: 12px;
 }
 
+/* 面板往下滚时标题和关闭按钮留在顶上 */
 .drawer-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 6px;
+  margin: 0 -16px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 16px 16px 0 0;
+  background: var(--panel);
+  backdrop-filter: blur(14px);
 }
 
 .drawer-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: 17px;
   font-weight: 700;
@@ -988,7 +1018,8 @@ dialog .more .field { margin-top: 10px; }
   .shell { padding: 12px 12px 40px; }
   .top-actions { margin-left: 0; width: 100%; }
   .toolbar .search-box { max-width: none; width: 100%; flex-basis: 100%; }
-  .drawer { padding: 13px; }
+  .drawer { padding: 0 13px 13px; }
+  .drawer-head { margin: 0 -13px 12px; padding: 10px 13px; }
   .play-dialog {
     width: 100vw;
     height: 100vh;

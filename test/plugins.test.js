@@ -160,7 +160,7 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
   assert.equal(ghost.mainView.open, 'page');
   assert.equal(en.mainView.title, 'Wishplay Console');
   assert.equal(ghost.pick, true);
-  assert.equal(ghost.workspace, true);
+  assert.equal(ghost.workspace, undefined); // 不再弹窗让用户选文件夹
   assert.deepEqual(ghost.agent, { tasks: true, targets: true });
   assert.deepEqual(ghost.tools.map(({ name }) => name), toolNames);
   assert.deepEqual(Object.keys(en.tools), toolNames);
@@ -280,18 +280,54 @@ test('Cindy 控制台通道：同一 Worker 复用处理 wishplay/console/* 且 
   assert.equal(dispatched.result.mode, 'session');
   assert.equal(sentTargets.length, 1);
 
-  // 新游戏还没有目录，按默认作品目录找项目；没有合适的项目就让用户选文件夹
+  // 新游戏还没有目录，按默认作品目录找项目；找到就发过去
   const making = await ask('r5', 'openProjectInAgent', { intent: 'create', idea: '妖怪便利店', title: '便利店', root: goodGame });
   assert.equal(making.result.mode, 'session');
   assert.equal(sentTargets[1].title, '做新游戏《便利店》');
-  cindy.workspace = async request => ({ ok: true, name: request.title });
-  const elsewhere = await ask('r6', 'openProjectInAgent', { intent: 'create', idea: '妖怪便利店', root: path.join(path.dirname(goodGame), '..', 'elsewhere') });
-  assert.equal(elsewhere.result.mode, 'copy');
-  assert.match(elsewhere.result.message, /选一个文件夹，在它的对话里做这个游戏/);
-  assert.equal(sentTargets.length, 2);
-  delete cindy.workspace;
 
-  // targets 被拒时平滑降级为安全复制模式
+  // 没有合适的项目就新建任务并打开，不弹窗让用户选文件夹
+  const calls = [];
+  let failing = {};
+  const step = (name, answer) => async request => {
+    calls.push([name, request]);
+    if (failing[name]) throw Object.assign(Error(failing[name]), { code: failing[name] });
+    return answer;
+  };
+  cindy.workspace = step('workspace', { ok: true });
+  cindy.tasks = { create: step('create', { taskId: 'task-1', revision: 3 }), send: step('send', { runId: 'run-1' }), open: step('open', { opened: true }) };
+  const elsewhere = { intent: 'create', idea: '妖怪便利店', title: '便利店', root: path.join(path.dirname(goodGame), '..', 'elsewhere') };
+  const createIn = async (reqId, params, broken = {}) => {
+    calls.length = 0;
+    failing = broken;
+    const { result } = await ask(reqId, 'openProjectInAgent', params);
+    return { ...result, steps: calls.map(([name]) => name).join(' ') };
+  };
+  const fresh = await createIn('t1', elsewhere);
+  assert.deepEqual([fresh.mode, fresh.steps], ['session', 'create send open']);
+  assert.equal(calls[0][1].title, '做新游戏《便利店》');
+  assert.deepEqual([calls[1][1].taskId, calls[1][1].expectedRevision, calls[1][1].text], ['task-1', 3, '请打开 undefined']);
+  assert.equal(sentTargets.length, 2);
+
+  // 做不到就把指令交给用户，并说明原因；任务已经建好的，打开它，不再建第二个
+  const refused = await createIn('t2', elsewhere, { create: 'PERMISSION_DENIED' });
+  assert.deepEqual([refused.mode, refused.steps], ['copy', 'create']);
+  assert.match(refused.message, /没能新建任务：PERMISSION_DENIED/);
+  const unsent = await createIn('t3', elsewhere, { send: 'ROUTE_UNAVAILABLE' });
+  assert.deepEqual([unsent.mode, unsent.steps], ['copy', 'create send open']);
+  assert.match(unsent.message, /建好了，但指令可能没有发出去：ROUTE_UNAVAILABLE/);
+  assert.match((await createIn('t4', elsewhere, { open: 'NO_WINDOW' })).message, /可以在任务列表里打开/);
+
+  // 发到项目时失败，改为新建任务；说不准有没有送到，就不再发第二遍
+  const { send } = cindy.targets;
+  for (const [code, mode, steps] of [['TARGET_UNAVAILABLE', 'session', 'create send open'], ['DELIVERY_UNCERTAIN', 'copy', '']]) {
+    cindy.targets.send = async () => { throw Object.assign(Error(code), { code }); };
+    const result = await createIn(code, { ...elsewhere, root: goodGame });
+    assert.deepEqual([result.mode, result.steps], [mode, steps], code);
+  }
+  cindy.targets.send = send;
+  delete cindy.tasks;
+
+  // 查不了项目，也不能新建任务，就只给指令
   allowTargets = false;
   const fallback = await ask('r4', 'openProjectInAgent', { dir: goodGame, intent: 'edit' });
   assert.equal(fallback.ok, true);

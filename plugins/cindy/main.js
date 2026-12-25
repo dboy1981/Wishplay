@@ -66,64 +66,55 @@ const sameOrChild = (parent, child) => {
   return b === a || b.startsWith(`${a}/`) || b.startsWith(`${a}\\`);
 };
 
+const agentTaskTitle = ({ intent, forkId, title }) => (
+  intent === 'fork' ? `改版 ${forkId || '游戏'}`
+    : intent === 'create' ? `做新游戏${title ? `《${title}》` : ''}`
+      : '继续修改如意游戏'
+).slice(0, 80);
+
+const newRequestKey = () => `wishplay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+// 找包含这个位置的 Cindy 项目。没有授权、版本不支持都当作没有
+async function findProject(place) {
+  if (!place || typeof cindy.targets?.list !== 'function' || typeof cindy.targets?.send !== 'function') return;
+  const { targets = [] } = await cindy.targets.list({ targetKind: 'project' }).catch(() => ({}));
+  return targets.find(({ detail }) => sameOrChild(detail, place));
+}
+
+// 有合适的项目就发到项目里，没有就新建一个任务。都不行才让用户自己粘贴，并说明原因
 async function openProjectInAgent(params = {}) {
   const { prompt } = await callConsoleNode('agent-prompt', params);
-  // 优先尝试向已匹配目录的 Cindy 项目投递任务（需要用户授权 agent.tasks + agent.targets）
+  const title = agentTaskTitle(params);
+  const copy = message => ({ ok: true, mode: 'copy', prompt, message });
+
   // 新游戏还没有目录，就按它会存到哪里来找
-  const place = params.dir || params.root;
-  if (place && typeof cindy.targets?.list === 'function' && typeof cindy.targets?.send === 'function') {
+  const project = await findProject(params.dir || params.root);
+  if (project) {
     try {
-      const listed = await cindy.targets.list({ targetKind: 'project' });
-      const targets = listed?.targets ?? [];
-      const match = targets.find(t => sameOrChild(t.detail, place));
-      if (match) {
-        const sent = await cindy.targets.send({
-          target: { kind: 'project', id: match.id },
-          requestKey: `wishplay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          title: params.intent === 'fork' ? `改版 ${params.forkId || '游戏'}` : params.intent === 'create' ? `做新游戏${params.title ? `《${params.title}》` : ''}` : '继续修改如意游戏',
-          text: prompt
-        });
-        if (sent?.ok !== false) {
-          return {
-            ok: true,
-            mode: 'session',
-            message: `已将任务发往项目「${match.label}」，请切换到对应对话查看。`
-          };
-        }
-      }
-    } catch {
-      // 用户拒绝或客户端版本不支持时平滑降级
+      await cindy.targets.send({ target: { kind: 'project', id: project.id }, requestKey: newRequestKey(), title, text: prompt });
+      return { ok: true, mode: 'session', message: `已将任务发往项目「${project.label}」，请切换到对应对话查看。` };
+    } catch (error) {
+      // 可能已经送到了，再新建任务会做两遍
+      if (error.code === 'DELIVERY_UNCERTAIN') return copy(`不确定任务有没有发到项目「${project.label}」，先去那里看看。没有的话，再把指令粘贴过去。`);
     }
   }
 
-  // 其次尝试用 workspace 在侧边栏打开/新建目录会话，并把安全指令交回供粘贴
-  if (params.intent !== 'fork' && typeof cindy.workspace === 'function') {
-    try {
-      const ensured = await cindy.workspace({
-        kind: 'ensure-session',
-        mode: 'pick',
-        title: params.intent === 'create' ? '选一个文件夹，在它的对话里做这个游戏' : '选择该游戏目录以打开工作区对话',
-        focus: true
-      });
-      if (ensured?.ok) {
-        return {
-          ok: true,
-          mode: 'copy',
-          prompt,
-          message: `已打开工作区「${ensured.name}」，同时已复制安全指令，直接粘贴发送即可。`
-        };
-      }
-    } catch {
-      // 取消或限频时退化为复制模式
-    }
+  if (typeof cindy.tasks?.create !== 'function') return copy('这个版本的 Cindy 不能自动新建任务。把指令粘贴到任意对话里发送就行。');
+  let task;
+  try {
+    task = await cindy.tasks.create({ requestKey: newRequestKey(), title });
+  } catch (error) {
+    return copy(`没能新建任务：${error.message}。把指令粘贴到任意对话里发送就行。`);
   }
-
-  return {
-    ok: true,
-    mode: 'copy',
-    prompt,
-    message: '已生成给智能体的安全指令并复制，直接粘贴到对应游戏对话即可。'
-  };
+  let problem;
+  try {
+    await cindy.tasks.send({ taskId: task.taskId, expectedRevision: task.revision, requestKey: newRequestKey(), text: prompt });
+  } catch (error) {
+    problem = error.message;
+  }
+  const opened = await cindy.tasks.open({ taskId: task.taskId }).then(() => true, () => false);
+  if (problem) return copy(`任务「${title}」建好了，但指令可能没有发出去：${problem}。先看看那个任务，没有开始就把指令粘贴进去。`);
+  return { ok: true, mode: 'session', message: opened ? `已新建任务「${title}」并打开，智能体开始做了。` : `已新建任务「${title}」，智能体开始做了，可以在任务列表里打开。` };
 }
 
 async function handleConsoleRequest(action, params) {
