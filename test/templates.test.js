@@ -257,14 +257,34 @@ function findMess() {
   });
 }
 
+// 在页面里数一秒能画几帧
+const countFrames = `await new Promise(done => {
+  let frames = 0;
+  const start = performance.now();
+  requestAnimationFrame(function count(now) {
+    if (now - start > 1000) return done(frames);
+    frames += 1;
+    requestAnimationFrame(count);
+  });
+})`;
+
 // 一条一条跑：没有显卡的电脑同时画两个游戏，整台机器都会停住
 describe('新建的游戏', () => {
   // 没有显卡的电脑一秒只有几帧，所以步骤里都写等到什么结果，不数时间
   for (const template of ids) {
     test(`${template.toUpperCase()}：照自带的步骤，键盘和触屏都能玩`, { timeout: 180_000 }, async t => {
-      const report = await playtest(createGame(path.join(tempDir(t), '试玩'), { template, title: '试玩', author: 'octocat' }), { out: tempDir(t) });
+      const game = createGame(path.join(tempDir(t), '试玩'), { template, title: '试玩', author: 'octocat' });
+      const start = performance.now();
+      const report = await playtest(game, { out: tempDir(t) });
+      const used = Math.round((performance.now() - start) / 1_000);
       assert.equal(report.ok, true, describePlaytest(report));
       assert.deepEqual(report.runs.map(({ screen }) => screen), ['computer', 'phone']);
+      // 智能体不写 seconds 时，playtest 工具一共只给 45 秒，自带的步骤要玩得完。画得慢的电脑不算
+      if (used <= 45) return;
+      const frames = await playtest(game, { screen: 'computer', out: tempDir(t), steps: [{ run: countFrames }] });
+      const [{ value }] = frames.runs[0].returned;
+      assert.ok(value < 50, `自带的步骤用了 ${used} 秒，这台电脑一秒能画 ${value} 帧，不是画得慢`);
+      t.diagnostic(`用了 ${used} 秒，超过 45 秒：这台电脑一秒只能画 ${value} 帧`);
     });
   }
 
