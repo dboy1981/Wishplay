@@ -57,6 +57,7 @@ async function buildWishplay(dir) {
     fs.copyFileSync(file, target);
   }
   copy('LICENSE', path.join(dir, 'LICENSE'));
+  copy('upstreams.yaml', path.join(dir, 'upstreams.yaml'));
   fs.writeFileSync(path.join(dir, 'THIRD-PARTY-NOTICES.txt'), notices(Object.keys(metafile.inputs)));
 }
 
@@ -96,6 +97,9 @@ async function askTools(dir) {
 function buildCindy(dir, { tools, instructions }) {
   copy('plugins/cindy', dir);
   copy('plugins/icon.png', path.join(dir, 'icon.png'));
+  for (const file of ['theme.css', 'style.css', 'favicon.svg', 'console-ui.js', 'app.js']) {
+    copy(`apps/workbench/${file}`, path.join(dir, 'workbench', file));
+  }
   const ghost = JSON.parse(fs.readFileSync(path.join(dir, 'ghost.json'), 'utf8'));
   ghost.version = pkg.version;
   ghost.tools = tools.map(({ name, description, inputSchema: { $schema, ...parameters } }) => {

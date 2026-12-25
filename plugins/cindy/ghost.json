@@ -16,6 +16,20 @@
   },
   "entry": "main.js",
   "command": "如意",
+  "mainView": {
+    "title": "如意控制台",
+    "icon": "puzzle",
+    "preferredIcon": "puzzle",
+    "navIcon": "assets/nav.svg",
+    "html": "main-view.html",
+    "open": "page"
+  },
+  "pick": true,
+  "workspace": true,
+  "agent": {
+    "tasks": true,
+    "targets": true
+  },
   "tools": [
     {
       "name": "preview",

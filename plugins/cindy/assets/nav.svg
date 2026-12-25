@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <style>
+    .s { stroke: #322b63 }
+    .f { fill: #322b63 }
+    @media (prefers-color-scheme: dark) {
+      .s { stroke: #b9adf5 }
+      .f { fill: #b9adf5 }
+    }
+  </style>
+  <rect class="s" x="3" y="6.5" width="18" height="11" rx="4.5" fill="none" stroke-width="2" stroke-linejoin="round"/>
+  <path class="s" d="M8.5 10v4M6.5 12h4" fill="none" stroke-width="1.9" stroke-linecap="round"/>
+  <circle class="f" cx="15.5" cy="10.8" r="1.15"/>
+  <circle class="f" cx="17.5" cy="13.2" r="1.15"/>
+</svg>

@@ -2,6 +2,9 @@
   "name": "Wishplay",
   "description": "Describe a small web game, try it on your computer, then publish it to your own GitHub.",
   "whenToUse": "The user wants to make a web or HTML5 game, change, play or check a web game they already have, publish a game to GitHub or list it in the Wishplay library, or mentions Wishplay or 如意.",
+  "mainView": {
+    "title": "Wishplay Console"
+  },
   "tools": {
     "project_create": {
       "description": "Create a small game that already works, then change it to match the user's idea. There is nothing to install or build. The engine, pictures and sounds are in the folder, and it plays with a keyboard or by touch, upright or sideways. It writes only to the new folder and never touches a folder that already has files in it. Read AGENTS.md in the new folder first: it says what each file does and how to change it. Run playtest after every change, and publish_check when everything is done."

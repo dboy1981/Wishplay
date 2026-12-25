@@ -8,6 +8,8 @@ import pkg from '../../package.json' with { type: 'json' };
 import { makeSound, presetNames } from '../../packages/assets/sound.js';
 import { describeSpriteInspect, inspectSprite, makeSprite } from '../../packages/assets/sprite.js';
 import { checkGame, describeReport } from '../../packages/checks/index.js';
+import { createConsoleController } from '../../packages/console/index.js';
+import { safeTouchProject } from '../../packages/console/store.js';
 import { playtestFormat } from '../../packages/formats/index.js';
 import { createGame, previewGame, templates } from '../../packages/projects/index.js';
 import { describePlaytest, playtest } from '../../packages/projects/playtest.js';
@@ -61,9 +63,17 @@ function createServer(pictures) {
       author: z.string().optional().describe('作者的 GitHub 用户名，写进许可证和游戏名片。不知道就不写，发布前再补，不要猜')
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
-  }, ({ dir, ...options }) => ({
-    content: [{ type: 'text', text: `建好了：${createGame(dir, options)}\n先读里面的 AGENTS.md，再开始改。${options.author ? '' : '\n还没有写作者，发布前要补上他们的 GitHub 用户名。'}` }]
-  }));
+  }, ({ dir, ...options }) => {
+    const createdDir = createGame(dir, options);
+    safeTouchProject({
+      dir: createdDir,
+      addedBy: 'create',
+      origin: { kind: 'template', template: options.template, wishplayVersion: pkg.version }
+    });
+    return {
+      content: [{ type: 'text', text: `建好了：${createdDir}\n先读里面的 AGENTS.md，再开始改。${options.author ? '' : '\n还没有写作者，发布前要补上他们的 GitHub 用户名。'}` }]
+    };
+  });
 
   server.registerTool('preview', {
     title: '在本机打开游戏',
@@ -78,7 +88,9 @@ function createServer(pictures) {
       previews.set(key, site);
       site.catch(() => previews.delete(key));
     }
-    return { content: [{ type: 'text', text: (await site).url }] };
+    const { url } = await site;
+    safeTouchProject({ dir: key, addedBy: 'tool', lastOpenedAt: new Date().toISOString() });
+    return { content: [{ type: 'text', text: url }] };
   });
 
   server.registerTool('playtest', {
@@ -96,11 +108,17 @@ function createServer(pictures) {
   }, async ({ dir, ...options }, context) => {
     // 智能体不等了，就停下来。结果只放文字和图片，因为有的智能体看到 structuredContent 就不看图片了
     const report = await reportWhile(context, () => playtest(dir, { ...options, signal: context.mcpReq.signal }));
+    const summaryText = describePlaytest(report);
+    safeTouchProject({
+      dir,
+      addedBy: 'tool',
+      lastPlaytest: { at: new Date().toISOString(), ok: report.ok, summary: summaryText.split('\n')[0] ?? '' }
+    });
     const shots = report.runs.flatMap(({ shots }) => shots);
     if (report.sheet) {
       return {
         content: [
-          { type: 'text', text: describePlaytest(report) },
+          { type: 'text', text: summaryText },
           { type: 'image', data: fs.readFileSync(report.sheet, 'base64'), mimeType: 'image/jpeg' }
         ]
       };
@@ -108,7 +126,7 @@ function createServer(pictures) {
     const note = shots.length > pictures ? `\n图片太多，下面只附最后 ${pictures} 张，其他的看文件。` : '';
     return {
       content: [
-        { type: 'text', text: describePlaytest(report) + note },
+        { type: 'text', text: summaryText + note },
         ...shots.slice(-pictures).map(({ file }) => ({ type: 'image', data: fs.readFileSync(file, 'base64'), mimeType: 'image/jpeg' }))
       ]
     };
@@ -199,6 +217,18 @@ function createServer(pictures) {
     annotations: { readOnlyHint: true, openWorldHint: false }
   }, async ({ dir, ...options }, context) => {
     const { cover, ...report } = await reportWhile(context, () => checkGame(dir, options));
+    safeTouchProject({
+      dir,
+      addedBy: 'tool',
+      lastCheck: {
+        at: new Date().toISOString(),
+        ok: report.ok,
+        passed: report.results.filter(r => r.status === 'passed').length,
+        failed: report.results.filter(r => r.status === 'failed').length,
+        skipped: report.results.filter(r => r.status === 'skipped').length,
+        summary: report.summary
+      }
+    });
     const note = options.cover && !cover ? '\n没有截到封面。' : '';
     return {
       content: [
@@ -222,6 +252,12 @@ function createServer(pictures) {
     annotations: { readOnlyHint: true, openWorldHint: true }
   }, async ({ dir, ...options }, context) => {
     const plan = await reportWhile(context, () => preparePublish(dir, options, createGitHub({ token: localToken() })));
+    safeTouchProject({
+      dir,
+      addedBy: 'publish',
+      repoHint: options.repo,
+      lastPublish: { at: new Date().toISOString(), repo: options.repo, tag: options.tag, dist: options.dist || null }
+    });
     return {
       content: [
         { type: 'text', text: describePublish(plan) },
@@ -251,6 +287,39 @@ function createServer(pictures) {
   });
 
   return server;
+}
+
+// 供 Cindy 插件后台（worker.cjs）处理 wishplay/console/* JSON-RPC，不增加 AI 可见的 MCP 工具数量
+export function createConsoleRpc(options = {}) {
+  const controller = createConsoleController(options);
+  const handlers = {
+    'wishplay/console/bootstrap': params => controller.bootstrap(params),
+    'wishplay/console/projects/list': () => controller.listProjects(),
+    'wishplay/console/projects/add': params => controller.addProject(params),
+    'wishplay/console/projects/remove': params => controller.removeProject(params),
+    'wishplay/console/projects/create': params => controller.createProject(params),
+    'wishplay/console/projects/bind-repo': params => controller.bindProjectRepo(params),
+    'wishplay/console/projects/preview': params => controller.startPreview(params),
+    'wishplay/console/library/list': params => controller.listLibrary(params),
+    'wishplay/console/library/fork-plan': params => controller.prepareFork(params),
+    'wishplay/console/agent-prompt': params => ({ prompt: controller.buildAgentPrompt(params) }),
+    'wishplay/console/check': params => controller.runCheck(params),
+    'wishplay/console/playtest': params => controller.runPlaytest(params),
+    'wishplay/console/publish-preview': params => controller.runPublishPreview(params),
+    'wishplay/console/media/read': ({ mediaId } = {}) => {
+      const item = controller.readMedia(mediaId);
+      return item ? { type: item.type, base64: item.buffer.toString('base64') } : null;
+    },
+    'wishplay/console/cover/read': async ({ commit } = {}) => {
+      const item = await controller.readCover(commit);
+      return item ? { type: item.type, base64: item.buffer.toString('base64') } : null;
+    }
+  };
+  return {
+    canHandle: method => Object.hasOwn(handlers, method),
+    handle: (method, params) => handlers[method](params ?? {}),
+    close: () => controller.close()
+  };
 }
 
 // 默认从标准输入读消息，input 可以换成别的来源

@@ -1,7 +1,6 @@
 // 本机服务：只监听 127.0.0.1。页面文件不含数据，直接提供；接口必须带本次启动生成的口令。
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAdaptorServer } from '@hono/node-server';
@@ -10,30 +9,19 @@ import { Hono } from 'hono';
 import { bearerAuth } from 'hono/bearer-auth';
 import { secureHeaders } from 'hono/secure-headers';
 import pkg from '../../package.json' with { type: 'json' };
-import { checkGame } from '../../packages/checks/index.js';
-import { describePlaytest, playtest } from '../../packages/projects/playtest.js';
-import { preparePublish } from '../../packages/projects/publish.js';
-import { createGitHub, localToken } from '../../packages/registry/github.js';
+import { createConsoleController } from '../../packages/console/index.js';
 import { readUpstreams, versionLabel } from '../../packages/upstreams/index.js';
 
 const workbench = fileURLToPath(new URL('../workbench/', import.meta.url));
 const denied = { message: { error: '链接已失效。请回到终端重新启动，用新打印的链接打开。' } };
 
 // port 为 0 时由系统分配空闲端口，避免和其他软件冲突
-export async function startService({ port = 0, github } = {}) {
+export async function startService({ port = 0, github, home, librarySource, fetch: customFetch } = {}) {
   const token = randomBytes(32).toString('base64url');
   const upstreams = readUpstreams();
+  const controller = createConsoleController({ home, librarySource, github, fetch: customFetch });
   const app = new Hono();
   let origin;
-
-  // 只允许审阅页面通过随机编号读取本次会话刚刚生成的截图或封面，不暴露任意本机文件
-  const media = new Map();
-  function registerMedia(dataOrFile, type) {
-    const id = randomBytes(16).toString('base64url');
-    media.set(id, { dataOrFile, type });
-    if (media.size > 80) media.delete(media.keys().next().value);
-    return id;
-  }
 
   app.use(secureHeaders({
     contentSecurityPolicy: {
@@ -52,72 +40,69 @@ export async function startService({ port = 0, github } = {}) {
   // 不用 Cookie 验证身份：同一台电脑的不同端口会共享 Cookie
   app.use('/api/*', bearerAuth({ token, noAuthenticationHeader: denied, invalidAuthenticationHeader: denied, invalidToken: denied }));
 
+  const handle = fn => async c => {
+    try {
+      return c.json(await fn(c));
+    } catch (error) {
+      return c.json({ error: error.message }, 400);
+    }
+  };
+  const body = async c => (await c.req.json().catch(() => null)) ?? {};
+
   app.get('/api/status', c => c.json({
     version: pkg.version,
     upstreams: upstreams.map(({ id, name, use, repo, license, ...rest }) => ({ id, name, use, repo, license, version: versionLabel(rest) }))
   }));
 
-  app.post('/api/check', async c => {
-    const { dir } = await c.req.json().catch(() => null) ?? {};
-    if (typeof dir !== 'string' || !path.isAbsolute(dir)) return c.json({ error: '请填写游戏目录的完整路径' }, 400);
-    try {
-      return c.json(await checkGame(dir));
-    } catch (error) {
-      return c.json({ error: error.message }, 400);
-    }
-  });
+  app.get('/api/console/bootstrap', handle(c => controller.bootstrap({ refresh: c.req.query('refresh') === '1' })));
+  app.get('/api/projects', handle(() => controller.listProjects()));
+  app.post('/api/projects/add', handle(async c => controller.addProject(await body(c))));
+  app.post('/api/projects/remove', handle(async c => controller.removeProject(await body(c))));
+  app.post('/api/projects/create', handle(async c => controller.createProject(await body(c))));
+  app.post('/api/projects/bind-repo', handle(async c => controller.bindProjectRepo(await body(c))));
+  app.post('/api/projects/preview', handle(async c => controller.startPreview(await body(c))));
 
-  app.post('/api/playtest', async c => {
-    const { dir, checkLayout = true, contactSheet = false } = await c.req.json().catch(() => null) ?? {};
-    if (typeof dir !== 'string' || !path.isAbsolute(dir)) return c.json({ error: '请填写游戏目录的完整路径' }, 400);
-    try {
-      const report = await playtest(dir, { checkLayout: Boolean(checkLayout), contactSheet: Boolean(contactSheet), seconds: 120 });
-      const shots = report.runs.flatMap(({ shots }) => shots).map(({ name, file }) => ({
-        name,
-        mediaId: registerMedia(file, 'image/jpeg')
-      }));
-      const sheetMediaId = report.sheet ? registerMedia(report.sheet, 'image/jpeg') : null;
-      return c.json({
-        ok: report.ok,
-        text: describePlaytest(report),
-        runs: report.runs.map(({ name, screen, ok, problems, layout, console: logs }) => ({ name, screen, ok, problems, layout, console: logs })),
-        shots,
-        sheetMediaId
-      });
-    } catch (error) {
-      return c.json({ error: error.message }, 400);
-    }
-  });
+  app.get('/api/library', handle(c => controller.listLibrary({
+    refresh: c.req.query('refresh') === '1',
+    query: c.req.query('query') ?? '',
+    device: c.req.query('device') || undefined,
+    onlineOnly: c.req.query('onlineOnly') === '1',
+    limit: c.req.query('limit') ? Number(c.req.query('limit')) : 50
+  })));
+  app.post('/api/library/fork-plan', handle(async c => controller.prepareFork(await body(c))));
 
-  app.post('/api/publish-preview', async c => {
-    const { dir, repo, tag, web = true, dist } = await c.req.json().catch(() => null) ?? {};
-    if (typeof dir !== 'string' || !path.isAbsolute(dir)) return c.json({ error: '请填写游戏目录的完整路径' }, 400);
-    try {
-      const client = github ?? createGitHub({ token: localToken() });
-      const plan = await preparePublish(dir, { repo, tag, web: Boolean(web), ...(dist && { dist }) }, client);
-      const coverMediaId = plan.cover ? registerMedia(plan.cover, 'image/webp') : null;
-      return c.json({
-        heading: plan.heading,
-        confirm: plan.confirm,
-        cwd: plan.cwd ?? null,
-        commands: plan.commands,
-        next: plan.next ?? '',
-        coverMediaId
-      });
-    } catch (error) {
-      return c.json({ error: error.message }, 400);
-    }
-  });
+  app.post('/api/agent-prompt', handle(async c => ({ prompt: controller.buildAgentPrompt(await body(c)) })));
+
+  app.post('/api/check', handle(async c => {
+    const { dir, cover } = await body(c);
+    if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw Error('请填写游戏目录的完整路径');
+    return controller.runCheck({ dir, cover });
+  }));
+
+  app.post('/api/playtest', handle(async c => {
+    const { dir, checkLayout = true, contactSheet = false } = await body(c);
+    if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw Error('请填写游戏目录的完整路径');
+    return controller.runPlaytest({ dir, checkLayout, contactSheet });
+  }));
+
+  app.post('/api/publish-preview', handle(async c => {
+    const { dir, repo, tag, web = true, dist } = await body(c);
+    if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw Error('请填写游戏目录的完整路径');
+    return controller.runPublishPreview({ dir, repo, tag, web, dist });
+  }));
 
   app.get('/api/media/:id', c => {
-    const item = media.get(c.req.param('id'));
+    const item = controller.readMedia(c.req.param('id'));
     if (!item) return c.json({ error: '找不到这张图片' }, 404);
-    try {
-      const body = Buffer.isBuffer(item.dataOrFile) ? item.dataOrFile : fs.readFileSync(item.dataOrFile);
-      return new Response(body, { headers: { 'content-type': item.type, 'cache-control': 'no-store' } });
-    } catch {
-      return c.json({ error: '图片已经被清理' }, 404);
-    }
+    return new Response(item.buffer, { headers: { 'content-type': item.type, 'cache-control': 'no-store' } });
+  });
+
+  app.get('/api/covers/:commit', async c => {
+    const commit = c.req.param('commit');
+    if (!/^[0-9a-f]{40}$/.test(commit)) return c.json({ error: '提交号格式不对' }, 400);
+    const item = await controller.readCover(commit);
+    if (!item) return c.json({ error: '找不到这张封面' }, 404);
+    return new Response(item.buffer, { headers: { 'content-type': item.type, 'cache-control': 'private, max-age=3600' } });
   });
 
   app.get('*', serveStatic({ root: workbench }));
@@ -132,6 +117,7 @@ export async function startService({ port = 0, github } = {}) {
     link: `${origin}/#token=${token}`,
     token,
     async close() {
+      await controller.close();
       server.close();
       server.closeAllConnections();
       await once(server, 'close');

@@ -1,15 +1,21 @@
-/* 工作台和展示站共用的颜色和文字 */
+/* 工作台与控制台共用的颜色和文字；Cindy 内嵌模式自动映射宿主主题变量 */
 :root {
   color-scheme: light dark;
   --page: #f2f0eb;
   --panel: #fff;
+  --panel-alt: #f7f5f0;
   --line: #dcd8cf;
   --text: #1f1c18;
   --muted: #6f6859;
   --accent: #322b63;
   --on-accent: #fff;
   --good: #23683f;
+  --good-bg: rgba(35, 104, 63, .12);
+  --warn: #9a5b00;
+  --warn-bg: rgba(154, 91, 0, .14);
   --bad: #a3341f;
+  --bad-bg: rgba(163, 52, 31, .12);
+  --accent-bg: rgba(50, 43, 99, .11);
 }
 
 /* 不用 light-dark()：停在 iOS 16 的手机不认识它，整页会没有颜色 */
@@ -17,14 +23,31 @@
   :root {
     --page: #15131d;
     --panel: #201d2b;
+    --panel-alt: #282436;
     --line: #3a3650;
     --text: #efedf6;
     --muted: #aca6bf;
     --accent: #b9adf5;
     --on-accent: #1b1730;
     --good: #7fd6a0;
+    --good-bg: rgba(127, 214, 160, .14);
+    --warn: #f4be6b;
+    --warn-bg: rgba(244, 190, 107, .16);
     --bad: #ff9d88;
+    --bad-bg: rgba(255, 157, 136, .14);
+    --accent-bg: rgba(185, 173, 245, .15);
   }
+}
+
+/* Cindy mainView 模式：不覆盖宿主 color-scheme，背景随壁纸透明透出，卡片用宿主表面色 */
+body.host-cindy {
+  --page: var(--panel-bg, transparent);
+  --panel: var(--surface, #ffffff);
+  --panel-alt: var(--surface-secondary, var(--surface, #f7f7f5));
+  --line: var(--border-default, #e4e4e0);
+  --text: var(--text-primary, #1a1a1a);
+  --muted: var(--text-secondary, #6b6b6b);
+  background: var(--panel-bg, transparent);
 }
 
 * { box-sizing: border-box; }
@@ -33,8 +56,8 @@ body {
   margin: 0;
   background: var(--page);
   color: var(--text);
-  font: 16px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
-  overflow-wrap: anywhere; /* 长路径在手机上也要能换行 */
+  font: 15px/1.55 -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  overflow-wrap: anywhere;
 }
 
 a { color: var(--accent); font-weight: 600; }

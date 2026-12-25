@@ -1,18 +1,52 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { startService } from '../apps/service/server.js';
 import pkg from '../package.json' with { type: 'json' };
 import { openBrowser } from '../packages/checks/play.js';
 import { createGitHub } from '../packages/registry/github.js';
 import { readyToPublish } from './fake-github.js';
-import { goodGame, raw } from './helpers.js';
+import { goodGame, raw, tempDir } from './helpers.js';
 
-async function start(t) {
-  const service = await startService();
+const FAKE_WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.from('VP8 ')]);
+const COMMIT_A = 'a'.repeat(40);
+
+function makeLibraryFixture(t) {
+  const dir = tempDir(t);
+  const games = [{
+    schema: 1,
+    id: 'lamp/demo-online',
+    status: 'listed',
+    repo: { url: 'https://github.com/lamp/demo-online', repositoryId: 501, license: 'MIT' },
+    release: { commit: COMMIT_A, tag: 'v1.0.0', entry: 'index.html' },
+    web: { url: 'https://lamp.github.io/demo-online/', sameAsRelease: true, entrySha256: 'c'.repeat(64) },
+    authored: {
+      title: { zh: '线上星灯', en: 'Star Lamp' },
+      summary: { zh: '用于控制台离线测试的资源库条目' },
+      tags: ['2d', 'arcade'],
+      devices: ['phone', 'computer'],
+      assetsLicense: 'CC0-1.0'
+    },
+    measured: { checkedAt: '2026-12-20T00:00:00.000Z', externalRequests: [], input: ['touch', 'keyboard'], engine: { name: 'phaser', version: '4.3.0' } },
+    stars: 12
+  }];
+  const indexFile = path.join(dir, 'games.json');
+  fs.writeFileSync(indexFile, JSON.stringify(games));
+  fs.mkdirSync(path.join(dir, 'games', 'lamp', 'demo-online'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'games', 'lamp', 'demo-online', 'cover.webp'), FAKE_WEBP);
+  return indexFile;
+}
+
+async function start(t, extra = {}) {
+  const home = extra.home ?? tempDir(t);
+  const librarySource = extra.librarySource ?? makeLibraryFixture(t);
+  const service = await startService({ ...extra, home, librarySource });
   t.after(() => service.close());
   const headers = { authorization: `Bearer ${service.token}`, 'content-type': 'application/json' };
   return {
     ...service,
+    home,
     headers,
     check: body => fetch(`${service.url}/api/check`, { method: 'POST', headers, body })
   };
@@ -26,7 +60,9 @@ test('页面可以打开，并且只允许加载自己的文件', async t => {
   assert.equal(page.status, 200);
   assert.match(await page.text(), /<title>如意 Wishplay<\/title>/);
   assert.match(page.headers.get('content-security-policy'), /default-src 'none'.*connect-src 'self'/);
-  for (const file of ['app.js', 'theme.css', 'style.css', 'favicon.svg']) assert.equal((await fetch(`${url}/${file}`)).status, 200, file);
+  for (const file of ['app.js', 'console-ui.js', 'bridge-http.js', 'theme.css', 'style.css', 'favicon.svg']) {
+    assert.equal((await fetch(`${url}/${file}`)).status, 200, file);
+  }
 });
 
 test('接口必须带本次启动的口令', async t => {
@@ -51,9 +87,9 @@ test('拒绝其他网站和伪造域名的请求，也读不到页面目录以�
   assert.equal(await raw(url, { path: '/api/status', headers: { ...headers, host: 'evil.example' } }), 403);
   assert.equal(await raw(url, { path: '/', headers: { host: 'evil.example' } }), 403);
   assert.equal(await raw(url, { path: '/api/status', headers: { ...headers, host, origin: 'https://evil.example' } }), 403);
-  for (const path of ['/../service/server.js', '/%2e%2e/service/server.js', '/..%2fservice/server.js']) {
-    const status = await raw(url, { path, headers: { host } });
-    assert.ok(status === 400 || status === 404, `${path} 返回了 ${status}`);
+  for (const p of ['/../service/server.js', '/%2e%2e/service/server.js', '/..%2fservice/server.js']) {
+    const status = await raw(url, { path: p, headers: { host } });
+    assert.ok(status === 400 || status === 404, `${p} 返回了 ${status}`);
   }
 });
 
@@ -74,26 +110,86 @@ test('检查接口返回检查结果，参数不对时说明原因', async t => 
   }
 });
 
+test('控制台接口：作品新建/添加/绑定、资源库关联、封面代理与预览服务', async t => {
+  const { url, headers } = await start(t);
+  const bootRes = await fetch(`${url}/api/console/bootstrap`, { headers });
+  assert.equal(bootRes.status, 200);
+  const boot = await bootRes.json();
+  assert.equal(boot.projects.length, 0);
+  assert.equal(boot.library.items.length, 1);
+  assert.equal(boot.templates.length, 5);
+
+  // 封面代理校验口令、提交号格式并返回本地缓存 WebP
+  assert.equal((await fetch(`${url}/api/covers/${COMMIT_A}`)).status, 401);
+  assert.equal((await fetch(`${url}/api/covers/not-a-sha`, { headers })).status, 400);
+  const coverRes = await fetch(`${url}/api/covers/${COMMIT_A}`, { headers });
+  assert.equal(coverRes.status, 200);
+  assert.equal(coverRes.headers.get('content-type'), 'image/webp');
+
+  // 新建模板游戏并绑定到资源库条目，验证双向关联
+  const newDir = path.join(tempDir(t), 'my-console-game');
+  const created = await (await fetch(`${url}/api/projects/create`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ dir: newDir, template: '2d', title: '控制台测试游戏', author: 'lamp' })
+  })).json();
+  assert.equal(created.project.title, '控制台测试游戏');
+
+  const bound = await (await fetch(`${url}/api/projects/bind-repo`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ id: created.project.id, repo: 'lamp/demo-online' })
+  })).json();
+  assert.equal(bound.project.online.id, 'lamp/demo-online');
+
+  const lib = await (await fetch(`${url}/api/library?onlineOnly=1`, { headers })).json();
+  assert.deepEqual(lib.items[0].myProjectIds, [created.project.id]);
+
+  // 预览接口返回本机热刷新链接
+  const prev = await (await fetch(`${url}/api/projects/preview`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ dir: newDir })
+  })).json();
+  assert.match(prev.url, /^http:\/\/127\.0\.0\.1:\d+\//);
+
+  // Fork 准备接口返回锁定提交命令与安全提示词
+  const forkPlan = await (await fetch(`${url}/api/library/fork-plan`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ id: 'lamp/demo-online', dir: path.join(tempDir(t), 'fork-target') })
+  })).json();
+  assert.equal(forkPlan.commit, COMMIT_A);
+  assert.match(forkPlan.commands[1], new RegExp(COMMIT_A));
+
+  // 移除仅移出清单，不删磁盘文件
+  await fetch(`${url}/api/projects/remove`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ id: created.project.id })
+  });
+  assert.equal(fs.existsSync(newDir), true);
+  assert.equal((await (await fetch(`${url}/api/projects`, { headers })).json()).projects.length, 0);
+});
+
 test('审阅接口：试玩截图与发布预览只读返回并通过受口令保护的白名单媒体读取', { timeout: 60_000 }, async t => {
   const { hub, dir } = readyToPublish(t);
-  const service = await startService({ github: createGitHub({ token: 'secret', fetch: hub.fetch }) });
-  t.after(() => service.close());
-  const headers = { authorization: `Bearer ${service.token}`, 'content-type': 'application/json' };
+  const { url, headers } = await start(t, { github: createGitHub({ token: 'secret', fetch: hub.fetch }) });
 
-  const ptRes = await fetch(`${service.url}/api/playtest`, { method: 'POST', headers, body: JSON.stringify({ dir: goodGame, checkLayout: true }) });
+  const ptRes = await fetch(`${url}/api/playtest`, { method: 'POST', headers, body: JSON.stringify({ dir: goodGame, checkLayout: true }) });
   assert.equal(ptRes.status, 200);
   const ptData = await ptRes.json();
   assert.equal(ptData.ok, true);
   assert.ok(ptData.shots.length >= 2);
   // 媒体接口必须带口令，且未知编号返回 404
-  const mediaUrl = `${service.url}/api/media/${ptData.shots[0].mediaId}`;
+  const mediaUrl = `${url}/api/media/${ptData.shots[0].mediaId}`;
   assert.equal((await fetch(mediaUrl)).status, 401);
-  assert.equal((await fetch(`${service.url}/api/media/nope`, { headers })).status, 404);
+  assert.equal((await fetch(`${url}/api/media/nope`, { headers })).status, 404);
   const img = await fetch(mediaUrl, { headers });
   assert.equal(img.status, 200);
   assert.equal(img.headers.get('content-type'), 'image/jpeg');
 
-  const pubRes = await fetch(`${service.url}/api/publish-preview`, {
+  const pubRes = await fetch(`${url}/api/publish-preview`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ dir, repo: 'lamp/lamp-web', tag: 'v1.0.0', web: true }) // 仓库名和别的测试文件不同：同一个仓库只留最近备好的一份，同时跑会互相删
@@ -103,11 +199,11 @@ test('审阅接口：试玩截图与发布预览只读返回并通过受口令�
   assert.match(pubData.heading, /备好了，还没有公开任何东西/);
   assert.ok(pubData.commands.length >= 1);
   assert.ok(pubData.coverMediaId);
-  assert.equal((await fetch(`${service.url}/api/media/${pubData.coverMediaId}`, { headers })).status, 200);
+  assert.equal((await fetch(`${url}/api/media/${pubData.coverMediaId}`, { headers })).status, 200);
   assert.ok(hub.calls.every(({ method }) => method === 'GET'));
 });
 
-test('审阅页面：320px 宽、深色模式、纯键盘操作可用，无横向溢出与外链请求', { timeout: 90_000 }, async t => {
+test('控制台页面：320px 宽、深色模式、键盘操作与双视图关联可用，无横向溢出与外链请求', { timeout: 90_000 }, async t => {
   const { url, link } = await start(t);
   const { browser, page } = await openBrowser(async b => {
     const context = await b.newContext({ viewport: { width: 320, height: 640 }, colorScheme: 'dark' });
@@ -124,9 +220,9 @@ test('审阅页面：320px 宽、深色模式、纯键盘操作可用，无横�
   page.on('pageerror', err => errors.push(err.message));
 
   await page.goto(link, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#tools li');
+  await page.waitForSelector('#tools li', { state: 'attached' });
 
-  // 口令已从地址栏清除、输入框都有 label、深色背景生效且 320px 下无横向溢出
+  // 口令已从地址栏清除、输入框都有 label 或 aria-label、深色背景生效且 320px 下无横向溢出
   const initial = await page.evaluate(() => ({
     hash: location.hash,
     tools: document.querySelectorAll('#tools li').length,
@@ -140,31 +236,37 @@ test('审阅页面：320px 宽、深色模式、纯键盘操作可用，无横�
   assert.ok(initial.overflow <= 0, `320px 下横向溢出 ${initial.overflow}px`);
   assert.notEqual(initial.darkBg, 'rgb(255, 255, 255)');
 
-  // 纯键盘操作：Tab 到目录输入框，输入路径后按回车触发检查
-  await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'dir');
+  // 展开底部快速路径检查并用键盘提交，自动加入我的作品并打开检查抽屉
+  await page.click('#tools-section summary');
+  await page.focus('#dir');
   await page.keyboard.type(goodGame);
   await page.keyboard.press('Enter');
   await page.waitForSelector('#report ul li', { timeout: 30_000 });
   assert.match(await page.textContent('#report .summary'), /全部通过/);
 
-  // 继续用 Tab 移到试玩按钮（跳过提交按钮和两个勾选框），按回车运行并展示截图
-  await page.keyboard.press('Tab'); // 开始检查按钮
-  await page.keyboard.press('Tab'); // pt-layout
-  await page.keyboard.press('Tab'); // pt-sheet
-  await page.keyboard.press('Space'); // 勾选拼图
-  await page.keyboard.press('Tab'); // 运行试玩审阅按钮
-  await page.keyboard.press('Enter');
+  // 切换到抽屉内的「试玩截图」并勾选拼图运行
+  await page.click('#drawer [role="tab"]:has-text("试玩截图")');
+  await page.check('#pt-sheet');
+  await page.click('#playtest button[type="submit"]');
   await page.waitForSelector('#playtest-out img.shot', { timeout: 60_000 });
 
-  const after = await page.evaluate(() => ({
+  // 切换到「资源库」页签，验证零外链加载（封面通过 blob: 代理）且 320px 无横向溢出
+  await page.click('#tab-library');
+  await page.waitForSelector('#library-container .game-card');
+  await page.waitForSelector('#library-container .thumb img');
+  const libState = await page.evaluate(() => ({
     overflow: document.documentElement.scrollWidth - window.innerWidth,
-    shots: document.querySelectorAll('#playtest-out img.shot').length,
-    hasDetails: Boolean(document.querySelector('#playtest-out details.more'))
+    coverSrc: document.querySelector('#library-container .thumb img')?.src ?? ''
   }));
-  assert.ok(after.overflow <= 0, `展示结果后 320px 下横向溢出 ${after.overflow}px`);
-  assert.ok(after.shots >= 1);
-  assert.equal(after.hasDetails, true);
+  assert.ok(libState.overflow <= 0, `320px 资源库下横向溢出 ${libState.overflow}px`);
+  assert.match(libState.coverSrc, /^blob:/);
+
+  // 点开资源库详情，确保陌生人数据隔离提示条显示，且按 Escape 可关闭抽屉
+  await page.click('#library-container .game-card button:has-text("查看 / 改版")');
+  await page.waitForSelector('#drawer .data-banner');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isHidden('#drawer'), true);
+
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
 });

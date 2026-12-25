@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>如意 Wishplay</title>
+  <link rel="icon" href="workbench/favicon.svg">
+  <link rel="stylesheet" href="workbench/theme.css">
+  <link rel="stylesheet" href="workbench/style.css">
+  <script type="module" src="bridge-cindy.js"></script>
+  <script type="module" src="workbench/app.js"></script>
+</head>
+<body class="host-cindy">
+  <header class="topbar">
+    <div class="brand">
+      <img src="workbench/favicon.svg" width="24" height="24" alt="">
+      <h1>如意 Wishplay</h1>
+      <span id="version"></span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="控制台视图">
+      <button id="tab-projects" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="view-projects">我的作品</button>
+      <button id="tab-library" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="view-library">资源库</button>
+    </nav>
+    <div class="top-actions">
+      <button id="btn-new-game" class="small" type="button">+ 新建游戏</button>
+      <button id="btn-add-dir" class="small secondary" type="button">添加目录</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <p id="notice" role="alert" hidden></p>
+    <p id="toast" role="status" aria-live="polite" hidden></p>
+
+    <div id="workspace" class="workspace">
+      <div class="main-col">
+        <section id="view-projects" role="tabpanel" aria-labelledby="tab-projects">
+          <div class="toolbar">
+            <input id="project-search" class="search-box" type="search" aria-label="搜索我的作品" placeholder="搜索作品名、路径或仓库…">
+            <div class="pills" role="group" aria-label="作品状态筛选">
+              <button class="pill" type="button" data-project-filter="all" aria-pressed="true">全部</button>
+              <button class="pill" type="button" data-project-filter="listed" aria-pressed="false">已上线</button>
+              <button class="pill" type="button" data-project-filter="attention" aria-pressed="false">待处理</button>
+              <button class="pill" type="button" data-project-filter="local" aria-pressed="false">仅本地</button>
+            </div>
+            <button id="btn-refresh-projects" class="small secondary" type="button">刷新</button>
+          </div>
+          <div id="projects-container"></div>
+        </section>
+
+        <section id="view-library" role="tabpanel" aria-labelledby="tab-library" hidden>
+          <div class="toolbar">
+            <input id="library-search" class="search-box" type="search" aria-label="搜索开源游戏资源库" placeholder="搜中英文名、玩法、引擎或作者…">
+            <div class="pills" role="group" aria-label="资源库筛选">
+              <button class="pill" type="button" data-library-filter="all" aria-pressed="true">全部</button>
+              <button class="pill" type="button" data-library-filter="mine" aria-pressed="false">我的作品</button>
+              <button class="pill" type="button" data-library-filter="phone" aria-pressed="false">手机可玩</button>
+              <button class="pill" type="button" data-library-filter="online" aria-pressed="false">网页直玩</button>
+            </div>
+            <button id="btn-refresh-library" class="small secondary" type="button">刷新资源库</button>
+          </div>
+          <div id="library-meta" class="meta-bar"></div>
+          <div id="library-container"></div>
+        </section>
+
+        <details class="footer-tools" id="tools-section">
+          <summary>已登记的开源工具与快速路径检查</summary>
+          <p class="card-sub quick-note">可直接填写任意本地游戏目录快速检查，或查看已锁定版本的开源引擎与工具。</p>
+          <form id="quick-check-form" class="row quick-form">
+            <div class="field mb-0">
+              <label for="dir">游戏目录的完整路径</label>
+              <input id="dir" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/path/to/game">
+            </div>
+            <button type="submit" class="small">加入并检查</button>
+          </form>
+          <ul id="tools" class="tools-list"></ul>
+        </details>
+      </div>
+
+      <aside id="drawer" class="drawer" hidden aria-label="详情面板"></aside>
+    </div>
+  </main>
+
+  <dialog id="dialog-new" aria-labelledby="dialog-new-title">
+    <div class="dialog-head">
+      <h2 id="dialog-new-title">用模板新建游戏</h2>
+      <button type="button" class="small ghost" data-close-dialog>关闭</button>
+    </div>
+    <form id="form-new-game">
+      <div class="field">
+        <label for="new-template">选择模板</label>
+        <select id="new-template" required></select>
+      </div>
+      <div class="field">
+        <label for="new-title">游戏名称</label>
+        <input id="new-title" required placeholder="例如：星夜灯塔">
+      </div>
+      <div class="field">
+        <label for="new-dir">保存目录的完整路径（新目录）</label>
+        <div class="row">
+          <input id="new-dir" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/Users/you/games/my-game">
+          <button id="btn-pick-new-dir" type="button" class="small secondary" hidden>选父目录</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="new-author">GitHub 用户名（可选，发布前可补）</label>
+        <input id="new-author" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例如：lamp">
+      </div>
+      <div class="row">
+        <button type="submit">创建并打开</button>
+        <button type="button" class="secondary" data-close-dialog>取消</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialog-add" aria-labelledby="dialog-add-title">
+    <div class="dialog-head">
+      <h2 id="dialog-add-title">添加本地游戏目录</h2>
+      <button type="button" class="small ghost" data-close-dialog>关闭</button>
+    </div>
+    <form id="form-add-dir">
+      <div class="field">
+        <label for="add-dir">游戏目录或工作区父目录的完整路径</label>
+        <div class="row">
+          <input id="add-dir" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/Users/you/games">
+          <button id="btn-pick-add-dir" type="button" class="small secondary" hidden>选择文件夹</button>
+        </div>
+      </div>
+      <div class="checks">
+        <label class="inline"><input id="add-scan" type="checkbox"> 扫描该目录下所有含 game.json 的子目录（最多 2 层）</label>
+      </div>
+      <div class="row">
+        <button type="submit">添加到我的作品</button>
+        <button type="button" class="secondary" data-close-dialog>取消</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -150,6 +150,13 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
   const ghost = JSON.parse(read('ghost.json'));
   const en = JSON.parse(read('locales/en.json'));
   assert.equal(ghost.version, pkg.version);
+  assert.equal(ghost.mainView.html, 'main-view.html');
+  assert.equal(ghost.mainView.navIcon, 'assets/nav.svg');
+  assert.equal(ghost.mainView.open, 'page');
+  assert.equal(en.mainView.title, 'Wishplay Console');
+  assert.equal(ghost.pick, true);
+  assert.equal(ghost.workspace, true);
+  assert.deepEqual(ghost.agent, { tasks: true, targets: true });
   assert.deepEqual(ghost.tools.map(({ name }) => name), toolNames);
   assert.deepEqual(Object.keys(en.tools), toolNames);
   for (const { name, description, parameters } of ghost.tools) {
@@ -161,8 +168,111 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
   assert.match(read('manual/making-games/MANUAL.md'), /\n1\. project_create [^]*\n## 在 Cindy 里要注意\n/);
 
   const files = [...publicFiles(cindyDir).keys()].sort();
-  for (const file of [ghost.entry, ghost.icon, ghost.node.entry, ...Object.values(ghost.readme), ...Object.values(ghost.locales)]) assert.ok(files.includes(file), file);
+  for (const file of [
+    ghost.entry,
+    ghost.icon,
+    ghost.node.entry,
+    ghost.mainView.html,
+    ghost.mainView.navIcon,
+    'bridge-cindy.js',
+    'workbench/app.js',
+    'workbench/console-ui.js',
+    'workbench/theme.css',
+    'workbench/style.css',
+    'workbench/favicon.svg',
+    ...Object.values(ghost.readme),
+    ...Object.values(ghost.locales)
+  ]) assert.ok(files.includes(file), file);
   assert.deepEqual(Object.keys(unzipSync(fs.readFileSync(path.join(out, `wishplay-${pkg.version}.cindy`)))).sort(), files);
+});
+
+test('Cindy 控制台通道：同一 Worker 复用处理 wishplay/console/* 且 main.js 正确桥接宿主能力与降级', { timeout: 30_000 }, async t => {
+  const home = tempDir(t);
+  const child = spawn(process.execPath, run(path.join(cindyDir, 'node', 'worker.cjs')), {
+    stdio: ['pipe', 'pipe', 'inherit'],
+    env: { ...process.env, WISHPLAY_HOME: home }
+  });
+  t.after(() => child.kill());
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const rpcCall = async (id, method, params) => {
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    while (true) {
+      const msg = JSON.parse((await lines.next()).value);
+      if (msg.id === id) return msg;
+    }
+  };
+
+  // 同一个进程既能响应标准 MCP initialize/tools/list，也能响应 wishplay/console/* 私有 RPC
+  const added = await rpcCall('c1', 'wishplay/console/projects/add', { dir: goodGame });
+  assert.equal(added.error, undefined);
+  assert.equal(added.result.projects.length, 1);
+  const listed = await rpcCall('c2', 'wishplay/console/projects/list', {});
+  assert.equal(listed.result.projects[0].dir, goodGame);
+
+  // 验证 main.js 的 BroadcastChannel 桥接：pick、preview、targets 命中投递与拒权优雅降级
+  const bus = new EventTarget();
+  class FakeBroadcastChannel {
+    constructor(name) { this.name = name; }
+    addEventListener(type, fn) { bus.addEventListener(`${this.name}:${type}`, fn); }
+    postMessage(data) { queueMicrotask(() => bus.dispatchEvent(new MessageEvent(`${this.name}:message`, { data }))); }
+  }
+  const sentTargets = [];
+  let allowTargets = true;
+  const cindy = {
+    onHostMessage: () => {},
+    send: () => {},
+    pick: async ({ title }) => ({ ok: true, name: 'picked', path: goodGame, title }),
+    preview: async ({ url }) => ({ ok: true, url }),
+    targets: {
+      list: async () => {
+        if (!allowTargets) throw Error('PERMISSION_DENIED');
+        return { targets: [{ kind: 'project', id: 'proj-1', label: '示例项目', detail: path.dirname(goodGame) }] };
+      },
+      send: async req => { sentTargets.push(req); return { ok: true }; }
+    },
+    node: {
+      async request({ method, params }) {
+        if (method === 'wishplay/console/projects/preview') return { ok: true, result: { url: 'http://127.0.0.1:43210/' } };
+        if (method === 'wishplay/console/agent-prompt') return { ok: true, result: { prompt: `请打开 ${params.dir}` } };
+        return { ok: true, result: { echo: method } };
+      }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(cindyDir, 'main.js'), 'utf8'), {
+    cindy, BroadcastChannel: FakeBroadcastChannel, setInterval, clearInterval
+  });
+
+  const panel = new FakeBroadcastChannel('wishplay-console');
+  const ask = (reqId, action, params) => new Promise(resolve => {
+    const onMsg = ev => {
+      if (ev.data?.type === 'console-res' && ev.data.reqId === reqId) {
+        bus.removeEventListener('wishplay-console:message', onMsg);
+        resolve(ev.data);
+      }
+    };
+    panel.addEventListener('message', onMsg);
+    panel.postMessage({ type: 'console-req', reqId, action, params });
+  });
+
+  const picked = await ask('r1', 'pickDirectory', { title: '选目录' });
+  assert.equal(picked.ok, true);
+  assert.equal(picked.result.path, goodGame);
+
+  const previewed = await ask('r2', 'projects/preview', { dir: goodGame });
+  assert.equal(previewed.ok, true);
+  assert.equal(previewed.result.openedInHost, true);
+
+  const dispatched = await ask('r3', 'openProjectInAgent', { dir: goodGame, intent: 'edit' });
+  assert.equal(dispatched.ok, true);
+  assert.equal(dispatched.result.mode, 'session');
+  assert.equal(sentTargets.length, 1);
+
+  // targets 被拒时平滑降级为安全复制模式
+  allowTargets = false;
+  const fallback = await ask('r4', 'openProjectInAgent', { dir: goodGame, intent: 'edit' });
+  assert.equal(fallback.ok, true);
+  assert.equal(fallback.result.mode, 'copy');
+  assert.match(fallback.result.prompt, new RegExp(goodGame.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
 
 test('DeepSeek Harness 插件：解开安装包就能启动，和 Cindy 里的是同一份', { timeout: 60_000 }, async t => {

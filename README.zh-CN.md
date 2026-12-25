@@ -34,7 +34,7 @@ npm start
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm start` | 启动本机审阅页面（检查、试玩截图审阅与发布只读预览） |
+| `npm start` | 启动本机控制台（也可用 `wishplay console`）：查看我的作品与资源库并双向关联状态和改版血缘，支持新建、试玩、检查、截图审阅与发布只读预览 |
 | `npm start -- new ../my-game` | 用模板新建一个游戏 |
 | `npm start -- preview ../my-game` | 在本机打开一个游戏目录来玩 |
 | `npm start -- playtest ../my-game --layout --sheet` | 照写好的步骤自动玩一遍，检查布局并合成截图拼图 |

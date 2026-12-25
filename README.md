@@ -34,7 +34,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 
 | Command | What it does |
 | --- | --- |
-| `npm start` | Starts the local review page (checks, playtest review and read-only publish preview) |
+| `npm start` | Starts the local console (`wishplay console`): manages your local games, browses the open-source library with two-way status/fork links, runs checks, playtest review and read-only publish preview |
 | `npm start -- new ../my-game` | Creates a game from a template |
 | `npm start -- preview ../my-game` | Serves a game folder on this computer so you can play it |
 | `npm start -- playtest ../my-game --layout --sheet` | Plays the game by written steps, checks UI layout and builds a contact sheet |

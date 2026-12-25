@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 
 const usage = `如意 Wishplay
 
-wishplay [--port 端口]               启动本机工作台，打印打开链接
+wishplay [console] [--port 端口]     启动本机控制台（我的作品 + 资源库），打印打开链接
 wishplay new <新目录>                用模板新建一个能直接玩的游戏，不用安装和构建
     [--template 2d]                  从哪个小游戏改起：2d 走动收集、3d 跳台、puzzle 解谜、defense 塔防、rhythm 音乐节奏
     [--title 标题]                   默认用目录的名字
@@ -56,7 +56,10 @@ const commands = {
   async serve({ port }) {
     const { startService } = await import('../apps/service/server.js');
     const { link } = await startService({ port: portNumber(port) });
-    console.log(`如意 Wishplay 已启动。在这台电脑的浏览器里打开：\n${link}\n按 Ctrl+C 停止，停止后链接失效。`);
+    console.log(`如意 Wishplay 控制台已启动。在这台电脑的浏览器里打开：\n${link}\n按 Ctrl+C 停止，停止后链接失效。`);
+  },
+  async console(options) {
+    return commands.serve(options);
   },
   async new({ template, title, author }, dir) {
     if (!dir) throw Error(usage);
