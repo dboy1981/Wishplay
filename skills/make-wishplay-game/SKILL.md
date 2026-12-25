@@ -1,6 +1,6 @@
 ---
 name: make-wishplay-game
-description: Make a small HTML5 web game from an idea, or change, play and fix an existing one, with Wishplay's templates, offline automated playtests and asset tools. Use when the user wants a browser game, such as a 2D pixel, 3D, puzzle, tower defense or rhythm mini game that works on phones and computers, or asks to improve, test or debug a web game folder. For releasing a finished game, use publish-to-wishplay.
+description: Make a small HTML5 web game from an idea, or change, play and fix an existing one, with Wishplay's blank start or templates, offline automated playtests and asset tools. Use when the user wants a browser game, such as a 2D pixel, 3D, puzzle, tower defense, rhythm, card or text game that works on phones and computers, or asks to improve, test or debug a web game folder. For releasing a finished game, use publish-to-wishplay.
 ---
 
 # 用如意 Wishplay 做网页小游戏
@@ -15,14 +15,14 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 
 - **一句话玩法**：玩家做什么，为什么会输，为什么想再玩一次。
 - **范围**：一局 1 到 3 分钟，一种核心操作加最多一个动作键。先做出一关能玩完的，再加内容。
-- **模板**：俯视角、像素画选 `2d`；跳跃、立体空间选 `3d`；一格一格的解谜、推箱子，或者要分关卡、能撤销的，选 `puzzle`；摆塔、一波波来敌人的选 `defense`；跟着音乐点的选 `rhythm`。都不像的，选操作最接近的那个，再换掉玩法。
+- **从哪里开始**：先定玩法，再选。玩法和操作都接近才用模板：俯视角、像素画走动是 `2d`；跳跃、立体空间是 `3d`；一格一格的解谜、推箱子，或者要分关卡、能撤销的，是 `puzzle`；摆塔、一波波来敌人的是 `defense`；跟着音乐点的是 `rhythm`。不接近就用空白起点 `blank`，例如文字冒险、卡牌、经营、问答。不要为了套模板改掉用户的创意；用了模板，样本的地图、节奏和画风也要照创意换掉。用户指定了从哪里开始，就照他们的。
 - **画面规则**：在 `design.md` 里列出主要颜色的色值、格子大小、字号和音效风格，后面的图、界面和声音都照着做。
 
 改已有的游戏时跳过这一步，先读它的说明和代码，用 `playtest` 看清现在的样子，再动手。
 
 ## 2. 建好，读说明
 
-1. 用 `project_create` 建在一个新目录里；用户没指定位置时可不传 `dir`，默认保存到用户的如意作品目录（默认 `~/Wishplay/`），方便在控制台统一查看。不知道作者的 GitHub 用户名就空着，不要猜。
+1. 用 `project_create` 建在一个新目录里；用户没指定位置时可不传 `dir`，默认保存到用户的如意作品目录（默认 `~/Wishplay/`），方便在控制台统一查看。不知道作者的 GitHub 用户名就空着，不要猜。用户描述游戏的原话传给 `idea`，一字不改，它会写进 `design.md`。
 2. 读新目录里的 `AGENTS.md`。每个文件管什么、常见的改法、引擎新旧版本的差别都在里面，以它为准。
 3. 想参考现成的游戏，用 `library_search`。用别人的代码和素材前，核对许可证。
 
@@ -64,7 +64,7 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 
 | 工具 | 命令 |
 | --- | --- |
-| `project_create` | `npm start -- new <新目录> --template 2d --title "名字"` |
+| `project_create` | `npm start -- new <新目录> --template blank --title "名字" --idea "用户的原话"` |
 | `playtest` | `npm start -- playtest <游戏目录> --layout --sheet` |
 | `preview` | `npm start -- preview <游戏目录>` |
 | `sound_make` | `npm start -- sound <游戏目录> assets/sounds/jump.wav --preset jump` |

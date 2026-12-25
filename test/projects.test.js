@@ -9,7 +9,7 @@ import { createGame, previewGame, templates } from '../packages/projects/index.j
 import { copyGame, raw, root, tempDir } from './helpers.js';
 
 test('新建的游戏换上了标题和作者，其他文件和模板一样', t => {
-  for (const [template, oldName] of [['2d', /拾灯|Lamp Keeper/], ['3d', /踏云|Cloud Hopper/], ['puzzle', /引月|Moonlight Mirrors/], ['defense', /年来了|Nian Is Coming/], ['rhythm', /听雨|Rain on Lotus/]]) {
+  for (const [template, oldName] of [['blank', /未命名|Untitled/], ['2d', /拾灯|Lamp Keeper/], ['3d', /踏云|Cloud Hopper/], ['puzzle', /引月|Moonlight Mirrors/], ['defense', /年来了|Nian Is Coming/], ['rhythm', /听雨|Rain on Lotus/]]) {
     const dir = path.join(tempDir(t), '新游戏');
     assert.equal(createGame(dir, { template, title: ' 云 & <"雾"> ', author: 'octocat' }), dir);
     const read = name => fs.readFileSync(path.join(dir, name), 'utf8');
@@ -49,14 +49,30 @@ test('不动已经有东西的目录，参数不对时什么都不建', t => {
   for (const [dir, options, expected] of [
     [taken, {}, /^目录里已经有东西了，请换一个新目录：/],
     [path.join(taken, 'game.json'), {}, /^这里已经有一个同名的文件：/],
-    [fresh, { template: '4d' }, /^没有这个模板：4d。可以选 2d、3d、puzzle、defense、rhythm$/],
+    [fresh, { template: '4d' }, /^没有这个模板：4d。可以选 blank、2d、3d、puzzle、defense、rhythm$/],
     [fresh, { template: 'constructor' }, /^没有这个模板：constructor/],
     [fresh, { title: '  ' }, /^title/],
+    [fresh, { idea: '长'.repeat(5001) }, /^游戏创意最多 5000 字，现在有 5001 字$/],
+    [fresh, { idea: ['不是文字'] }, /^游戏创意要写成文字$/],
     [fresh, { author: 'bad name' }, /^publishers\.0：要写 GitHub 用户名$/]
   ]) assert.throws(() => createGame(dir, { title: '新游戏', ...options }), error => expected.test(error.message), String(expected));
   assert.deepEqual([...publicFiles(taken).keys()], before);
   assert.equal(fs.existsSync(fresh), false);
-  assert.deepEqual(Object.keys(templates), ['2d', '3d', 'puzzle', 'defense', 'rhythm']);
+  assert.deepEqual(Object.keys(templates), ['blank', '2d', '3d', 'puzzle', 'defense', 'rhythm']);
+});
+
+test('创意的原话写在 design.md 最前面，其他文件不受影响', t => {
+  const idea = '  深夜便利店，客人都是妖怪。\r\n\r\n# 猜错三次就 $& 关门 <b>\n';
+  for (const template of Object.keys(templates)) {
+    const make = options => createGame(path.join(tempDir(t), '新游戏'), { template, title: '便利店', author: 'octocat', ...options });
+    const [plain, wished] = [make(), make({ idea })].map(publicFiles);
+    const changed = [...wished].filter(([name, file]) => !fs.readFileSync(file).equals(fs.readFileSync(plain.get(name)))).map(([name]) => name);
+    assert.deepEqual(changed, ['design.md'], template);
+    const design = fs.readFileSync(wished.get('design.md'), 'utf8');
+    assert.ok(design.startsWith('# 设计\n\n## 用户的创意\n\n> 深夜便利店，客人都是妖怪。\n>\n> # 猜错三次就 $& 关门 <b>\n\n'), design);
+    assert.equal(design.includes('下面写的还是样本游戏的设计'), template !== 'blank');
+    assert.ok(design.endsWith(fs.readFileSync(plain.get('design.md'), 'utf8').replace('# 设计\n', '')));
+  }
 });
 
 test('预览只提供会发布的文件，只认自己的地址', async t => {

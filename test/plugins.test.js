@@ -170,7 +170,7 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
     if (parameters.properties?.dir) assert.match(parameters.properties.dir.description, /从任务的工作目录算起$/);
   }
   for (const { description, whenToUse } of [ghost, en]) assert.ok(description.length <= 300 && whenToUse.length <= 300);
-  assert.match(read('manual/making-games/MANUAL.md'), /\n1\. project_create [^]*\n## 在 Cindy 里要注意\n/);
+  assert.match(read('manual/making-games/MANUAL.md'), /\n1\. [^\n]*project_create [^]*\n## 在 Cindy 里要注意\n/);
 
   const files = [...publicFiles(cindyDir).keys()].sort();
   for (const file of [
@@ -279,6 +279,17 @@ test('Cindy 控制台通道：同一 Worker 复用处理 wishplay/console/* 且 
   assert.equal(dispatched.ok, true);
   assert.equal(dispatched.result.mode, 'session');
   assert.equal(sentTargets.length, 1);
+
+  // 新游戏还没有目录，按默认作品目录找项目；没有合适的项目就让用户选文件夹
+  const making = await ask('r5', 'openProjectInAgent', { intent: 'create', idea: '妖怪便利店', title: '便利店', root: goodGame });
+  assert.equal(making.result.mode, 'session');
+  assert.equal(sentTargets[1].title, '做新游戏《便利店》');
+  cindy.workspace = async request => ({ ok: true, name: request.title });
+  const elsewhere = await ask('r6', 'openProjectInAgent', { intent: 'create', idea: '妖怪便利店', root: path.join(path.dirname(goodGame), '..', 'elsewhere') });
+  assert.equal(elsewhere.result.mode, 'copy');
+  assert.match(elsewhere.result.message, /选一个文件夹，在它的对话里做这个游戏/);
+  assert.equal(sentTargets.length, 2);
+  delete cindy.workspace;
 
   // targets 被拒时平滑降级为安全复制模式
   allowTargets = false;

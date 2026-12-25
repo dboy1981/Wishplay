@@ -251,6 +251,26 @@ test('安全提示词与控制器闭环：不拼入陌生人文本，支持新�
   assert.doesNotMatch(plan.prompt, /rm -rf/); // 陌生人简介绝不拼进指令
   assert.throws(() => buildAgentPrompt({ intent: 'fork', forkId: 'bad; rm -rf /' }), /仓库名格式不对/);
 
+  // 写下创意交给智能体：原话照带，没有填的让智能体决定
+  const idea = '深夜便利店，客人都是妖怪。\n猜错三次就关门。';
+  const free = buildAgentPrompt({ intent: 'create', idea: `  ${idea}\n` });
+  assert.ok(free.endsWith(`创意原话：\n\n${idea}`), free);
+  assert.match(free, /没有就用空白起点 blank/);
+  assert.match(free, /游戏名：你来起一个。\n- 保存位置：不传 dir/);
+  assert.match(free, /不要发布或推送/);
+  const picked = buildAgentPrompt({ intent: 'create', idea, template: 'puzzle', title: '妖怪\n便利店', author: 'lamp', dir: newDir });
+  assert.match(picked, /从模板 puzzle 改起，这是我选的/);
+  assert.match(picked, /游戏名：妖怪 便利店。/);
+  assert.ok(picked.includes(`保存位置：${newDir}。\n- 作者的 GitHub 用户名：lamp。`));
+  assert.match(buildAgentPrompt({ intent: 'create', idea, template: 'blank' }), /template 传 blank/);
+  for (const [options, expected] of [[{ idea: ' \n' }, /请先写下/], [{ idea, template: 'constructor' }, /没有这个模板/], [{ idea, dir: 'relative' }, /完整路径/], [{ idea: '长'.repeat(5001) }, /最多 5000 字/]]) {
+    assert.throws(() => buildAgentPrompt({ intent: 'create', ...options }), expected);
+  }
+  const blank = await controller.createProject({ template: 'blank', title: '空白', idea });
+  assert.equal(blank.project.origin.template, 'blank');
+  assert.deepEqual(blank.project.templateDrift, []);
+  assert.match(fs.readFileSync(path.join(blank.project.dir, 'design.md'), 'utf8'), /> 深夜便利店，客人都是妖怪。/);
+
   // 不传 dir 时默认落入默认作品目录，同名自动递增 -2，更改默认目录后自动发现已有游戏
   const auto1 = await controller.createProject({ template: 'puzzle', title: '月光迷宫' });
   assert.equal(path.dirname(auto1.project.dir), path.join(home, 'games'));

@@ -39,8 +39,8 @@
 - `packages/assets/`：无头素材工具（音效合成、像素图绘制、图块标号索引与截图拼图）。
 - `packages/formats/`：游戏名片、试玩步骤、登记条目、上游登记四种数据格式。
 - `packages/checks/`：发布前检查。
-- `packages/projects/`：用模板新建游戏，在本机打开，自动试玩，准备发布。
-- `templates/`：游戏模板，每个都是完整的小游戏。
+- `packages/projects/`：新建游戏，在本机打开，自动试玩，准备发布。
+- `templates/`：新建游戏从哪里开始。`blank` 是空白起点，其他的都是完整的小游戏。
 - `packages/registry/`：生成登记条目，核对和合并资源库收到的 PR，复查与筛选候选游戏，检索与准备 Fork。
 - `skills/`：做游戏和发布两个技能，随 Claude Code 和 Codex 插件一起安装，也可以单独使用。
 - `plugins/`：Cindy、DeepSeek Harness，以及 Claude Code 和 Codex 插件各自的部分。
@@ -71,7 +71,7 @@ node --test test/service.test.js
 npm run build:upstream -- jsfxr
 ```
 
-改了模板的玩法、操作或界面时，`tests/playtest.json` 里的步骤也要改，再用键盘和触屏各从头玩到尾，手机横着、竖着都看一遍。`boot.js`、`shell.js` 和 `style.css` 是几个模板共用的，`controls.js` 和 nipplejs 是 2D 和 3D 共用的，要改就一起改。解谜模板改了规则或关卡，运行 `node templates/puzzle/tests/levels.js` 逐关核对；塔防模板改了数值，运行 `node templates/defense/tests/simulate.mjs` 看难度；节奏模板改了曲子、规则或音色，运行 `node templates/rhythm/tests/check.mjs`。
+改了模板的玩法、操作或界面时，`tests/playtest.json` 里的步骤也要改，再用键盘和触屏各从头玩到尾，手机横着、竖着都看一遍。`boot.js`、`shell.js` 和 `style.css` 是几个模板共用的，`controls.js` 和 nipplejs 是 2D 和 3D 共用的，要改就一起改。`blank` 里不要放偏向某种玩法、画风或引擎的东西。解谜模板改了规则或关卡，运行 `node templates/puzzle/tests/levels.js` 逐关核对；塔防模板改了数值，运行 `node templates/defense/tests/simulate.mjs` 看难度；节奏模板改了曲子、规则或音色，运行 `node templates/rhythm/tests/check.mjs`。
 
 升级 Phaser 或 Three.js 时，把 `templates/*/vendor/` 里的文件换成同一个版本的官方文件，再改模板的 `game.json`、`credits.json`、说明，以及 `test/templates.test.js` 里的校验值。
 

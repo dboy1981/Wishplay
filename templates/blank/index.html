@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN" data-phase="loading">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>未命名</title>
+  <!-- 画好图标以后放进 assets/，把地址换掉 -->
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/style.css">
+  <link rel="stylesheet" href="src/theme.css">
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <!-- 画面放在这里。要点的网页按钮不要放进来，放在它后面，见 AGENTS.md -->
+  <div id="game"></div>
+
+  <header id="hud">
+    <p data-show="time">0:00</p>
+    <button data-do="sound" aria-label="静音" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M4 9h3l5-4v14l-5-4H4z"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg>
+    </button>
+    <button data-do="pause" aria-label="暂停">
+      <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+    </button>
+  </header>
+  <p id="say" role="status"></p>
+
+  <dialog id="start" data-do="start" open>
+    <div>
+      <h1>未命名</h1>
+      <p>这里还是空的，玩法等着写。</p>
+    </div>
+    <div>
+      <button data-ready="开始" disabled>正在载入…</button>
+      <p class="small reason">
+        <span class="by-touch">点一下开始，右上角暂停</span>
+        <span class="by-keys">回车开始，Esc 暂停</span>
+      </p>
+    </div>
+  </dialog>
+
+  <dialog id="paused">
+    <h2>歇一会儿</h2>
+    <button data-do="resume">继续</button>
+    <button data-do="start" class="quiet">重新开始</button>
+  </dialog>
+
+  <dialog id="over">
+    <h2>结束了</h2>
+    <p>这一局玩了 <b data-show="result"></b>。</p>
+    <button data-do="start">再玩一次</button>
+  </dialog>
+
+  <script src="src/boot.js"></script>
+</body>
+</html>

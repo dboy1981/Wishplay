@@ -37,6 +37,8 @@ export const playtestProblems = plan => schemaProblems('playtest', plan);
 
 // 说明和模板里，作者的 GitHub 用户名先写成这个。发布前必须换掉
 export const placeholderAuthor = 'your-github-name';
+// 空白起点的简介。没有换掉，说明游戏还没有做
+export const placeholderSummary = '用一句话说清楚这个游戏怎么玩';
 
 // 条目在登记库里的位置。GitHub 的名称不区分大小写，统一转成小写，避免同一个仓库登记两次。
 export function entryPath(id) {

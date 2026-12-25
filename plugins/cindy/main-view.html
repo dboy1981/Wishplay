@@ -84,35 +84,45 @@
 
   <dialog id="dialog-new" aria-labelledby="dialog-new-title">
     <div class="dialog-head">
-      <h2 id="dialog-new-title">用模板新建游戏</h2>
+      <h2 id="dialog-new-title">新建游戏</h2>
       <button type="button" class="small ghost" data-close-dialog>关闭</button>
     </div>
-    <p class="dialog-hint">免安装、免构建，引擎与素材都在游戏目录内，创建后即可直接试玩。</p>
     <form id="form-new-game">
       <div class="field">
-        <label for="new-template">选择模板</label>
-        <select id="new-template" required></select>
+        <label for="new-idea">你想做什么游戏？</label>
+        <textarea id="new-idea" rows="5" maxlength="5000" aria-describedby="new-idea-hint" placeholder="例如：深夜便利店，客人都是妖怪，要从他们说的话里猜出真正想买什么。猜错三次就天亮关门。"></textarea>
+        <small id="new-idea-hint">想到什么写什么，由智能体来做。原话会写进游戏的 design.md，发布前可以删掉。</small>
       </div>
       <div class="field">
-        <label for="new-title">游戏名称</label>
-        <input id="new-title" required placeholder="例如：星夜灯塔">
+        <label for="new-template">从哪里开始（可选）</label>
+        <select id="new-template" aria-describedby="new-template-hint"></select>
+        <small id="new-template-hint"></small>
       </div>
       <div class="field">
-        <label for="new-dir">保存目录（可选，留空保存到默认作品目录）</label>
-        <div class="row">
-          <input id="new-dir" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空自动保存到默认作品目录">
-          <button id="btn-pick-new-dir" type="button" class="small secondary" hidden>选父目录</button>
+        <label for="new-title" id="new-title-label">游戏名称</label>
+        <input id="new-title" placeholder="例如：星夜灯塔">
+      </div>
+      <details class="more">
+        <summary>保存位置和作者</summary>
+        <div class="field">
+          <label for="new-dir">保存目录（可选，留空保存到默认作品目录）</label>
+          <div class="row">
+            <input id="new-dir" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空自动保存到默认作品目录">
+            <button id="btn-pick-new-dir" type="button" class="small secondary" hidden>选父目录</button>
+          </div>
         </div>
-      </div>
-      <div class="field">
-        <label for="new-author">GitHub 用户名（可选，发布前可补）</label>
-        <input id="new-author" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例如：lamp">
-      </div>
-      <div class="row">
-        <button type="submit">创建并打开</button>
+        <div class="field">
+          <label for="new-author">GitHub 用户名（可选，发布前可补）</label>
+          <input id="new-author" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例如：lamp">
+        </div>
+      </details>
+      <p id="new-error" class="failed" role="alert" hidden></p>
+      <div class="row dialog-actions">
+        <button id="btn-submit-new" type="submit">交给智能体制作</button>
         <button type="button" class="secondary" data-close-dialog>取消</button>
       </div>
     </form>
+    <div id="new-handoff" hidden></div>
   </dialog>
 
   <dialog id="dialog-add" aria-labelledby="dialog-add-title">

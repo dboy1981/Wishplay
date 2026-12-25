@@ -35,7 +35,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | Command | What it does |
 | --- | --- |
 | `npm start` | Starts the local console (`wishplay console`): manages your local games, browses the open-source library with two-way status/fork links, runs checks, playtest review and read-only publish preview |
-| `npm start -- new ../my-game` | Creates a game from a template |
+| `npm start -- new ../my-game` | Creates a game |
 | `npm start -- preview ../my-game` | Serves a game folder on this computer so you can play it |
 | `npm start -- playtest ../my-game --layout --sheet` | Plays the game by written steps, checks UI layout and builds a contact sheet |
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | Generates a deterministic 16-bit WAV sound effect and updates `credits.json` |
@@ -61,7 +61,9 @@ Checks and playtests use the installed Chrome, or Edge if Chrome will not start.
 
 ## Make a new game
 
-Start from a small game that already works. The game itself needs no install or build step:
+Working with an agent? Just say what game you want, or write the idea in the console's **New game** dialog (新建游戏) and hand it over. You do not have to pick a template.
+
+On the command line, start from a small game that already works. The game itself needs no install or build step:
 
 ```sh
 npm start -- new ../my-game --template 2d --title "My Game" --author your-github-username
@@ -78,15 +80,18 @@ npm start -- playtest ../my-game
 
 It follows `tests/playtest.json` in the game folder, once with a keyboard and once by touch, and saves screenshots, errors and the game's state. When you change how the game plays, change the steps too. To follow another file, for example one that plays the whole game, add `--steps steps.json`. A step can also run code, for example to load a script that plays the game from start to finish. [playtest.schema.json](packages/formats/playtest.schema.json) explains how to write them.
 
+To start from nothing and keep your idea with the game, use `--template blank --idea "your idea"`. The idea goes into `design.md`, which is published with the game.
+
 | Template | Sample game | Engine |
 | --- | --- | --- |
+| `blank` | No game yet: only the controls, panels, phone layout and playtest hooks, for ideas that are not like any of the samples | None |
 | `2d` | Lamp Keeper: pixel art. Light eight lamps at night and stay away from the shadows | Phaser 4.3.0 |
 | `3d` | Cloud Hopper: jump between platforms in the clouds, pick up coins and reach the flag | Three.js r188 |
 | `puzzle` | Moonlight Mirrors: push mirrors to bend the moonlight until every flower blooms. 24 levels with a level picker, undo and hints | None |
 | `defense` | Nian Is Coming: tower defense on New Year's Eve. Line the snowy road with firecrackers, lanterns, gongs and fireworks and hold out until midnight. Twelve waves, with a script that tests the difficulty without a browser | Phaser 4.3.0 |
 | `rhythm` | Rain on Lotus: tap as each raindrop lands on a leaf to play a song. Three songs written in numbered notation, with every instrument synthesized in the browser | None |
 
-They can all be played from start to finish with a keyboard or a touch screen, with the phone upright or on its side. The engine, art and sounds are all in the game folder. Its `AGENTS.md` is written for agents: what each file does, how to make common changes, and what to do before publishing.
+The samples can all be played from start to finish with a keyboard or a touch screen, with the phone upright or on its side. The engine, art and sounds are all in the game folder. Its `AGENTS.md` is written for agents: what each file does, how to make common changes, and what to do before publishing.
 
 ## Publish to GitHub
 
@@ -140,7 +145,7 @@ You can use Wishplay as a plugin in **Cindy**, **DeepSeek Harness**, **Claude Co
 
 There are nine tools so far:
 
-- `project_create` creates a game from a template in the new folder you name. It never touches a folder that already has files in it.
+- `project_create` creates a game in a new folder, blank or from a template, and keeps the user's own words in `design.md`. It never touches a folder that already has files in it.
 - `preview` returns a link that opens the game in a browser on this computer. The page reloads by itself when the code changes.
 - `playtest` plays the game by written steps with keys, a mouse or touch, in a sandboxed browser with no network access. It returns screenshots, errors and the game's state, and supports `checkLayout` UI overlap/clipping checks and `contactSheet` combined screenshot grids.
 - `sound_make` generates deterministic 16-bit WAV sound effects offline using jsfxr presets and parameters, updating `credits.json` when present.

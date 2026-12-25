@@ -140,6 +140,12 @@ test('智能体通过 MCP 新建游戏、打开预览、自动试玩、检查、
     assert.match(bad.content[0].text, expected);
   }
 
+  // 不选模板就是空白起点，创意的原话跟着游戏走
+  const free = await client.callTool({ name: 'project_create', arguments: { dir: `${dir}3`, title: '便利店', idea: '客人都是妖怪' } });
+  assert.match(free.content[0].text, /^建好了/);
+  assert.match(fs.readFileSync(path.join(`${dir}3`, 'AGENTS.md'), 'utf8'), /《便利店》还没有玩法/);
+  assert.match(fs.readFileSync(path.join(`${dir}3`, 'design.md'), 'utf8'), /> 客人都是妖怪\n/);
+
   // 没有的目录打不开，建好以后就可以；同一个目录一直是同一个链接
   const preview = async dir => (await client.callTool({ name: 'preview', arguments: { dir } })).content[0].text;
   assert.match(await preview(`${dir}2`), /找不到游戏目录/);

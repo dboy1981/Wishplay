@@ -117,7 +117,7 @@ test('控制台接口：作品新建/添加/绑定、资源库关联、封面代
   const boot = await bootRes.json();
   assert.equal(boot.projects.length, 0);
   assert.equal(boot.library.items.length, 1);
-  assert.equal(boot.templates.length, 5);
+  assert.equal(boot.templates.length, 6);
 
   // 封面代理校验口令、提交号格式并返回本地缓存 WebP
   assert.equal((await fetch(`${url}/api/covers/${COMMIT_A}`)).status, 401);
@@ -316,4 +316,63 @@ test('控制台里点「试玩」就在当前页面玩：键盘直接能用，�
   await page.waitForSelector('#play-status:has-text("找不到游戏目录")');
   await page.keyboard.press('Escape');
   assert.equal(await page.isHidden('#dialog-play'), true);
+});
+
+test('新建游戏：先写创意，不用选模板；交给智能体的指令看得见；不写创意也能直接建', { timeout: 60_000 }, async t => {
+  const { url, link, headers, home } = await start(t);
+  const { browser, page } = await openBrowser(async b => {
+    const context = await b.newContext({ viewport: { width: 320, height: 640 }, colorScheme: 'dark' });
+    return { browser: b, page: await context.newPage() };
+  });
+  t.after(() => browser.close().catch(() => {}));
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(link, { waitUntil: 'networkidle' });
+  const projects = async () => (await (await fetch(`${url}/api/projects`, { headers })).json()).projects;
+  const submit = page.locator('#btn-submit-new');
+  const fits = () => page.evaluate(() => {
+    const dialog = document.querySelector('#dialog-new');
+    return dialog.scrollWidth <= dialog.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+  });
+
+  // 打开就在写创意的地方，默认不选模板；什么都没写交不出去
+  await page.click('#btn-new-game');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'new-idea');
+  assert.equal(await page.inputValue('#new-template'), '');
+  assert.equal(await submit.textContent(), '复制给智能体');
+  assert.ok(await fits());
+  await submit.click();
+  assert.equal(await page.isVisible('#new-handoff'), false);
+  await page.fill('#new-idea', '   ');
+  await submit.click();
+  await page.waitForSelector('#new-error:not([hidden])');
+  assert.match(await page.textContent('#new-error'), /请先写下你想做什么游戏/);
+
+  // 只写创意就够了。指令留在弹窗里，返回还能改；这时还没有建任何东西
+  const idea = '深夜便利店，客人都是妖怪 <b>猜错三次</b> 就关门';
+  await page.fill('#new-idea', idea);
+  await submit.click();
+  await page.waitForSelector('#new-handoff pre');
+  assert.ok((await page.textContent('#new-handoff pre')).endsWith(idea));
+  assert.ok(await fits());
+  await page.click('#new-handoff button:has-text("返回修改")');
+  assert.equal(await page.inputValue('#new-idea'), idea);
+  await submit.click();
+  await page.click('#new-handoff button:has-text("完成")');
+  assert.deepEqual(await projects(), []);
+
+  // 下次打开是空的。不写创意、选了空白，就要起名字，直接建好
+  await page.click('#btn-new-game');
+  assert.equal(await page.inputValue('#new-idea'), '');
+  await page.selectOption('#new-template', 'blank');
+  assert.equal(await submit.textContent(), '创建空白游戏');
+  await submit.click();
+  assert.equal(await page.isVisible('#dialog-new'), true);
+  await page.fill('#new-title', '便利店');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#drawer:not([hidden])');
+  assert.match(await page.textContent('#drawer'), /从空白起点创建/);
+  const [made] = await projects();
+  assert.equal(made.dir, path.join(home, 'games', '便利店'));
+  assert.deepEqual(errors, []);
 });
