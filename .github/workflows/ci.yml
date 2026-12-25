@@ -31,9 +31,11 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025]
         node: ['22.13.0', '26.x']
-        # These machines draw games without a graphics card, so the template games get one to themselves.
+        # These machines draw games without a graphics card, so the template games get two to themselves.
+        # The second one runs every test the first one leaves out, so a new template needs no change here.
         part:
-          - { name: templates, files: test/templates.test.js }
+          - { name: templates 1 of 2, files: --test-name-pattern="^(2D|3D|PUZZLE)" test/templates.test.js }
+          - { name: templates 2 of 2, files: --test-skip-pattern="^(2D|3D|PUZZLE)" test/templates.test.js }
           - { name: 1 of 3, files: --test-shard=1/3 "test/!(templates).test.js" }
           - { name: 2 of 3, files: --test-shard=2/3 "test/!(templates).test.js" }
           - { name: 3 of 3, files: --test-shard=3/3 "test/!(templates).test.js" }

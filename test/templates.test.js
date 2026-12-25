@@ -289,10 +289,11 @@ describe('新建的游戏', () => {
   }
 
   for (const template of ids) {
-    test(`${template.toUpperCase()}：小屏手机横着竖着都摆得下，暂停时收起动作按钮`, async t => {
+    test(`${template.toUpperCase()}：小屏手机横着竖着都摆得下；滑完画面马上点得到暂停，暂停时收起动作按钮`, async t => {
       const game = createGame(path.join(tempDir(t), '试玩'), { template, title: '试玩', author: 'octocat' });
       const page = read(template, 'index.html');
-      const look = [{ run: `(${fill})()` }, { run: `(${findMess})()` }, { turn: true, run: `(${findMess})()` }, { turn: true }];
+      const measure = `(${fill})(); (${findMess})()`; // 填完马上量，不等游戏把字换掉
+      const look = [{ run: measure }, { turn: true, run: measure }, { turn: true }];
       const open = panel => ({ run: `document.getElementById('${panel}').showModal()` });
       const panels = [...page.matchAll(/<dialog id="(won|lost)"/g)].map(([, id]) => id);
       const action = page.includes('id="action"') ? "document.querySelector('#action').checkVisibility()" : null; // 只有 2D 和 3D 的有动作按钮
@@ -301,12 +302,15 @@ describe('新建的游戏', () => {
       const report = await playtest(game, { screen: 'phone-small', out: tempDir(t), steps: [
         { until: "state.phase === 'ready'", run: unsplit }, ...look,
         { tap: '#start button', until: `state.phase === 'playing' && ${action ?? true}` }, ...look,
+        // 画面上的手指要归游戏管，不然手指滑完一松开，Chrome 以为页面还在滑，点按钮没有反应。Mac 上的 Chrome 不这样，所以先问一声
+        { run: "document.getElementById('game').dispatchEvent(new Event('touchstart', { cancelable: true })) ? ['滑完画面马上点按钮，没有反应'] : []" },
+        { drag: ['160,200', '220,200'], seconds: 0 },
         { tap: '[data-do=pause]', until: `state.phase === 'paused' && !${action ?? false}` }, ...look, ...picker,
         ...panels.flatMap(panel => [open(panel), ...look])
       ] });
       assert.equal(report.ok, true, describePlaytest(report));
       const { returned } = report.runs[0];
-      assert.equal(returned.length, 1 + 2 * (3 + panels.length + (picker.length ? 1 : 0)));
+      assert.equal(returned.length, 2 + 2 * (3 + panels.length + (picker.length ? 1 : 0)));
       assert.deepEqual(returned.flatMap(({ value }) => value), []);
     });
   }

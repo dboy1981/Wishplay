@@ -113,6 +113,9 @@ export function createShell({ start, pause, resume, mute, ...more }) {
     actions[button.dataset.do](button);
     if (phase === 'playing') button.blur(); // 不然玩的时候按空格，会再按一次刚才的按钮
   });
+  // 告诉浏览器，画面上的手指归游戏管。不然手指滑完一松开，安卓和 Windows 上的 Chrome 以为页面还在滑，
+  // 这时点按钮只会让它停下来，按钮没有反应
+  document.getElementById('game').addEventListener('touchstart', event => event.preventDefault(), { passive: false });
   addEventListener('keydown', event => {
     if (event.repeat) return;
     if (event.code === 'Escape') event.preventDefault(); // 浏览器会用它关面板，这里自己管

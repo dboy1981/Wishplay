@@ -17,8 +17,9 @@ export function createInput({ zone, step, tap }) {
   let finger = null; // 按在画面上的手指
   let left = 0; // 还有多少秒走下一步
 
-  // 玩家换了操作方式，说明和按钮跟着换。样式表看的是 data-input
-  const use = kind => { document.documentElement.dataset.input = kind; };
+  // 玩家换了操作方式，说明和按钮跟着换。样式表看的是 data-input。没有换就不写，不然每按一下，背景都要重画一遍
+  const { dataset } = document.documentElement;
+  const use = kind => { if (dataset.input !== kind) dataset.input = kind; };
   use(matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys');
 
   function go(to) {

@@ -146,6 +146,10 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.match(landscape.text, /^✓ 试玩（手机横着拿）：没有写步骤，只打开看了一眼\n/);
     const small = await play(t, recorder(t), 'phone-small', { run: 'const { clientWidth, clientHeight } = document.documentElement; [clientWidth, clientHeight]' }, { turn: true });
     assert.deepEqual([small.returned[0].value, small.state.size], [[320, 568], [568, 320, 2]]);
+    // 转完等游戏照新的大小排好，再做这一步别的事
+    const watch = "new ResizeObserver(() => { document.body.dataset.wide = innerWidth; }).observe(document.documentElement); null";
+    const laidOut = await play(t, recorder(t), 'phone', { run: watch }, { turn: true, run: 'document.body.dataset.wide' });
+    assert.equal(laidOut.returned.at(-1).value, '734');
   });
 
   test('有一步没做到就停下，说清楚是哪一步、为什么，并截下当时的画面', async t => {
@@ -252,9 +256,11 @@ describe('自动试玩', { concurrency: 3 }, () => {
       const c = document.createElement('button'); c.id = 'c'; c.textContent = '出界按钮';
       c.style.cssText = 'position:fixed;left:300px;top:10px;width:120px;height:40px;';
       const [d, e] = ['推动铜镜照到昙花上。', '推动铜镜，照到<b style="font-size: 24px">3</b>，好。'].map(text => Object.assign(document.createElement('p'), { innerHTML: text }));
-      d.style.cssText = e.style.cssText = 'position:fixed;top:100px;margin:0;width:144px;font:16px/1.5 sans-serif;word-break:keep-all;overflow-wrap:anywhere;';
+      d.style.cssText = e.style.cssText = 'position:fixed;top:100px;margin:0;white-space:nowrap;font:16px/1.5 sans-serif;word-break:keep-all;overflow-wrap:anywhere;';
       e.style.top = '200px';
       document.body.append(a, b, c, d, e);
+      // 比一行窄一点，末尾就要换行。宽度现量，没装中文字体的电脑上字宽不一样，也照样换
+      for (const { style, offsetWidth } of [d, e]) Object.assign(style, { width: offsetWidth - 2 + 'px', whiteSpace: 'normal' });
     `);
     const out = tempDir(t);
     const report = await playtest(dir, {

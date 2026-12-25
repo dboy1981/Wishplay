@@ -171,6 +171,7 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
     await holdFinger(null);
     [viewport, turned] = [turned, viewport];
     await page.setViewportSize(viewport);
+    await redraw(); // 等游戏照新的大小排好，后面才点得准、量得准
   }
 
   // 做一步。写了 run 就返回它带回来的值

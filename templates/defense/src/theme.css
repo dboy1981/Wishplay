@@ -55,7 +55,9 @@ kbd { display: none; font: 700 11px/1 system-ui, sans-serif; }
   20%, 60% { transform: translateX(-4px); }
   40%, 80% { transform: translateX(4px); }
 }
-#say { top: calc(var(--top) + 52px); max-width: min(92vw, 420px); padding: 5px 14px; }
+/* 提示，竖着拿时在数字下面 */
+#say { inset: 52px 0 auto; max-width: min(92vw, 420px); margin: 0 auto; padding: 5px 14px; transform: translateY(-6px); }
+#say.on { transform: none; }
 
 /* 下面一排：预告、摆塔、升级，三样轮流出现。字多了往上长高 */
 #bar { position: absolute; left: var(--left); right: calc(var(--right) + 74px); bottom: var(--bottom); }
@@ -150,17 +152,18 @@ h1 {
   --column-left: max(var(--left), calc(var(--map-left) - var(--column) - 14px));
   --tall: 82px;
 }
-[data-shape="wide"] #hud p { height: 32px; font-size: 16px; }
+[data-shape="wide"] #hud { align-items: flex-start; padding-right: 52px; }
+[data-shape="wide"] #hud p { flex: none; height: 32px; font-size: 16px; }
 [data-shape="wide"] #hud #when { flex-direction: row; align-items: center; gap: 7px; }
 [data-shape="wide"] #hud button { position: absolute; top: 0; right: 0; }
 [data-shape="wide"] #hud button:last-of-type { top: 50px; }
 [data-shape="wide"] #bar { --tall: 168px; left: var(--column-left); right: auto; width: var(--column); }
 [data-shape="wide"] #build { grid-template-columns: 1fr 1fr; }
-[data-shape="wide"] #call { min-height: 82px; }
+[data-shape="wide"] #call { min-height: 82px; padding-inline: 9px; }
 [data-shape="wide"] #manage { grid-template: 1fr 44px 44px / 1fr; min-height: 0; }
 [data-shape="wide"] #manage p { align-content: center; }
-/* 提示排在上面那排数字的右边 */
-[data-shape="wide"] #say { top: var(--top); left: calc(50% + 105px); max-width: calc(100% - 350px); padding: 4px 12px; font-size: 14px; }
+/* 提示和数字排成一排，在数字和按钮中间。数字再宽也不会压住 */
+[data-shape="wide"] #say { position: static; padding: 4px 12px; font-size: 14px; }
 /* 开始画面：标题小一点，让出中间的画面 */
 [data-shape="wide"] #start { padding-block: 5vh; }
 
@@ -171,7 +174,7 @@ h1 {
   [data-shape="wide"] #hud p { height: 44px; padding: 0 14px 0 10px; font-size: 21px; }
   [data-shape="wide"] #when span { font-size: 15px; }
   [data-shape="wide"] #bar { --tall: 236px; }
-  [data-shape="wide"] #say { left: 50%; max-width: 420px; padding: 8px 18px; font-size: 17px; }
+  [data-shape="wide"] #say { padding: 8px 18px; font-size: 17px; }
   [data-shape="wide"] #build { gap: 8px; }
   [data-shape="wide"] .card { gap: 2px 6px; font-size: 17px; }
   [data-shape="wide"] .card .icon { width: 56px; height: 66px; background-size: 168px 76px !important; }
