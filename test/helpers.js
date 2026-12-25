@@ -36,8 +36,26 @@ export function change(value, edit) {
 
 export function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-test-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return dir;
+}
+
+// MCP 关掉以后，Windows 上后台进程还可能占着目录。等到它真的退了，再删临时目录
+export async function waitGone(pid) {
+  if (pid == null) return;
+  for (let i = 0; i < 100; i++) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    if (i === 0 || i === 20) try {
+      process.kill(pid);
+    } catch {
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
 }
 
 // 复制一份好样本，按需要改 game.json

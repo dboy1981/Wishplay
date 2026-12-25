@@ -13,7 +13,7 @@ import { unzipSync } from 'fflate';
 import pkg from '../package.json' with { type: 'json' };
 import { publicFiles } from '../packages/checks/index.js';
 import { fakeGitHub } from './fake-github.js';
-import { copyGame, goodGame, root, tempDir } from './helpers.js';
+import { copyGame, goodGame, root, tempDir, waitGone } from './helpers.js';
 
 const toolNames = [
   'project_create',
@@ -31,12 +31,16 @@ const toolNames = [
 const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-test-')), 'plugins');
 const cindyDir = path.join(out, 'cindy');
 before(() => execFileSync(process.execPath, [path.join(root, 'distribution', 'build-plugins.mjs'), out], { stdio: ['ignore', 'ignore', 'inherit'] }));
-after(() => fs.rmSync(path.dirname(out), { recursive: true, force: true, maxRetries: 3 }));
+after(() => fs.rmSync(path.dirname(out), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 async function connect(t, transport) {
   const client = new Client({ name: 'wishplay-test', version: '1.0.0' });
   await client.connect(transport);
-  t.after(() => client.close());
+  t.after(async () => {
+    const pid = transport.pid;
+    await client.close();
+    await waitGone(pid);
+  });
   return client;
 }
 
