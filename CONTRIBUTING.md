@@ -92,6 +92,7 @@ Wishplay uses existing open-source projects where it can. When you propose one, 
   - Tests must run offline in temporary directories and must not depend on your personal machine state.
 - **Review and CI**:
   - CI runs with read-only repository permissions and keeps the package for 7 days.
+  - Pull requests are tested on Linux and Windows. The template games are only played when the templates or the code they depend on changed. macOS and the newest Node.js run weekly.
   - Automated review comments may highlight potential bugs. Human maintainers make final approval, merge and release decisions.
 
 ## License

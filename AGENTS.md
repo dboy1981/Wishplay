@@ -67,4 +67,6 @@ npm run check:distribution
 
 小范围回归可运行 `node --test test/service.test.js`。`check:distribution` 会核对 git 跟踪的文件，新文件要先 `git add`。改了 `upstreams.yaml` 或编译脚本时，运行 `npm run build:upstream -- <编号>`，产物在 `dist/upstreams/`。测试不联网，也不依赖个人电脑上的数据。报告测试失败或跳过的具体原因，涉及协议变更时至少验证一个通用 MCP 客户端。
 
-CI 在 PR 和主分支推送时，用 Linux 和 Windows 分几台机器跑测试，并保留安装包 7 天。GitHub 的 macOS 机器常常排不上，所以 macOS 每周、手动运行时和发版前跑，平时在自己的 Mac 上跑完 `npm test` 再合并。维护者推送与 `package.json` 对应的 `vX.Y.Z` 标签后，发布流程复用 CI，在当前仓库创建 GitHub Release，附安装包和 SHA256SUMS。带预发布后缀的版本标为预发布。
+CI 在 PR 和主分支推送时，用 Linux 和 Windows 分几台机器跑平台测试，并保留安装包 7 天。模板游戏试玩得久，只在模板或它们用到的代码改了才跑，范围写在 `ci.yml` 的 `plan` 里；主分支和上一次通过的推送比，没通过的改动不会漏掉。每周一和手动运行时全部都跑，再加上 Node.js 26 和 macOS。GitHub 的 macOS 机器常常排不上，发版不等它，所以合并和发版前都要在自己的 Mac 上跑完 `npm test`。
+
+维护者推送与 `package.json` 对应的 `vX.Y.Z` 标签后，发布流程不再重测：等这个提交在主分支上的 CI 通过，取它测过的那个安装包，在当前仓库创建 GitHub Release，附安装包和 SHA256SUMS。安装包过期了，先把那次 CI 全部重跑一遍。带预发布后缀的版本标为预发布。

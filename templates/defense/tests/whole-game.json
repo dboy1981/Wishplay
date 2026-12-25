@@ -6,7 +6,7 @@
       "screen": "computer",
       "steps": [
         { "until": "state.phase === 'ready'", "seconds": 20 },
-        { "press": "Enter", "until": "state.phase === 'playing'" },
+        { "press": "Enter", "until": "state.phase === 'playing' && state.chosen === null" },
         { "run": "const bot = await import('./tests/bot.js'); bot.play('keys')", "until": "state.wave === 3 || state.phase === 'over'", "seconds": 90, "shot": "第三波" },
         { "until": "state.wave === 6 && state.beasts.length > 10 || state.phase === 'over'", "seconds": 120, "shot": "第六波" },
         { "until": "state.wave === 10 && state.beasts.length > 24 || state.phase === 'over'", "seconds": 180, "shot": "第十波" },
@@ -22,7 +22,7 @@
       "screen": "phone",
       "steps": [
         { "until": "state.phase === 'ready'", "seconds": 20 },
-        { "tap": "#start button", "until": "state.phase === 'playing'" },
+        { "tap": "#start button", "until": "state.phase === 'playing' && state.chosen === null" },
         { "run": "const bot = await import('./tests/bot.js'); bot.play('touch')", "until": "state.wave === 3 || state.phase === 'over'", "seconds": 90, "shot": "第三波" },
         { "until": "state.wave === 6 && state.beasts.length > 10 || state.phase === 'over'", "seconds": 120, "shot": "第六波" },
         { "until": "state.wave === 10 && state.beasts.length > 24 || state.phase === 'over'", "seconds": 180, "shot": "第十波" },

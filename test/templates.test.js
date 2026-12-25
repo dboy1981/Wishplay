@@ -322,7 +322,7 @@ describe('新建的游戏', () => {
     const act = (name, detail, until) => ({ run: `const { village } = await import('./src/main.js'); village.siege.coins = 1234; village.act('${name}', ${detail}); null`, until });
     const report = await playtest(game, { screen: 'phone-small', out: tempDir(t), steps: [
       { until: "state.phase === 'ready'" },
-      { tap: '#start button', until: "state.phase === 'playing'" },
+      { tap: '#start button', until: "state.phase === 'playing' && state.chosen === null" }, // 按了开始，下一帧才摆好新的一局，这之前选石台不算数
       act('pick', 'village.siege.spots[4]', "[...document.querySelectorAll('.card')].every(card => card.checkVisibility() && !card.getAnimations().length)"), ...look, // 等卡片升上来停稳
       act('build', "'cracker'", "document.querySelector('#manage').checkVisibility() && state.spots[4].level === 1"), ...look,
       act('upgrade', null, 'state.spots[4].level === 2'), act('upgrade', null, 'state.spots[4].level === 3'), ...look

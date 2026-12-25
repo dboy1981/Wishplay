@@ -12,20 +12,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify:
-    uses: ./.github/workflows/ci.yml
+  # CI already tested this commit when it was pushed to main. Publish that same package instead of testing again.
+  tested:
+    name: Find the tested package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      actions: read
+    outputs:
+      run_id: ${{ steps.find.outputs.run_id }}
+      artifact_id: ${{ steps.find.outputs.artifact_id }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          fail() { echo "::error::$1"; exit 1; }
+          run=
+          # The tag may arrive together with main, so give CI time to start and finish.
+          for ((tries = 0; ; tries += 1)); do
+            read -r id status conclusion < <(gh api "$api/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" --jq '.workflow_runs[0] // empty | "\(.id) \(.status) \(.conclusion)"') || true
+            run=${id:-$run}
+            [[ "$status" == completed ]] && break
+            [[ -z "$run" && $tries -ge 10 ]] && fail "CI has not run for $GITHUB_SHA on main. Push the commit to main, then re-run this workflow."
+            sleep 30
+          done
+          [[ "$conclusion" == success ]] || fail "CI run $run ended with $conclusion. Release a commit that passed."
+          artifact=$(gh api "$api/runs/$run/artifacts" --jq "[.artifacts[] | select((.name | startswith(\"wishplay-$GITHUB_SHA-\")) and (.expired | not))] | max_by(.created_at) | .id // empty")
+          [[ -n "$artifact" ]] || fail "The package from CI run $run has expired. Re-run all its jobs, then re-run this workflow."
+          echo "Publishing artifact $artifact from CI run $run"
+          printf 'run_id=%s\nartifact_id=%s\n' "$run" "$artifact" >> "$GITHUB_OUTPUT"
 
   publish:
-    needs: verify
+    needs: tested
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     steps:
-      # This job only handles the package from the preceding read-only build.
+      # This job only handles the package that the read-only CI run built and tested.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.tested.outputs.run_id }}
+          artifact-ids: ${{ needs.tested.outputs.artifact_id }}
           merge-multiple: true
           path: package
           digest-mismatch: error
@@ -42,7 +75,10 @@ jobs:
           deepseek="dsh-plugin-wishplay-$version.tgz"
           agents="wishplay-coding-agents-$version.zip"
           for file in "$package" "$cindy" "$deepseek" "$agents"; do
-            test -s "$file"
+            if [[ ! -s "$file" ]]; then
+              echo "$file is missing. The tag has to match the version in package.json." >&2
+              exit 1
+            fi
           done
           sha256sum "$package" "$cindy" "$deepseek" "$agents" > SHA256SUMS
           commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
@@ -72,19 +108,22 @@ jobs:
 
   # Claude Code and Codex install plugins from git, so the built plugin also goes to the plugins branch.
   plugins:
-    needs: [verify, publish]
+    needs: [tested, publish]
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     concurrency:
       group: plugins-branch
       cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.tested.outputs.run_id }}
+          artifact-ids: ${{ needs.tested.outputs.artifact_id }}
           merge-multiple: true
           path: package
           digest-mismatch: error

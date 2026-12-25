@@ -74,11 +74,12 @@ test('这个程序停住过，没做到的不怪游戏：换个新的浏览器�
 describe('自动试玩', { concurrency: 3 }, () => {
   for (const [title, freeze, step, expected] of [
     ['按键时卡死', "addEventListener('keydown', () => { for (;;); });", {}, [0, ['第 1 步没有做到：页面卡住了，没有反应'], []]],
-    ['做完以后卡死', "addEventListener('keydown', () => setTimeout(() => { for (;;); }, 200));", {}, [1, ['页面卡住了，没有反应'], []]],
-    ['要截图时卡死', "addEventListener('keydown', () => setTimeout(() => { for (;;); }, 200));", { shot: '卡住以后' }, [1, ['页面卡住了，没有反应'], []]]
+    // 松开以后才卡死。按下就开始数，画得慢的电脑还没松开就卡住了，这一步做不完
+    ['做完以后卡死', "addEventListener('keyup', () => setTimeout(() => { for (;;); }, 200));", {}, [1, ['页面卡住了，没有反应'], []]],
+    ['要截图时卡死', "addEventListener('keyup', () => setTimeout(() => { for (;;); }, 200));", { shot: '卡住以后' }, [1, ['页面卡住了，没有反应'], []]]
   ]) {
     test(`${title}，不算玩完`, async t => {
-      const { done, problems, shots } = await play(t, recorder(t, freeze), 'computer', { press: 'Space', seconds: 0.5, ...step });
+      const { done, problems, shots } = await play(t, recorder(t, freeze), 'computer', { press: 'Space', seconds: 1, ...step });
       assert.deepEqual([done, problems, shots], expected);
     });
   }

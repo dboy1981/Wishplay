@@ -6,7 +6,7 @@
       "screen": "computer",
       "steps": [
         { "until": "state.phase === 'ready'", "seconds": 20, "shot": "开始" },
-        { "press": "Enter", "until": "state.phase === 'playing'" },
+        { "press": "Enter", "until": "state.phase === 'playing' && state.chosen === null" },
         { "press": "ArrowRight", "until": "state.chosen === 7", "seconds": 3 },
         { "press": "ArrowLeft", "until": "state.chosen === 3", "seconds": 3 },
         { "press": "ArrowDown", "until": "state.chosen === 4", "seconds": 3 },
@@ -31,7 +31,7 @@
         { "until": "state.phase === 'ready'", "seconds": 20, "shot": "开始" },
         { "turn": true, "seconds": 0.6, "shot": "开始，横着拿" },
         { "turn": true, "seconds": 0.4 },
-        { "tap": "#start button", "until": "state.phase === 'playing'" },
+        { "tap": "#start button", "until": "state.phase === 'playing' && state.chosen === null" },
         { "tap": "232,208", "until": "state.chosen === 4", "seconds": 3 },
         { "seconds": 0.4, "shot": "点开石台" },
         { "tap": ".card:nth-child(1)", "until": "state.spots[4].kind === 'cracker'", "seconds": 3 },

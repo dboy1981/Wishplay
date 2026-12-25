@@ -24,8 +24,6 @@ for (const file of ['LICENSE', 'README.md', 'bin/wishplay.js', 'apps/workbench/i
 }
 
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) problems.push(`版本号格式不对：${version}`);
-const { GITHUB_REF_TYPE, GITHUB_REF_NAME } = process.env;
-if (GITHUB_REF_TYPE === 'tag' && GITHUB_REF_NAME !== `v${version}`) problems.push(`标签 ${GITHUB_REF_NAME} 和 package.json 的版本 ${version} 不一致`);
 
 if (problems.length) {
   console.error(problems.join('\n'));
