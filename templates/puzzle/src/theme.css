@@ -110,8 +110,8 @@ dialog:not(#start) { border: 1px solid rgb(214 224 255 / .22); }
 @media (orientation: landscape) and (max-height: 480px) {
   #start { gap: 6px; }
   #start button { padding: 8px 22px; }
-  /* 提示放在左下角，不挡园子 */
-  #say { top: auto; bottom: var(--bottom); left: var(--left); max-width: 27vw; text-align: left; transform: translateY(6px); }
+  /* 提示放在左下角，不挡园子。屏幕小，字也小一点，半句话才放得进一行 */
+  #say { top: auto; bottom: var(--bottom); left: var(--left); max-width: 27vw; padding-inline: clamp(8px, 1.9vw, 14px); font-size: clamp(13px, 2.3vw, 16px); text-align: left; transform: translateY(6px); }
   #say.on { transform: none; }
   #tools { inset: 0 var(--right) 0 auto; flex-direction: column; margin: auto 0; height: max-content; }
   dialog:not(#start) { gap: 7px; padding: 14px 20px; }

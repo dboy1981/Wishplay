@@ -231,7 +231,7 @@ const measureLayoutCode = `(() => {
     if (a.l < -0.5 || a.t < -0.5 || a.r > W + 0.5 || a.b > H + 0.5) issues.push('出界 ' + a.name);
     if (a.clipped) issues.push('截断 ' + a.name);
   }
-  // 一句话换行以后，有没有哪一行只剩标点。一个字一个字地量，往下又往回退了，就是换了一行
+  // 一句话换行以后，有没有哪一行只剩标点，或者逗号、句号跑到了行首。一个字一个字地量，往下又往回退了，就是换了一行
   for (const { el, name } of items) {
     if (!el.matches('#say, h1, h2, h3, p') || getComputedStyle(el).writingMode !== 'horizontal-tb') continue;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -251,6 +251,7 @@ const measureLayoutCode = `(() => {
       }
     }
     if (lines.length > 1 && lines.some(line => line.trim() && /^[\\s\\p{P}]+$/u.test(line))) issues.push('有一行只剩标点 ' + name);
+    else if (lines.slice(1).some(line => /^\\s*[，。！？；：、”’」』）》]/.test(line))) issues.push('标点跑到了行首 ' + name);
   }
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {

@@ -272,12 +272,14 @@ describe('自动试玩', { concurrency: 3 }, () => {
       b.style.cssText = 'position:fixed;left:40px;top:20px;width:120px;height:40px;';
       const c = document.createElement('button'); c.id = 'c'; c.textContent = '出界按钮';
       c.style.cssText = 'position:fixed;left:300px;top:10px;width:120px;height:40px;';
-      const [d, e] = ['推动铜镜照到昙花上。', '推动铜镜，照到<b style="font-size: 24px">3</b>，好。'].map(text => Object.assign(document.createElement('p'), { innerHTML: text }));
-      d.style.cssText = e.style.cssText = 'position:fixed;top:100px;margin:0;white-space:nowrap;font:16px/1.5 sans-serif;word-break:keep-all;overflow-wrap:anywhere;';
+      const [d, e, f] = ['推动铜镜照到昙花上。', '推动铜镜，照到<b style="font-size: 24px">3</b>，好。', '<span>绕到镜子后面</span>，推。'].map(text => Object.assign(document.createElement('p'), { innerHTML: text }));
+      d.style.cssText = e.style.cssText = f.style.cssText = 'position:fixed;top:100px;margin:0;white-space:nowrap;font:16px/1.5 sans-serif;word-break:keep-all;overflow-wrap:anywhere;';
       e.style.top = '200px';
-      document.body.append(a, b, c, d, e);
+      f.style.top = '300px';
+      document.body.append(a, b, c, d, e, f);
       // 比一行窄一点，末尾就要换行。宽度现量，没装中文字体的电脑上字宽不一样，也照样换
       for (const { style, offsetWidth } of [d, e]) Object.assign(style, { width: offsetWidth - 2 + 'px', whiteSpace: 'normal' });
+      Object.assign(f.style, { width: f.firstChild.offsetWidth + 1 + 'px', whiteSpace: 'normal' }); // 半句话刚好占满一行，逗号放不下
     `);
     const out = tempDir(t);
     const report = await playtest(dir, {
@@ -292,7 +294,8 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.match(issues, /出界 #c\(出界按钮\)/);
     assert.match(issues, /重叠 #a\(按钮甲\) × #b\(按钮乙\)/);
     assert.match(issues, /有一行只剩标点 p\(推动铜镜照到昙花上。\)/);
-    assert.doesNotMatch(issues, /标点 p\(推动铜镜，/);
+    assert.match(issues, /标点跑到了行首 p\(绕到镜子后面，推。\)/);
+    assert.doesNotMatch(issues, /标点.* p\(推动铜镜，/);
     assert.ok(report.sheet && fs.existsSync(report.sheet));
     const { width, height } = jpegSize(report.sheet);
     // 横的 568×320 夹在两张竖的 320×568 中间，正好排成一行，每张上面有一条 26 高的标题，四周隔开 10。截图的宽有时会差一两个像素
