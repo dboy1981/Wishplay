@@ -11,7 +11,7 @@ import { checkGame, describeReport } from '../../packages/checks/index.js';
 import { createConsoleController } from '../../packages/console/index.js';
 import { defaultProjectsRoot, resolveNewProjectDir, safeTouchProject } from '../../packages/console/store.js';
 import { playtestFormat } from '../../packages/formats/index.js';
-import { createGame, previewGame, templates } from '../../packages/projects/index.js';
+import { createGame, longestIdea, previewGame, templates } from '../../packages/projects/index.js';
 import { describePlaytest, playtest } from '../../packages/projects/playtest.js';
 import { describePublish, preparePublish } from '../../packages/projects/publish.js';
 import { createGitHub, localToken } from '../../packages/registry/github.js';
@@ -22,7 +22,7 @@ z.config(z.locales.zhCN()); // 参数写错时，用中文说明
 
 // 几个工具按什么顺序用。每个工具自己怎么用，写在各自的说明里
 const instructions = `用户想做 HTML 小游戏、改做好的游戏，或者把游戏发布到 GitHub 时，用如意的工具，顺序是：
-1. project_create 用模板建一个能直接玩的游戏，读里面的 AGENTS.md，再照用户的想法改；也可以先用 library_search 从资源库找现成开源游戏来参考或 fork。
+1. 先照用户的创意定玩法，再用 project_create 新建：有玩法和操作都接近的模板就从它改起，没有就用空白起点 blank，不要为了套模板改掉创意。用户的原话传给 idea。建好后读里面的 AGENTS.md 和 design.md 再动手；也可以先用 library_search 从资源库找现成开源游戏来参考或 fork。
 2. 需要音效或 2D 像素素材时，用 sound_make 生成可复现的 wav 音效，用 sprite_inspect 看图块编号，用 sprite_make 按像素矩阵生成 png 精灵表。
 3. 每改好一处就 playtest，看截图、布局提醒、报错和状态，改到没有问题，把试玩步骤存进 tests/playtest.json。
 4. 用 preview 打开，把链接写在回复里给用户玩。用户不在这台电脑前，就把 playtest 的截图或拼图发给他们。
@@ -54,12 +54,13 @@ function createServer(pictures) {
   };
 
   server.registerTool('project_create', {
-    title: '用模板新建游戏',
-    description: '新建一个能直接玩的小游戏，再照着用户的想法改。不用安装和构建，引擎、图片、声音都在目录里，键盘和触屏都能玩，手机横着竖着拿都行。用户没指定存放位置时可以不传 dir，默认保存到用户的如意作品目录（默认 ~/Wishplay/）并在控制台里展示；传了 dir 就只往指定的新目录写，已有东西就不动它。建好以后先读目录里的 AGENTS.md，每改好一处就用 playtest 看效果，全部改完用 publish_check 检查。',
+    title: '新建游戏',
+    description: '新建一个游戏，再照着用户的创意做。可以从空白起点开始，也可以从一个能玩的小游戏改起。不用安装和构建，用到的引擎、图片、声音都放在目录里，键盘和触屏都能用，手机横着竖着拿都行。用户没指定存放位置时可以不传 dir，默认保存到用户的如意作品目录（默认 ~/Wishplay/）并在控制台里展示；传了 dir 就只往指定的新目录写，已有东西就不动它。建好以后先读目录里的 AGENTS.md，每改好一处就用 playtest 看效果，全部改完用 publish_check 检查。',
     inputSchema: z.object({
       dir: fullPath.optional().describe('可选，新游戏放在哪里，写完整路径；不传则默认保存到用户的如意作品目录（默认 ~/Wishplay/<游戏名>）'),
-      template: z.enum(Object.keys(templates)).describe(`从哪个小游戏改起。${Object.entries(templates).map(([id, about]) => `${id}：${about}`).join('；')}`),
+      template: z.enum(Object.keys(templates)).default('blank').describe(`从哪里开始，不写就是 blank。先定玩法再选，玩法和操作都接近才用小游戏改，不要为了套模板改掉用户的创意。${Object.entries(templates).map(([id, about]) => `${id}：${about}`).join('；')}`),
       title: z.string().describe('游戏的名字'),
+      idea: z.string().max(longestIdea).optional().describe('用户描述想做什么游戏的原话，一字不改，会写进 design.md。用户没有说就不写，不要替他们编'),
       author: z.string().optional().describe('作者的 GitHub 用户名，写进许可证和游戏名片。不知道就不写，发布前再补，不要猜')
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }

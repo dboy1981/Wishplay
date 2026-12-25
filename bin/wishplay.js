@@ -6,8 +6,10 @@ import { parseArgs } from 'node:util';
 const usage = `如意 Wishplay
 
 wishplay [console] [--port 端口]     启动本机控制台（我的作品 + 资源库），打印打开链接
-wishplay new <新目录>                用模板新建一个能直接玩的游戏，不用安装和构建
-    [--template 2d]                  从哪个小游戏改起：2d 走动收集、3d 跳台、puzzle 解谜、defense 塔防、rhythm 音乐节奏
+wishplay new <新目录>                新建一个游戏，不用安装和构建
+    [--template 2d]                  从哪个小游戏改起：2d 走动收集、3d 跳台、puzzle 解谜、defense 塔防、rhythm 音乐节奏。
+                                     写 blank 就从空白开始，默认是 2d
+    [--idea 创意]                    想做什么游戏，原话写进 design.md，给智能体看
     [--title 标题]                   默认用目录的名字
     [--author GitHub用户名]          写进许可证和游戏名片，不写就先空着
 wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，改了代码页面会自己刷新
@@ -61,12 +63,12 @@ const commands = {
   async console(options) {
     return commands.serve(options);
   },
-  async new({ template, title, author }, dir) {
+  async new({ template, title, author, idea }, dir) {
     if (!dir) throw Error(usage);
     const { createGame } = await import('../packages/projects/index.js');
     title ??= path.basename(path.resolve(dir));
     const self = process.env.npm_lifecycle_event === 'start' ? 'npm start --' : 'wishplay'; // 从源码运行时没有 wishplay 这个命令
-    console.log(`《${title}》建好了：${createGame(dir, { template, title, author })}\n打开试玩：${self} preview "${dir}"\n怎么改，看目录里的 AGENTS.md。`);
+    console.log(`《${title}》建好了：${createGame(dir, { template, title, author, idea })}\n打开试玩：${self} preview "${dir}"\n怎么改，看目录里的 AGENTS.md。`);
   },
   async preview({ port }, dir) {
     if (!dir) throw Error(usage);
@@ -252,6 +254,7 @@ try {
       template: { type: 'string' },
       title: { type: 'string' },
       author: { type: 'string' },
+      idea: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
     }

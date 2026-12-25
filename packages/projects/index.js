@@ -1,4 +1,4 @@
-// 做游戏用的两件事：用模板新建一个游戏，在本机打开试玩。
+// 做游戏用的两件事：新建一个游戏，在本机打开试玩。
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -15,8 +15,9 @@ import { gameProblems, placeholderAuthor } from '../formats/index.js';
 
 const shelf = fileURLToPath(new URL('../../templates/', import.meta.url));
 
-// 每个模板都是一个完整的小游戏，放在 templates/ 里同名的目录
+// 新建游戏从哪里开始，放在 templates/ 里同名的目录。blank 是空白起点，其他的都是完整的小游戏
 export const templates = {
+  blank: '空白起点，只有操作、面板、手机适配和试玩接口，玩法和画面从零做，不带引擎',
   '2d': '用 Phaser 做的俯视角小游戏，走路、冲刺、收集、躲敌人',
   '3d': '用 Three.js 做的平台跳跃小游戏，跑、跳、捡金币、到终点',
   puzzle: '不用引擎的一格一格解谜小游戏，推镜子引光，有关卡、选关、撤销、提示和自动求解',
@@ -26,9 +27,31 @@ export const templates = {
 
 const escapeHtml = text => text.replace(/[&<>"]/g, char => `&#${char.charCodeAt()};`);
 
+// 用户的创意最多写多少字
+export const longestIdea = 5000;
+
+// 去掉创意前后的空白。没有写就是空的
+export function tidyIdea(idea) {
+  if (idea === undefined || idea === null) return '';
+  if (typeof idea !== 'string') throw Error('游戏创意要写成文字');
+  const text = idea.replace(/\r\n?/g, '\n').trim();
+  if (text.length > longestIdea) throw Error(`游戏创意最多 ${longestIdea} 字，现在有 ${text.length} 字`);
+  return text;
+}
+
+// 把创意的原话放在设计的最前面，做的时候和以后接着改都看得到
+const withIdea = (design, idea, blank) => design.replace(/^# .*\n/, heading => [
+  heading,
+  '## 用户的创意\n',
+  `${idea.split('\n').map(line => `> ${line}`.trimEnd()).join('\n')}\n`,
+  '这是用户的原话，做的时候以它为准。它会跟着游戏一起公开，不想公开就在发布前删掉这一段。\n',
+  ...blank ? [] : ['下面写的还是样本游戏的设计，照上面的创意改掉，再删掉这一句。\n']
+].join('\n'));
+
 // 复制模板，换上新的标题和作者，返回新目录的完整路径。目录里已经有东西就不动它
-export function createGame(directory, { template = '2d', title, author = placeholderAuthor }) {
+export function createGame(directory, { template = '2d', title, author = placeholderAuthor, idea }) {
   if (!Object.hasOwn(templates, template)) throw Error(`没有这个模板：${template}。可以选 ${Object.keys(templates).join('、')}`);
+  const wish = tidyIdea(idea);
   const files = publicFiles(path.join(shelf, template));
   const game = JSON.parse(fs.readFileSync(files.get('game.json'), 'utf8'));
   const oldTitle = game.title.zh;
@@ -49,7 +72,8 @@ export function createGame(directory, { template = '2d', title, author = placeho
     LICENSE: text => text.replace(/\d{4} .+/, () => `${new Date().getFullYear()} ${author}`),
     'index.html': text => text.replaceAll(oldTitle, () => escapeHtml(newTitle)),
     'README.md': rename,
-    'AGENTS.md': rename
+    'AGENTS.md': rename,
+    ...wish && { 'design.md': text => withIdea(text, wish, template === 'blank') }
   };
   // 一个一个写，不用 fs.cpSync：有的 Node.js 版本在 Windows 上遇到中文目录名，文件复制不过去（nodejs/node#61878）
   for (const [name, file] of files) {

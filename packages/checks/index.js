@@ -1,7 +1,7 @@
 // 发布前检查。游戏目录当成陌生人的东西：只读取里面的文件，要运行的网页交给断网的浏览器，不在本机执行里面的代码。
 import fs from 'node:fs';
 import path from 'node:path';
-import { gameProblems, placeholderAuthor } from '../formats/index.js';
+import { gameProblems, placeholderAuthor, placeholderSummary } from '../formats/index.js';
 import { allowsRemix, isOpenSource } from '../formats/licenses.js';
 import { findCommands } from './commands.js';
 import { NotChecked, playGame } from './play.js';
@@ -39,6 +39,7 @@ function manifest(context) {
     return [`game.json 读不出来：${error.message}`];
   }
   const problems = gameProblems(game);
+  if (!problems.length && Object.values(game.summary).includes(placeholderSummary)) problems.push('summary：还是空白起点里的那句话，请换成这个游戏自己的简介');
   if (!problems.length) context.game = game;
   return problems;
 }

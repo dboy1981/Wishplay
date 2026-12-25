@@ -69,16 +69,18 @@ const sameOrChild = (parent, child) => {
 async function openProjectInAgent(params = {}) {
   const { prompt } = await callConsoleNode('agent-prompt', params);
   // 优先尝试向已匹配目录的 Cindy 项目投递任务（需要用户授权 agent.tasks + agent.targets）
-  if (params.dir && typeof cindy.targets?.list === 'function' && typeof cindy.targets?.send === 'function') {
+  // 新游戏还没有目录，就按它会存到哪里来找
+  const place = params.dir || params.root;
+  if (place && typeof cindy.targets?.list === 'function' && typeof cindy.targets?.send === 'function') {
     try {
       const listed = await cindy.targets.list({ targetKind: 'project' });
       const targets = listed?.targets ?? [];
-      const match = targets.find(t => sameOrChild(t.detail, params.dir));
+      const match = targets.find(t => sameOrChild(t.detail, place));
       if (match) {
         const sent = await cindy.targets.send({
           target: { kind: 'project', id: match.id },
           requestKey: `wishplay-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          title: params.intent === 'fork' ? `改版 ${params.forkId || '游戏'}` : '继续修改如意游戏',
+          title: params.intent === 'fork' ? `改版 ${params.forkId || '游戏'}` : params.intent === 'create' ? `做新游戏${params.title ? `《${params.title}》` : ''}` : '继续修改如意游戏',
           text: prompt
         });
         if (sent?.ok !== false) {
@@ -100,7 +102,7 @@ async function openProjectInAgent(params = {}) {
       const ensured = await cindy.workspace({
         kind: 'ensure-session',
         mode: 'pick',
-        title: '选择该游戏目录以打开工作区对话',
+        title: params.intent === 'create' ? '选一个文件夹，在它的对话里做这个游戏' : '选择该游戏目录以打开工作区对话',
         focus: true
       });
       if (ensured?.ok) {

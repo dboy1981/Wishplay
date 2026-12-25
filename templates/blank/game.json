@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "title": { "zh": "未命名", "en": "Untitled" },
+  "summary": { "zh": "用一句话说清楚这个游戏怎么玩" },
+  "devices": ["phone", "computer"],
+  "entry": "index.html",
+  "license": { "code": "MIT", "assets": "CC0-1.0" },
+  "publishers": ["your-github-name"]
+}

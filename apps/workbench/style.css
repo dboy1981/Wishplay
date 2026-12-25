@@ -169,7 +169,7 @@
   min-width: 0;
 }
 
-input, select {
+input, select, textarea {
   min-height: 36px;
   min-width: 0;
   max-width: 100%;
@@ -183,13 +183,20 @@ input, select {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-input:focus, select:focus {
+input:focus, select:focus, textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
   outline: none;
 }
 
-input::placeholder {
+textarea {
+  width: 100%;
+  padding: 9px 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+input::placeholder, textarea::placeholder {
   color: var(--muted);
 }
 
@@ -749,6 +756,8 @@ button:disabled {
   min-width: 0;
 }
 
+.field small { font-size: 12px; color: var(--muted); }
+
 .field label {
   font-size: 12px;
   font-weight: 600;
@@ -883,6 +892,10 @@ dialog::backdrop {
 
 .dialog-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
 .dialog-hint { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+.dialog-actions { margin-top: 14px; }
+dialog .more .field { margin-top: 10px; }
+#new-error { margin: 12px 0 0; font-size: 12px; }
+#new-handoff .log { max-height: 40vh; overflow-y: auto; }
 
 /* 底部工具折叠区 */
 .footer-tools {

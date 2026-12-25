@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
 import { checkGame } from '../checks/index.js';
-import { createGame, previewGame, templates } from '../projects/index.js';
+import { createGame, previewGame, templates, tidyIdea } from '../projects/index.js';
 import { describePlaytest, playtest } from '../projects/playtest.js';
 import { preparePublish } from '../projects/publish.js';
 import { createGitHub, localToken } from '../registry/github.js';
@@ -35,8 +35,36 @@ function safeUpstreams() {
   }
 }
 
+// 用户在控制台写下创意，交给智能体从头做。创意是用户自己写的，原样带上；其他几样没有填就让智能体决定
+function newGamePrompt({ idea, template, title, author, dir }) {
+  const wish = tidyIdea(idea);
+  if (!wish) throw Error('请先写下你想做什么游戏');
+  if (template && !Object.hasOwn(templates, template)) throw Error(`没有这个模板：${template}`);
+  if (dir && !path.isAbsolute(dir)) throw Error('请填写新游戏目录的完整路径');
+  const oneLine = text => typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '';
+  let start = '先照创意定玩法，再决定从哪里开始：有玩法和操作都接近的模板就用它，没有就用空白起点 blank。不要为了套模板改掉创意。';
+  if (template === 'blank') start = '从空白起点开始，template 传 blank，玩法和画面照创意从零做。';
+  else if (template) start = `从模板 ${template} 改起，这是我选的。样本游戏的玩法、地图和画面都照创意换掉。`;
+  return [
+    '请用如意 Wishplay 把下面的创意做成一个网页小游戏。',
+    '',
+    `- ${start}`,
+    '- 用 project_create 新建，把创意原话一字不改地传给 idea。',
+    `- 游戏名：${oneLine(title) || '你来起一个'}。`,
+    `- 保存位置：${dir || '不传 dir，存到我的默认作品目录'}。`,
+    ...oneLine(author) ? [`- 作者的 GitHub 用户名：${oneLine(author)}。`] : [],
+    '- 建好后先读里面的 AGENTS.md 和 design.md。每改好一处就用 playtest 看效果，能玩完一局时用 preview 打开给我玩。',
+    '- 不要发布或推送，要公开时先问我。',
+    '',
+    '创意原话：',
+    '',
+    wish
+  ].join('\n');
+}
+
 // 构造给 Agent 的安全提示词：绝不拼入陌生人填写的标题、简介或标签，只用核对过的路径、仓库名和提交号
-export function buildAgentPrompt({ dir, intent = 'edit', forkId, forkCommit, forkLicense }) {
+export function buildAgentPrompt({ dir, intent = 'edit', forkId, forkCommit, forkLicense, ...wanted }) {
+  if (intent === 'create') return newGamePrompt({ dir, ...wanted });
   if (intent === 'fork' && forkId) {
     if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/.test(forkId)) {
       throw Error('仓库名格式不对');
@@ -53,7 +81,7 @@ export function buildAgentPrompt({ dir, intent = 'edit', forkId, forkCommit, for
   if (intent === 'release') {
     return `请打开本地游戏目录 ${dir}，先确认 publish_check 通过，再用 publish_prepare 生成发布/发新版预览清单和封面给我确认，确认前不要公开或推送。`;
   }
-  return `请打开本地游戏目录 ${dir}，先读里面的 AGENTS.md，帮我继续完善这个游戏，改完用 playtest 验证。`;
+  return `请打开本地游戏目录 ${dir}，先读里面的 AGENTS.md，有 design.md 也读，里面有“用户的创意”就以它为准，帮我继续完善这个游戏，改完用 playtest 验证。`;
 }
 
 export function createConsoleController({ home, librarySource, fetch = globalThis.fetch, github } = {}) {
@@ -239,12 +267,13 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
       };
     },
 
-    async createProject({ dir, template = '2d', title, author } = {}) {
+    async createProject({ dir, template = '2d', title, author, idea } = {}) {
       if (typeof title !== 'string' || !title.trim()) throw Error('请填写游戏标题');
       const targetDir = resolveNewProjectDir({ dir, title: title.trim(), home });
       const createdDir = createGame(targetDir, {
         template,
         title: title.trim(),
+        idea,
         ...(author?.trim() ? { author: author.trim() } : {})
       });
       const { project } = upsertProject({

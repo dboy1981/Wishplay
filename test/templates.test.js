@@ -29,6 +29,7 @@ const read = (id, name) => fs.readFileSync(files[id].get(name), 'utf8');
 const nipplejs = '6539da3ea8457a15e1b251ddd8b418847f8eadaa62bd3a37f141877ff23c4700';
 const phaserFile = '5d4b22d425d03eca0dddca625c1eaf064e0fc531b988f915f8f2ffe485bc98b3';
 const official = {
+  blank: {},
   '2d': {
     'vendor/nipplejs.js': nipplejs,
     'vendor/phaser.esm.min.js': phaserFile
@@ -53,7 +54,7 @@ test('引擎是官方原文件，版本和登记的一样', () => {
     assert.deepEqual(Object.fromEntries(scripts.map(([name, file]) => [name, createHash('sha256').update(fs.readFileSync(file)).digest('hex')])), expected);
   }
   const { phaser, three } = Object.fromEntries(readUpstreams().map(({ id, version }) => [id, version.replace(/^\D+/, '')]));
-  const engines = { '2d': `phaser@${phaser}`, '3d': `three@0.${three}.0`, puzzle: undefined, defense: `phaser@${phaser}`, rhythm: undefined };
+  const engines = { blank: undefined, '2d': `phaser@${phaser}`, '3d': `three@0.${three}.0`, puzzle: undefined, defense: `phaser@${phaser}`, rhythm: undefined };
   for (const id of ids) assert.equal(JSON.parse(read(id, 'game.json')).engine, engines[id], id);
   assert.ok(read('2d', 'vendor/phaser.esm.min.js').includes(`VERSION:"${phaser}"`));
   assert.ok(read('3d', 'vendor/three/three.core.js').includes(`REVISION = '${three}'`));
@@ -295,7 +296,7 @@ describe('新建的游戏', () => {
       const measure = `(${fill})(); (${findMess})()`; // 填完马上量，不等游戏把字换掉
       const look = [{ run: measure }, { turn: true, run: measure }, { turn: true }];
       const open = panel => ({ run: `document.getElementById('${panel}').showModal()` });
-      const panels = [...page.matchAll(/<dialog id="(won|lost)"/g)].map(([, id]) => id);
+      const panels = [...page.matchAll(/<dialog id="(won|lost|over)"/g)].map(([, id]) => id);
       const action = page.includes('id="action"') ? "document.querySelector('#action').checkVisibility()" : null; // 只有 2D 和 3D 的有动作按钮
       const picker = page.includes('id="levels"') ? [{ tap: '#paused [data-do=levels]' }, ...look, { tap: '#levels [data-do=back]' }] : [];
       const unsplit = "[...document.querySelectorAll('dialog p')].filter(p => /[，。！？；：、]./.test(p.textContent) && !p.querySelector('wbr')).map(p => p.textContent)"; // 标点后面没有放可以换行的记号，iPhone 上会从词中间断开
@@ -373,7 +374,55 @@ describe('新建的游戏', () => {
     assert.deepEqual(report.runs[0].returned.map(({ value }) => value), [1, ['2 绕廊 5/5']]);
   });
 
-  for (const template of ids.filter(id => id !== '3d')) {
+  test('空白：没有换掉简介就不通过，换掉以后全部通过', async t => {
+    const dir = createGame(path.join(tempDir(t), '新游戏'), { template: 'blank', title: '新游戏', author: 'octocat' });
+    const { results } = await checkGame(dir);
+    assert.deepEqual(results.find(({ id }) => id === 'manifest').problems, ['summary：还是空白起点里的那句话，请换成这个游戏自己的简介']);
+    const file = path.join(dir, 'game.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), summary: { zh: '猜妖怪想买什么' } }));
+    const report = await checkGame(dir);
+    assert.equal(report.summary, '9 项检查全部通过。', describeReport(report));
+  });
+
+  test('空白：计时不会倒着走，这一局结束以后按键不再算数', async t => {
+    const dir = createGame(path.join(tempDir(t), '新游戏'), { template: 'blank', title: '新游戏' });
+    const main = path.join(dir, 'src', 'main.js');
+    fs.appendFileSync(main, "\nwindow.finish = () => { game.pause(); shell.over('over', { result: '1:05' }); };\n");
+    const game = path.join(dir, 'src', 'game.js');
+    fs.writeFileSync(game, fs.readFileSync(game, 'utf8').replace('last = performance.now();', 'last = performance.now() + 1000;')); // 第一帧的时刻比开始还早
+    const report = await playtest(dir, { screen: 'computer', out: tempDir(t), steps: [
+      { until: "state.phase === 'ready'" },
+      { press: 'Enter', until: "state.phase === 'playing'" },
+      { until: 'state.time > 0', run: "document.querySelector('#hud [data-show=time]').textContent" },
+      { press: 'ArrowUp', until: 'state.inputs === 1' },
+      { run: 'finish()', until: "state.phase === 'over'" },
+      { press: 'ArrowUp', until: 'state.inputs === 1' },
+      { tap: '#over button', until: "state.phase === 'playing' && state.inputs === 0" }
+    ] });
+    assert.equal(report.ok, true, describePlaytest(report));
+    assert.equal(report.runs[0].returned[0].value, '0:00');
+  });
+
+  test('空白：按着和拖动都读得到，拖动不算点，打字和暂停键不算操作', async t => {
+    const dir = createGame(path.join(tempDir(t), '新游戏'), { template: 'blank', title: '新游戏' });
+    const game = path.join(dir, 'src', 'game.js');
+    fs.writeFileSync(game, fs.readFileSync(game, 'utf8').replace('return { ...state }', 'return { ...state, held: [...input.held], finger: input.finger }'));
+    const report = await playtest(dir, { screen: 'phone', out: tempDir(t), steps: [
+      { until: "state.phase === 'ready'" },
+      { tap: '#start button', until: "state.phase === 'playing'" },
+      { hold: 'ArrowLeft', until: "state.held[0] === 'ArrowLeft' && state.inputs === 1" },
+      { drag: ['100,300', '200,300'], until: 'state.held.length === 0 && state.finger?.x === 200 && state.finger.startX === 100' },
+      { until: 'state.finger === null && state.inputs === 1' },
+      { tap: '100,300', until: 'state.inputs === 2' },
+      { run: "document.body.insertAdjacentHTML('beforeend', '<input id=\"name\" style=\"position:absolute;top:200px\">'); document.querySelector('#name').focus()" },
+      { press: 'KeyA', until: "document.querySelector('#name').value === 'a' && state.inputs === 2" },
+      { run: "document.querySelector('#name').remove()" },
+      { press: 'KeyP', until: "state.phase === 'paused' && state.inputs === 2" }
+    ] });
+    assert.equal(report.ok, true, describePlaytest(report));
+  });
+
+  for (const template of ids.filter(id => id !== '3d' && id !== 'blank')) {
     test(`${template.toUpperCase()}：写了作者就能通过全部检查，用了引擎的认得出来`, async t => {
       const { report, measured } = await checkPackage(createGame(path.join(tempDir(t), '新游戏'), { template, title: '新游戏', author: 'octocat' }));
       assert.equal(report.summary, '9 项检查全部通过。', describeReport(report));

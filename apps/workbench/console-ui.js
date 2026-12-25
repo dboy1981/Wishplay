@@ -57,6 +57,8 @@ function glassStatusPill(label, tone) {
   );
 }
 
+// 新建游戏时，选项里只写是哪类游戏，详细的说明放在下面
+const START_LABELS = { '2d': '俯视角收集躲避（2D）', '3d': '平台跳跃（3D）', puzzle: '格子解谜', defense: '塔防', rhythm: '音乐节奏' };
 const CHECK_LABELS = { passed: '通过', failed: '没通过', skipped: '没检查' };
 
 export function mountConsole(bridge) {
@@ -282,8 +284,8 @@ export function mountConsole(bridge) {
     const items = filteredProjects();
     if (!state.projects.length) {
       const cardNew = el('button', { type: 'button', className: 'starter-card' },
-        el('strong', {}, '用模板新建游戏'),
-        el('span', {}, '从 2D、3D、解谜、塔防、节奏 5 套完整模板起步，免构建即玩。')
+        el('strong', {}, '新建游戏'),
+        el('span', {}, '写下你的创意，交给智能体来做。也可以从能玩的样本或空白开始。')
       );
       cardNew.addEventListener('click', () => openNewDialog());
 
@@ -689,7 +691,8 @@ export function mountConsole(bridge) {
             originBlock.append(goUp);
           }
         } else if (project.origin?.kind === 'template') {
-          originBlock.append(el('p', {}, `基于内置模板「${project.origin.template}」创建（Wishplay v${project.origin.wishplayVersion ?? '?'}）`));
+          const from = project.origin.template === 'blank' ? '从空白起点创建' : `基于内置模板「${project.origin.template}」创建`;
+          originBlock.append(el('p', {}, `${from}（Wishplay v${project.origin.wishplayVersion ?? '?'}）`));
         }
         body.append(originBlock);
       }
@@ -1091,9 +1094,7 @@ export function mountConsole(bridge) {
       state.library = data.library?.items ?? [];
       state.libraryMeta = data.library?.meta ?? null;
 
-      $('new-template').replaceChildren(...state.templates.map(({ id, description }) =>
-        el('option', { value: id }, `${id} — ${description}`)
-      ));
+      renderStarts();
       renderUpstreams();
       renderAll();
     } catch (error) {
@@ -1101,10 +1102,79 @@ export function mountConsole(bridge) {
     }
   }
 
+  // 新建游戏从哪里开始。默认不选，让智能体照创意决定
+  function renderStarts() {
+    const select = $('new-template');
+    const chosen = select.value;
+    const option = ({ id, description }) => el('option', { value: id }, START_LABELS[id] ?? description);
+    select.replaceChildren(
+      el('option', { value: '' }, '让智能体照创意决定（推荐）'),
+      ...state.templates.filter(({ id }) => id === 'blank').map(({ id }) => el('option', { value: id }, '空白开始')),
+      el('optgroup', { label: '从一个能玩的样本改起' }, ...state.templates.filter(({ id }) => id !== 'blank').map(option))
+    );
+    select.value = chosen;
+    updateNewForm();
+  }
+
+  // 写了创意就交给智能体；没写创意但选了从哪里开始，就直接建好
+  const wantsAgent = () => Boolean($('new-idea').value.trim()) || !$('new-template').value;
+
+  function updateNewForm() {
+    const start = $('new-template').value;
+    const agent = wantsAgent();
+    $('new-template-hint').textContent = {
+      '': '智能体先定玩法，再看有没有合适的样本，没有就从空白做。',
+      blank: '只有操作、面板和手机适配，玩法和画面从零做。'
+    }[start] ?? `${state.templates.find(({ id }) => id === start)?.description ?? ''}。${agent ? '智能体会照你的创意，换掉里面的玩法和画面。' : '没写创意，会直接建好这个样本，马上能玩。'}`;
+    $('new-idea').required = !start;
+    $('new-title').required = !agent;
+    $('new-title-label').textContent = agent ? '游戏名称（可选，不填就由智能体起）' : '游戏名称';
+    $('btn-submit-new').textContent = !agent
+      ? (start === 'blank' ? '创建空白游戏' : '创建样本游戏')
+      : (bridge.capabilities.openInAgent ? '交给智能体制作' : '复制给智能体');
+  }
+
+  function newGameError(message = '') {
+    $('new-error').textContent = message;
+    $('new-error').hidden = !message;
+  }
+
+  // 指令已经复制，或者要用户自己复制：留在弹窗里，看得见也能再复制
+  function showHandoff({ message, prompt }) {
+    const back = el('button', { type: 'button', className: 'small secondary' }, '返回修改');
+    back.addEventListener('click', hideHandoff);
+    const done = el('button', { type: 'button', className: 'small' }, '完成');
+    done.addEventListener('click', () => $('dialog-new').close());
+    $('new-handoff').replaceChildren(
+      el('p', { role: 'status' }, message),
+      el('pre', { className: 'log', tabIndex: 0 }, prompt),
+      el('p', { className: 'dialog-hint' }, '智能体建好以后，在「我的作品」里点「刷新」就能看到。'),
+      el('div', { className: 'row' }, done, copyButton(prompt, '再次复制'), back)
+    );
+    $('form-new-game').hidden = true;
+    $('new-handoff').hidden = false;
+    done.focus();
+  }
+
+  function hideHandoff() {
+    $('new-handoff').hidden = true;
+    $('new-handoff').replaceChildren();
+    $('form-new-game').hidden = false;
+  }
+
+  function resetNewForm() {
+    $('form-new-game').reset();
+    newGameError();
+    updateNewForm();
+  }
+
   function openNewDialog() {
     $('btn-pick-new-dir').hidden = !bridge.capabilities.pickDirectory;
     $('new-dir').placeholder = state.defaultRoot ? `留空保存到 ${state.defaultRoot}/<游戏名>` : '留空保存到默认作品目录';
+    newGameError();
+    updateNewForm();
     $('dialog-new').showModal();
+    $('new-idea').focus(); // 不然停在「关闭」上
   }
 
   function openAddDialog() {
@@ -1221,26 +1291,45 @@ export function mountConsole(bridge) {
     }
   });
 
+  $('new-idea').addEventListener('input', updateNewForm);
+  $('new-template').addEventListener('change', updateNewForm);
+  // 交给智能体以后关掉，下次从空的开始。中途关掉的，写了一半的创意还在
+  $('dialog-new').addEventListener('close', () => {
+    if ($('new-handoff').hidden) return;
+    hideHandoff();
+    resetNewForm();
+  });
+
   $('form-new-game').addEventListener('submit', async e => {
     e.preventDefault();
-    const submitBtn = e.submitter;
-    submitBtn.disabled = true;
+    const submitBtn = $('btn-submit-new');
+    newGameError();
     notify();
+    const agent = wantsAgent();
+    const wanted = {
+      dir: $('new-dir').value.trim() || undefined,
+      template: $('new-template').value || undefined,
+      title: $('new-title').value.trim() || undefined,
+      author: $('new-author').value.trim() || undefined
+    };
+    submitBtn.disabled = true;
     try {
-      const dirVal = $('new-dir').value.trim();
-      const res = await bridge.createProject({
-        ...(dirVal ? { dir: dirVal } : {}),
-        template: $('new-template').value,
-        title: $('new-title').value.trim(),
-        author: $('new-author').value.trim() || undefined
-      });
+      if (agent) {
+        const res = await bridge.openProjectInAgent({ ...wanted, intent: 'create', idea: $('new-idea').value, root: state.defaultRoot || undefined });
+        if (res.mode === 'copy') return showHandoff(res);
+        $('dialog-new').close();
+        resetNewForm();
+        toast(res.message);
+        return;
+      }
+      const res = await bridge.createProject(wanted);
       state.projects = res.projects;
       $('dialog-new').close();
-      e.target.reset();
+      resetNewForm();
       if (res.project) selectProject(res.project.id, 'overview');
       toast('游戏已创建并加入我的作品。');
     } catch (error) {
-      notify(error.message);
+      newGameError(error.message);
     } finally {
       submitBtn.disabled = false;
     }
