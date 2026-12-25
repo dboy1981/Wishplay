@@ -223,11 +223,12 @@ test('Cindy 控制台通道：同一 Worker 复用处理 wishplay/console/* 且 
   }
   const sentTargets = [];
   let allowTargets = true;
+  let allowSidebar = true;
   const cindy = {
     onHostMessage: () => {},
     send: () => {},
     pick: async ({ title }) => ({ ok: true, name: 'picked', path: goodGame, title }),
-    preview: async ({ url }) => ({ ok: true, url }),
+    preview: async ({ url }) => (allowSidebar ? { ok: true, url } : { ok: false, message: '当前没有活跃会话可承载预览标签' }),
     targets: {
       list: async () => {
         if (!allowTargets) throw Error('PERMISSION_DENIED');
@@ -265,7 +266,14 @@ test('Cindy 控制台通道：同一 Worker 复用处理 wishplay/console/* 且 
 
   const previewed = await ask('r2', 'projects/preview', { dir: goodGame });
   assert.equal(previewed.ok, true);
-  assert.equal(previewed.result.openedInHost, true);
+  assert.equal(previewed.result.url, 'http://127.0.0.1:43210/'); // 只给链接，由控制台的弹窗打开
+
+  // 放到右侧栏：没有对话时说清楚原因，不算打开
+  assert.equal((await ask('r2b', 'projects/preview-sidebar', { dir: goodGame })).result.ok, true);
+  allowSidebar = false;
+  const noSidebar = await ask('r2c', 'projects/preview-sidebar', { dir: goodGame });
+  assert.equal(noSidebar.result.ok, false);
+  assert.match(noSidebar.result.message, /没有活跃会话.*先打开一个对话/);
 
   const dispatched = await ask('r3', 'openProjectInAgent', { dir: goodGame, intent: 'edit' });
   assert.equal(dispatched.ok, true);

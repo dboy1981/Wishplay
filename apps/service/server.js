@@ -26,6 +26,7 @@ export async function startService({ port = 0, github, home, librarySource, fetc
   app.use(secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'none'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", 'blob:'], connectSrc: ["'self'"],
+      frameSrc: ['http://127.0.0.1:*'], // 试玩弹窗里的游戏，每个游戏一个端口
       baseUri: ["'none'"], formAction: ["'none'"], frameAncestors: ["'none'"]
     },
     xFrameOptions: 'DENY'

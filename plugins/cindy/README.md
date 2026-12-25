@@ -2,7 +2,7 @@ Say what game you want, such as "Make a game about a cat dodging the rain. It sh
 
 To share a game, say "Publish it to my GitHub". You see the cover and everything that will become public first. Nothing is published until you agree.
 
-You can also open the **Wishplay Console** from Cindy's left navigation to browse your local games and the open-source library together, see online/update/fork links at a glance, run checks or playtests, and jump straight back to an agent task.
+You can also open the **Wishplay Console** from Cindy's left navigation to browse your local games and the open-source library together, see online/update/fork links at a glance, play them on the spot, run checks or playtests, and jump straight back to an agent task.
 
 - Each game is a normal folder on your computer. It runs without Wishplay.
 - You need Chrome or Edge. Publishing also needs git and a signed-in GitHub CLI.

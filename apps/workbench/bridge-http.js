@@ -30,7 +30,6 @@ export const httpBridge = {
   capabilities: {
     pickDirectory: false,
     openInAgent: false,
-    inlinePreview: false,
     openExternalUrl: true
   },
 
@@ -55,10 +54,12 @@ export const httpBridge = {
   runCheck: (dir, cover = false) => api('/api/check', { dir, cover }),
   runPlaytest: payload => api('/api/playtest', payload),
   runPublishPreview: payload => api('/api/publish-preview', payload),
-  startPreview: async dir => {
-    const res = await api('/api/projects/preview', { dir });
-    window.open(res.url, '_blank', 'noopener,noreferrer');
-    return { ...res, openedInHost: false, message: `已在新标签页打开试玩：${res.url}` };
+  startPreview: dir => api('/api/projects/preview', { dir }),
+  previewElsewhereLabel: '新标签页打开',
+  // 链接已经有了，点按钮时马上打开，浏览器才不会当成弹窗广告拦掉
+  openPreviewElsewhere: async ({ url }) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return { ok: true, message: '已在新标签页打开试玩。' };
   },
   getMediaBlobUrl: mediaId => fetchBlobUrl(`/api/media/${encodeURIComponent(mediaId)}`),
   getCoverBlobUrl: commit => fetchBlobUrl(`/api/covers/${encodeURIComponent(commit)}`),

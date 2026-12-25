@@ -270,3 +270,50 @@ test('控制台页面：320px 宽、深色模式、键盘操作与双视图关�
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
 });
+
+test('控制台里点「试玩」就在当前页面玩：键盘直接能用，关掉就停，游戏碰不到控制台', { timeout: 60_000 }, async t => {
+  const dir = path.join(tempDir(t), 'play-here');
+  fs.cpSync(goodGame, dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><title>here</title><button onclick="window.started = true">开始</button><script type="module">
+    window.keys = [];
+    document.querySelector('button').focus();
+    addEventListener('keydown', event => keys.push(event.code));
+    localStorage.setItem('save', '1');
+    try { window.stolen = parent.sessionStorage.getItem('token'); } catch { window.stolen = 'blocked'; }
+    try { top.location.href = 'about:blank'; } catch {}
+  </script>`);
+  const { url, link, headers } = await start(t);
+  await fetch(`${url}/api/projects/add`, { method: 'POST', headers, body: JSON.stringify({ dir, scan: false }) });
+  const { browser, page } = await openBrowser(async b => ({ browser: b, page: await b.newPage({ viewport: { width: 320, height: 640 } }) }));
+  t.after(() => browser.close().catch(() => {}));
+  await page.goto(link, { waitUntil: 'networkidle' });
+
+  const game = async () => {
+    const frame = await (await page.waitForSelector('#play-stage iframe')).contentFrame();
+    await frame.waitForFunction(() => window.stolen);
+    await page.waitForFunction(() => document.activeElement?.tagName === 'IFRAME');
+    return frame;
+  };
+  await page.click('#projects-container button:has-text("试玩")');
+  const first = await game();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await first.evaluate(() => [window.keys, window.started, window.stolen, localStorage.getItem('save')]), [['Enter'], true, 'blocked', '1']);
+  assert.ok(page.url().startsWith(url));
+  const box = await page.locator('#play-stage iframe').boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 320 && box.height > 400, JSON.stringify(box));
+
+  await page.click('#btn-play-restart');
+  await page.waitForFunction(() => document.querySelector('#play-status').hidden);
+  assert.deepEqual(await (await game()).evaluate(() => window.keys), []);
+
+  await page.click('#dialog-play [data-close-dialog]');
+  await page.waitForSelector('#play-stage iframe', { state: 'detached' });
+  assert.equal(await page.isHidden('#dialog-play'), true);
+
+  // 目录没了：弹窗里说明原因，按 Escape 能关
+  fs.rmSync(dir, { recursive: true });
+  await page.click('#projects-container button:has-text("试玩")');
+  await page.waitForSelector('#play-status:has-text("找不到游戏目录")');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isHidden('#dialog-play'), true);
+});

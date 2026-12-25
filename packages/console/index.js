@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../../package.json' with { type: 'json' };
 import { checkGame } from '../checks/index.js';
-import { createGame, previewGame, templates } from '../projects/index.js';
+import { createGame, findGame, previewGame, templates } from '../projects/index.js';
 import { describePlaytest, playtest } from '../projects/playtest.js';
 import { preparePublish } from '../projects/publish.js';
 import { createGitHub, localToken } from '../registry/github.js';
@@ -364,6 +364,7 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
     async startPreview({ dir } = {}) {
       if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw Error('请填写游戏目录的完整路径');
       const key = path.resolve(dir);
+      findGame(key); // 开着的预览会一直用同一个链接，目录后来没了要在这里说清楚
       let site = previews.get(key);
       if (!site) {
         site = previewGame(key);

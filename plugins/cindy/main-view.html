@@ -159,5 +159,17 @@
       </div>
     </form>
   </dialog>
+  <dialog id="dialog-play" class="play-dialog" aria-labelledby="dialog-play-title">
+    <div class="dialog-head">
+      <h2 id="dialog-play-title">试玩</h2>
+      <div class="play-actions">
+        <button id="btn-play-restart" type="button" class="small secondary">重新开始</button>
+        <button id="btn-play-elsewhere" type="button" class="small secondary"></button>
+        <button type="button" class="small ghost" data-close-dialog>关闭</button>
+      </div>
+    </div>
+    <p id="play-status" class="dialog-hint" role="status" hidden></p>
+    <div id="play-stage" class="play-stage"></div>
+  </dialog>
 </body>
 </html>

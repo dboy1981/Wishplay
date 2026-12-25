@@ -129,16 +129,13 @@ async function handleConsoleRequest(action, params) {
     if (typeof cindy.pick !== 'function') return { ok: false, message: '当前客户端不支持目录选择器' };
     return cindy.pick({ mode: 'directory', title: String(params?.title || '选择游戏目录').slice(0, 80) });
   }
-  if (action === 'projects/preview') {
+  // 试玩默认就在控制台的弹窗里；用户想边聊边玩，再放到对话旁边的右侧栏
+  if (action === 'projects/preview-sidebar') {
     const { url } = await callConsoleNode('projects/preview', params);
-    if (typeof cindy.preview === 'function') {
-      const res = await cindy.preview({ url, reuseExisting: true }).catch(err => ({ ok: false, message: err.message }));
-      if (res?.ok) {
-        return { url, openedInHost: true, message: '已经在 Cindy 右侧栏打开试玩，改了代码页面会自己刷新。' };
-      }
-      return { url, openedInHost: false, message: `本机预览已就绪：${url}（右侧栏暂未打开：${res?.message || '请直接在浏览器打开'}）` };
-    }
-    return { url, openedInHost: false, message: `本机预览已就绪：${url}` };
+    const opened = await cindy.preview({ url, reuseExisting: true }).catch(error => ({ ok: false, message: error.message }));
+    return opened.ok
+      ? { ok: true, message: '已经放到对话的右侧栏，改了代码页面会自己刷新。' }
+      : { ok: false, message: `右侧栏没有打开：${opened.message}。右侧栏跟着对话走，先打开一个对话再试；也可以就在这里玩。` };
   }
   if (action === 'openProjectInAgent') {
     return openProjectInAgent(params);

@@ -75,7 +75,6 @@ export const cindyBridge = {
   capabilities: {
     pickDirectory: true,
     openInAgent: true,
-    inlinePreview: true,
     openExternalUrl: true
   },
 
@@ -93,6 +92,8 @@ export const cindyBridge = {
   runPlaytest: payload => call('playtest', payload, { timeoutMs: 300_000 }),
   runPublishPreview: payload => call('publish-preview', payload, { timeoutMs: 300_000 }),
   startPreview: dir => call('projects/preview', { dir }),
+  previewElsewhereLabel: '放到右侧栏',
+  openPreviewElsewhere: ({ dir }) => call('projects/preview-sidebar', { dir }),
 
   getMediaBlobUrl: async mediaId => base64ToBlobUrl(await call('media/read', { mediaId }).catch(() => null)),
   getCoverBlobUrl: async commit => base64ToBlobUrl(await call('cover/read', { commit }).catch(() => null)),

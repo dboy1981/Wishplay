@@ -356,18 +356,7 @@ export function mountConsole(bridge) {
         footer.append(btnDel, el('span', { className: 'spacer' }), btnDetail);
       } else {
         const btnPlay = el('button', { type: 'button', className: 'small tonal' }, '试玩');
-        btnPlay.addEventListener('click', async () => {
-          btnPlay.disabled = true;
-          notify();
-          try {
-            const res = await bridge.startPreview(item.dir);
-            toast(res.message || `试玩已打开：${res.url}`);
-          } catch (error) {
-            notify(error.message);
-          } finally {
-            btnPlay.disabled = false;
-          }
-        });
+        btnPlay.addEventListener('click', () => openPlayDialog(item));
 
         const btnCheck = el('button', { type: 'button', className: 'small secondary' }, '检查');
         btnCheck.addEventListener('click', () => {
@@ -540,18 +529,7 @@ export function mountConsole(bridge) {
     });
 
     const btnPlay = el('button', { type: 'button', className: 'small', disabled: !project.exists }, '本机试玩');
-    btnPlay.addEventListener('click', async () => {
-      btnPlay.disabled = true;
-      notify();
-      try {
-        const res = await bridge.startPreview(project.dir);
-        toast(res.message || `已打开试玩：${res.url}`);
-      } catch (error) {
-        notify(error.message);
-      } finally {
-        btnPlay.disabled = !project.exists;
-      }
-    });
+    btnPlay.addEventListener('click', () => openPlayDialog(project));
 
     const btnAgent = el('button', { type: 'button', className: 'small tonal', disabled: !project.exists },
       bridge.capabilities.openInAgent ? '交给 Agent 改' : '复制 Agent 指令');
@@ -1100,6 +1078,76 @@ export function mountConsole(bridge) {
       notify(error.message);
     }
   }
+
+  // 试玩就在当前页面的弹窗里。游戏在自己的端口上，和控制台不同源，读不到这里的口令和数据；
+  // sandbox 再拦住它把整个控制台跳走、弹新窗口和下载
+  let playing = null;
+
+  function playStatus(message = '') {
+    $('play-status').textContent = message;
+    $('play-status').hidden = !message;
+  }
+
+  async function loadPlay() {
+    const current = playing;
+    $('play-stage').replaceChildren();
+    $('btn-play-restart').disabled = true;
+    $('btn-play-elsewhere').disabled = true;
+    playStatus('正在打开…');
+    try {
+      // 每次都重新要链接：后台闲置太久会停，再要一次就会重新启动
+      const { url } = await bridge.startPreview(current.dir);
+      if (playing !== current) return; // 等的时候已经关掉，或者换了别的游戏
+      current.url = url;
+      // focus-without-user-activation：让游戏能自己选中「开始」按钮，和单独打开时一样按回车就开局
+      const frame = el('iframe', { title: `试玩：${current.title}`, allow: 'autoplay; gamepad; fullscreen; focus-without-user-activation' });
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock');
+      $('play-stage').replaceChildren(frame);
+      // 先把键盘交给游戏框，再载入游戏，不用先点一下就能玩。载入以后不能再聚焦，会把游戏自己选中的按钮清掉
+      frame.focus();
+      frame.addEventListener('load', () => {
+        if (playing === current) playStatus();
+      });
+      frame.src = url;
+      $('btn-play-elsewhere').disabled = false;
+    } catch (error) {
+      if (playing === current) playStatus(error.message);
+    } finally {
+      if (playing === current) $('btn-play-restart').disabled = false;
+    }
+  }
+
+  function openPlayDialog({ dir, title }) {
+    notify();
+    playing = { dir, title };
+    $('dialog-play-title').textContent = title;
+    $('dialog-play').showModal();
+    loadPlay();
+  }
+
+  $('btn-play-elsewhere').textContent = bridge.previewElsewhereLabel;
+  $('btn-play-restart').addEventListener('click', loadPlay);
+  $('btn-play-elsewhere').addEventListener('click', async () => {
+    const current = playing;
+    try {
+      const { ok, message } = await bridge.openPreviewElsewhere(current);
+      if (playing !== current) return;
+      if (!ok) {
+        playStatus(message);
+        return;
+      }
+      $('dialog-play').close();
+      toast(message);
+    } catch (error) {
+      if (playing === current) playStatus(error.message);
+    }
+  });
+  // 关掉就拆掉游戏页面，声音跟着停
+  $('dialog-play').addEventListener('close', () => {
+    playing = null;
+    $('play-stage').replaceChildren();
+    playStatus();
+  });
 
   function openNewDialog() {
     $('btn-pick-new-dir').hidden = !bridge.capabilities.pickDirectory;
