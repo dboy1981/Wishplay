@@ -35,6 +35,7 @@ export const httpBridge = {
   },
 
   getBootstrap: ({ refresh = false } = {}) => api(`/api/console/bootstrap${refresh ? '?refresh=1' : ''}`),
+  updateSettings: payload => api('/api/console/settings', payload),
   listProjects: () => api('/api/projects'),
   addProject: payload => api('/api/projects/add', payload),
   removeProject: id => api('/api/projects/remove', { id }),

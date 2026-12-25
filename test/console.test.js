@@ -250,4 +250,16 @@ test('安全提示词与控制器闭环：不拼入陌生人文本，支持新�
   assert.match(plan.prompt, /alice\/offline-game/);
   assert.doesNotMatch(plan.prompt, /rm -rf/); // 陌生人简介绝不拼进指令
   assert.throws(() => buildAgentPrompt({ intent: 'fork', forkId: 'bad; rm -rf /' }), /仓库名格式不对/);
+
+  // 不传 dir 时默认落入默认作品目录，同名自动递增 -2，更改默认目录后自动发现已有游戏
+  const auto1 = await controller.createProject({ template: 'puzzle', title: '月光迷宫' });
+  assert.equal(path.dirname(auto1.project.dir), path.join(home, 'games'));
+  const auto2 = await controller.createProject({ template: 'puzzle', title: '月光迷宫' });
+  assert.match(path.basename(auto2.project.dir), /^月光迷宫-2$/);
+
+  const customRoot = tempDir(t);
+  const externalGame = createGame(path.join(customRoot, 'already-there'), { template: '2d', title: '已有作品' });
+  const updated = await controller.updateSettings({ defaultRoot: customRoot });
+  assert.equal(updated.defaultRoot, customRoot);
+  assert.ok(updated.projects.some(p => p.dir === externalGame));
 });

@@ -55,6 +55,7 @@ export async function startService({ port = 0, github, home, librarySource, fetc
   }));
 
   app.get('/api/console/bootstrap', handle(c => controller.bootstrap({ refresh: c.req.query('refresh') === '1' })));
+  app.post('/api/console/settings', handle(async c => controller.updateSettings(await body(c))));
   app.get('/api/projects', handle(() => controller.listProjects()));
   app.post('/api/projects/add', handle(async c => controller.addProject(await body(c))));
   app.post('/api/projects/remove', handle(async c => controller.removeProject(await body(c))));

@@ -7,7 +7,7 @@
   },
   "tools": {
     "project_create": {
-      "description": "Create a small game that already works, then change it to match the user's idea. There is nothing to install or build. The engine, pictures and sounds are in the folder, and it plays with a keyboard or by touch, upright or sideways. It writes only to the new folder and never touches a folder that already has files in it. Read AGENTS.md in the new folder first: it says what each file does and how to change it. Run playtest after every change, and publish_check when everything is done."
+      "description": "Create a small game that already works, then change it to match the user's idea. There is nothing to install or build. The engine, pictures and sounds are in the folder, and it plays with a keyboard or by touch, upright or sideways. Omit dir to save into the user's default Wishplay folder (~/Wishplay/ by default) so it appears in the Wishplay Console automatically; when dir is given, it writes only to that new folder and never touches a non-empty folder. Read AGENTS.md first, run playtest after every change, and publish_check when done."
     },
     "preview": {
       "description": "Open the game in the right sidebar on the computer so the user can play it. The page reloads by itself when the code changes. It serves only the files that would be published, so files in node_modules or with the wrong letter case do not open. The sidebar cannot be seen on a phone: send screenshots from playtest instead."

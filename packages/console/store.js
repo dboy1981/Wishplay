@@ -41,7 +41,70 @@ function emptyStore() {
       librarySource: null,
       defaultRoot: null
     },
+    dismissedDirs: [],
     projects: []
+  };
+}
+
+export function fallbackProjectsRoot(home) {
+  if (home || process.env.WISHPLAY_HOME) return path.join(wishplayHome(home), 'games');
+  return path.join(os.homedir(), 'Wishplay');
+}
+
+export function defaultProjectsRoot(home) {
+  const configured = readStore(home).settings?.defaultRoot;
+  if (configured && path.isAbsolute(configured)) return normalizeDir(configured);
+  return fallbackProjectsRoot(home);
+}
+
+export function slugifyDirName(title, fallback = 'my-game') {
+  const cleaned = String(title ?? '')
+    .trim()
+    .replace(/[\\/:*?"<>|\p{C}]+/gu, '-')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[.-]+|[.-]+$/g, '')
+    .slice(0, 64);
+  return cleaned || fallback;
+}
+
+export function resolveNewProjectDir({ dir, title, home } = {}) {
+  if (typeof dir === 'string' && dir.trim()) {
+    if (!path.isAbsolute(dir)) throw Error('请填写新游戏目录的完整路径');
+    return normalizeDir(dir);
+  }
+  const root = defaultProjectsRoot(home);
+  const base = slugifyDirName(title);
+  let candidate = path.join(root, base);
+  for (let n = 2; n <= 99; n += 1) {
+    const stat = fs.statSync(candidate, { throwIfNoEntry: false });
+    if (!stat || (stat.isDirectory() && fs.readdirSync(candidate).length === 0)) return candidate;
+    candidate = path.join(root, `${base}-${n}`);
+  }
+  return path.join(root, `${base}-${Date.now()}`);
+}
+
+export function updateSettings(patch = {}, home) {
+  const store = readStore(home);
+  if (Object.hasOwn(patch, 'defaultRoot')) {
+    const val = patch.defaultRoot;
+    if (val === null || val === '') {
+      store.settings.defaultRoot = null;
+    } else if (typeof val === 'string' && path.isAbsolute(val.trim())) {
+      store.settings.defaultRoot = normalizeDir(val.trim());
+    } else {
+      throw Error('默认作品目录必须填写完整路径');
+    }
+  }
+  if (Object.hasOwn(patch, 'librarySource')) {
+    const val = patch.librarySource;
+    store.settings.librarySource = typeof val === 'string' && val.trim() ? val.trim() : null;
+  }
+  writeStore(store, home);
+  return {
+    settings: store.settings,
+    defaultRoot: defaultProjectsRoot(home),
+    store
   };
 }
 
@@ -77,12 +140,16 @@ export function readStore(home) {
       seen.add(key);
       projects.push(clean);
     }
+    const dismissedDirs = Array.isArray(raw.dismissedDirs)
+      ? [...new Set(raw.dismissedDirs.filter(d => typeof d === 'string' && path.isAbsolute(d)).map(normalizeDir))]
+      : [];
     return {
       schema: STORE_SCHEMA,
       settings: {
         librarySource: typeof raw.settings?.librarySource === 'string' ? raw.settings.librarySource : null,
-        defaultRoot: typeof raw.settings?.defaultRoot === 'string' ? raw.settings.defaultRoot : null
+        defaultRoot: typeof raw.settings?.defaultRoot === 'string' && path.isAbsolute(raw.settings.defaultRoot) ? normalizeDir(raw.settings.defaultRoot) : null
       },
+      dismissedDirs,
       projects
     };
   } catch {
@@ -125,14 +192,21 @@ export function upsertProject(patch, home) {
   };
   if (index >= 0) store.projects[index] = next;
   else store.projects.unshift(next);
+  store.dismissedDirs = (store.dismissedDirs ?? []).filter(d => dirKey(d) !== key);
   writeStore(store, home);
   return { project: next, created: !existing, store };
 }
 
 export function removeProject(id, home) {
   const store = readStore(home);
+  const target = store.projects.find(item => item.id === id);
   const before = store.projects.length;
   store.projects = store.projects.filter(item => item.id !== id);
+  if (target) {
+    const key = dirKey(target.dir);
+    const exists = (store.dismissedDirs ?? []).some(d => dirKey(d) === key);
+    if (!exists) store.dismissedDirs = [...(store.dismissedDirs ?? []), target.dir];
+  }
   if (store.projects.length !== before) writeStore(store, home);
   return { removed: before - store.projects.length, store };
 }

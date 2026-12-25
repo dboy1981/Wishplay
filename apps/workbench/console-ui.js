@@ -73,6 +73,8 @@ export function mountConsole(bridge) {
     libraryMeta: null,
     templates: [],
     upstreams: [],
+    defaultRoot: '',
+    settings: {},
     selected: null,
     drawerTab: 'overview',
     lastReportByDir: new Map(),
@@ -235,6 +237,16 @@ export function mountConsole(bridge) {
   }
 
   function renderProjects() {
+    const metaBar = $('projects-meta');
+    if (metaBar && state.defaultRoot) {
+      const changeBtn = el('button', { type: 'button', className: 'small ghost' }, '更改目录');
+      changeBtn.addEventListener('click', () => openSettingsDialog());
+      metaBar.replaceChildren(
+        el('span', { title: state.defaultRoot }, `默认作品目录：${state.defaultRoot}`),
+        changeBtn
+      );
+    }
+
     const banner = $('missing-banner');
     const missingCount = state.projects.filter(p => !p.exists).length;
     if (missingCount > 0) {
@@ -918,10 +930,15 @@ export function mountConsole(bridge) {
       })
     ) : null;
 
+    const repoName = item.id.split('/')[1] ?? 'game';
+    const defaultForkPath = state.defaultRoot
+      ? `${state.defaultRoot.replace(/[\\/]+$/, '')}${state.defaultRoot.includes('\\') ? '\\' : '/'}${repoName}`
+      : '';
     const forkInput = el('input', {
       id: 'fork-dir-input',
       required: true,
-      placeholder: `/Users/you/games/${item.id.split('/')[1] ?? 'game'}`,
+      value: defaultForkPath,
+      placeholder: defaultForkPath || `/Users/you/Wishplay/${repoName}`,
       autocomplete: 'off',
       spellcheck: false
     });
@@ -1068,6 +1085,8 @@ export function mountConsole(bridge) {
       $('version').textContent = `v${data.version}`;
       state.upstreams = data.upstreams ?? [];
       state.templates = data.templates ?? [];
+      state.defaultRoot = data.defaultRoot ?? '';
+      state.settings = data.settings ?? {};
       state.projects = data.projects ?? [];
       state.library = data.library?.items ?? [];
       state.libraryMeta = data.library?.meta ?? null;
@@ -1084,12 +1103,19 @@ export function mountConsole(bridge) {
 
   function openNewDialog() {
     $('btn-pick-new-dir').hidden = !bridge.capabilities.pickDirectory;
+    $('new-dir').placeholder = state.defaultRoot ? `留空保存到 ${state.defaultRoot}/<游戏名>` : '留空保存到默认作品目录';
     $('dialog-new').showModal();
   }
 
   function openAddDialog() {
     $('pick-add-wrap').hidden = !bridge.capabilities.pickDirectory;
     $('dialog-add').showModal();
+  }
+
+  function openSettingsDialog() {
+    $('pick-root-wrap').hidden = !bridge.capabilities.pickDirectory;
+    $('settings-root').value = state.settings?.defaultRoot ?? state.defaultRoot ?? '';
+    $('dialog-settings').showModal();
   }
 
   $('tab-projects').addEventListener('click', () => switchTab('projects'));
@@ -1154,14 +1180,56 @@ export function mountConsole(bridge) {
     if (picked?.ok && picked.path) $('add-dir').value = picked.path;
   });
 
+  $('btn-pick-root').addEventListener('click', async () => {
+    const picked = await bridge.pickDirectory('选择默认作品目录');
+    if (picked?.ok && picked.path) $('settings-root').value = picked.path;
+  });
+
+  $('btn-reset-root').addEventListener('click', async () => {
+    notify();
+    try {
+      const res = await bridge.updateSettings({ defaultRoot: null });
+      state.settings = res.settings;
+      state.defaultRoot = res.defaultRoot;
+      state.projects = res.projects;
+      $('dialog-settings').close();
+      renderAll();
+      toast(`已恢复默认作品目录：${res.defaultRoot}`);
+    } catch (error) {
+      notify(error.message);
+    }
+  });
+
+  $('form-settings').addEventListener('submit', async e => {
+    e.preventDefault();
+    const submitBtn = e.submitter;
+    submitBtn.disabled = true;
+    notify();
+    try {
+      const raw = $('settings-root').value.trim();
+      const res = await bridge.updateSettings({ defaultRoot: raw || null });
+      state.settings = res.settings;
+      state.defaultRoot = res.defaultRoot;
+      state.projects = res.projects;
+      $('dialog-settings').close();
+      renderAll();
+      toast(`默认作品目录已设为：${res.defaultRoot}`);
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
   $('form-new-game').addEventListener('submit', async e => {
     e.preventDefault();
     const submitBtn = e.submitter;
     submitBtn.disabled = true;
     notify();
     try {
+      const dirVal = $('new-dir').value.trim();
       const res = await bridge.createProject({
-        dir: $('new-dir').value.trim(),
+        ...(dirVal ? { dir: dirVal } : {}),
         template: $('new-template').value,
         title: $('new-title').value.trim(),
         author: $('new-author').value.trim() || undefined

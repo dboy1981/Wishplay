@@ -73,7 +73,7 @@ async function runCindy(t, env, preview) {
 test('Cindy 插件：五个工具都能用，文字和画面都交回去', { timeout: 180_000 }, async t => {
   const hub = fakeGitHub(t);
   const opened = [];
-  const call = await runCindy(t, await hub.env(t), async request => {
+  const call = await runCindy(t, { ...(await hub.env(t)), WISHPLAY_HOME: tempDir(t) }, async request => {
     opened.push(request);
     return { ok: opened.length === 1, message: '太快了' };
   });
@@ -84,6 +84,11 @@ test('Cindy 插件：五个工具都能用，文字和画面都交回去', { tim
   assert.equal(made.ok, true, made.message);
   const game = path.join(workdir, 'game');
   assert.match(fs.readFileSync(path.join(game, 'AGENTS.md'), 'utf8'), /《云上灯塔》/);
+
+  // 不传 dir 时自动保存到默认作品目录（由 WISHPLAY_HOME 隔离到测试临时目录）
+  const autoMade = await call('project_create', { template: '2d', title: '默认目录测试' }, { workdir });
+  assert.equal(autoMade.ok, true, autoMade.message);
+  assert.match(autoMade.result.text, /默认目录测试/);
 
   const { result: { url, text } } = await call('preview', { dir: game }, { workdir });
   assert.match(await (await fetch(url)).text(), /<title>云上灯塔<\/title>/);

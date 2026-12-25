@@ -22,7 +22,7 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 
 ## 2. 建好，读说明
 
-1. 用 `project_create` 建在一个新目录里。不知道作者的 GitHub 用户名就空着，不要猜。
+1. 用 `project_create` 建在一个新目录里；用户没指定位置时可不传 `dir`，默认保存到用户的如意作品目录（默认 `~/Wishplay/`），方便在控制台统一查看。不知道作者的 GitHub 用户名就空着，不要猜。
 2. 读新目录里的 `AGENTS.md`。每个文件管什么、常见的改法、引擎新旧版本的差别都在里面，以它为准。
 3. 想参考现成的游戏，用 `library_search`。用别人的代码和素材前，核对许可证。
 

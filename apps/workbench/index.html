@@ -44,6 +44,7 @@
             </div>
             <button id="btn-refresh-projects" class="small secondary" type="button">刷新</button>
           </div>
+          <div id="projects-meta" class="meta-bar"></div>
           <div id="missing-banner" hidden></div>
           <div id="projects-container"></div>
         </section>
@@ -97,9 +98,9 @@
         <input id="new-title" required placeholder="例如：星夜灯塔">
       </div>
       <div class="field">
-        <label for="new-dir">保存目录的完整路径（新目录）</label>
+        <label for="new-dir">保存目录（可选，留空保存到默认作品目录）</label>
         <div class="row">
-          <input id="new-dir" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/Users/you/games/my-game">
+          <input id="new-dir" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空自动保存到默认作品目录">
           <button id="btn-pick-new-dir" type="button" class="small secondary" hidden>选父目录</button>
         </div>
       </div>
@@ -134,6 +135,27 @@
       <div class="row">
         <button type="submit">导入到我的作品</button>
         <button type="button" class="secondary" data-close-dialog>取消</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dialog-settings" aria-labelledby="dialog-settings-title">
+    <div class="dialog-head">
+      <h2 id="dialog-settings-title">默认作品目录</h2>
+      <button type="button" class="small ghost" data-close-dialog>关闭</button>
+    </div>
+    <p class="dialog-hint">通过插件或控制台新建游戏时，未指定路径会默认保存到这里，并自动出现在「我的作品」中。</p>
+    <form id="form-settings">
+      <div id="pick-root-wrap" class="mb-sm" hidden>
+        <button id="btn-pick-root" type="button" class="tonal full">选择默认作品文件夹…</button>
+      </div>
+      <div class="field">
+        <label for="settings-root">默认作品目录的完整路径（留空恢复为 ~/Wishplay）</label>
+        <input id="settings-root" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="~/Wishplay">
+      </div>
+      <div class="row">
+        <button type="submit">保存设置</button>
+        <button id="btn-reset-root" type="button" class="secondary">恢复默认</button>
+        <button type="button" class="ghost" data-close-dialog>取消</button>
       </div>
     </form>
   </dialog>

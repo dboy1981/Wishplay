@@ -80,6 +80,7 @@ export const cindyBridge = {
   },
 
   getBootstrap: ({ refresh = false } = {}) => call('bootstrap', { refresh }),
+  updateSettings: payload => call('settings/update', payload),
   listProjects: () => call('projects/list'),
   addProject: payload => call('projects/add', payload),
   removeProject: id => call('projects/remove', { id }),

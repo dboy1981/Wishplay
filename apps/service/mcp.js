@@ -9,7 +9,7 @@ import { makeSound, presetNames } from '../../packages/assets/sound.js';
 import { describeSpriteInspect, inspectSprite, makeSprite } from '../../packages/assets/sprite.js';
 import { checkGame, describeReport } from '../../packages/checks/index.js';
 import { createConsoleController } from '../../packages/console/index.js';
-import { safeTouchProject } from '../../packages/console/store.js';
+import { defaultProjectsRoot, resolveNewProjectDir, safeTouchProject } from '../../packages/console/store.js';
 import { playtestFormat } from '../../packages/formats/index.js';
 import { createGame, previewGame, templates } from '../../packages/projects/index.js';
 import { describePlaytest, playtest } from '../../packages/projects/playtest.js';
@@ -55,16 +55,17 @@ function createServer(pictures) {
 
   server.registerTool('project_create', {
     title: '用模板新建游戏',
-    description: '新建一个能直接玩的小游戏，再照着用户的想法改。不用安装和构建，引擎、图片、声音都在目录里，键盘和触屏都能玩，手机横着竖着拿都行。只往指定的新目录里写，目录里已经有东西就不动它。建好以后先读目录里的 AGENTS.md，里面写了每个文件管什么、怎么改。每改好一处就用 playtest 看效果，全部改完用 publish_check 检查。',
+    description: '新建一个能直接玩的小游戏，再照着用户的想法改。不用安装和构建，引擎、图片、声音都在目录里，键盘和触屏都能玩，手机横着竖着拿都行。用户没指定存放位置时可以不传 dir，默认保存到用户的如意作品目录（默认 ~/Wishplay/）并在控制台里展示；传了 dir 就只往指定的新目录写，已有东西就不动它。建好以后先读目录里的 AGENTS.md，每改好一处就用 playtest 看效果，全部改完用 publish_check 检查。',
     inputSchema: z.object({
-      dir: fullPath.describe('新游戏放在哪里，写完整路径。没有这个目录会自动建'),
+      dir: fullPath.optional().describe('可选，新游戏放在哪里，写完整路径；不传则默认保存到用户的如意作品目录（默认 ~/Wishplay/<游戏名>）'),
       template: z.enum(Object.keys(templates)).describe(`从哪个小游戏改起。${Object.entries(templates).map(([id, about]) => `${id}：${about}`).join('；')}`),
       title: z.string().describe('游戏的名字'),
       author: z.string().optional().describe('作者的 GitHub 用户名，写进许可证和游戏名片。不知道就不写，发布前再补，不要猜')
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   }, ({ dir, ...options }) => {
-    const createdDir = createGame(dir, options);
+    const targetDir = resolveNewProjectDir({ dir, title: options.title });
+    const createdDir = createGame(targetDir, options);
     safeTouchProject({
       dir: createdDir,
       addedBy: 'create',
@@ -282,7 +283,8 @@ function createServer(pictures) {
   }, async ({ query, device, onlineOnly, limit, source, forkId, dir }) => {
     const { games, blockedIds } = await loadLibrary({ ...(source && { source }) });
     const found = searchLibrary(games, { query: query ?? (forkId ?? ''), device, onlineOnly, limit });
-    const forkPlan = forkId ? prepareFork(games, { id: forkId, dir, blockedIds }) : null;
+    const forkDir = dir || (forkId ? path.join(defaultProjectsRoot(), forkId.split('/')[1] || 'game') : undefined);
+    const forkPlan = forkId ? prepareFork(games, { id: forkId, dir: forkDir, blockedIds }) : null;
     return { content: [{ type: 'text', text: describeSearch(found, forkPlan) }] };
   });
 
@@ -294,6 +296,7 @@ export function createConsoleRpc(options = {}) {
   const controller = createConsoleController(options);
   const handlers = {
     'wishplay/console/bootstrap': params => controller.bootstrap(params),
+    'wishplay/console/settings/update': params => controller.updateSettings(params),
     'wishplay/console/projects/list': () => controller.listProjects(),
     'wishplay/console/projects/add': params => controller.addProject(params),
     'wishplay/console/projects/remove': params => controller.removeProject(params),

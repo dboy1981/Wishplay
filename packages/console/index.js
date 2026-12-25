@@ -13,7 +13,17 @@ import { readUpstreams, versionLabel } from '../upstreams/index.js';
 import { getCachedCover, getCachedLibrary } from './cache.js';
 import { inspectProjectDir, scanGameDirectories } from './inspect.js';
 import { reconcileAll } from './reconcile.js';
-import { bindProjectRepo, pruneMissingProjects, readStore, removeProject, upsertProject } from './store.js';
+import {
+  bindProjectRepo,
+  defaultProjectsRoot,
+  dirKey,
+  pruneMissingProjects,
+  readStore,
+  removeProject,
+  resolveNewProjectDir,
+  updateSettings,
+  upsertProject
+} from './store.js';
 
 function safeUpstreams() {
   try {
@@ -64,8 +74,27 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
     return saved || defaultIndexUrl;
   }
 
+  function syncDefaultRootProjects(store) {
+    const root = defaultProjectsRoot(home);
+    if (!fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return store;
+    const known = new Set(store.projects.map(p => dirKey(p.dir)));
+    const dismissed = new Set((store.dismissedDirs ?? []).map(dirKey));
+    let current = store;
+    try {
+      for (const foundDir of scanGameDirectories(root, { maxDepth: 2, maxResults: 50 })) {
+        const key = dirKey(foundDir);
+        if (known.has(key) || dismissed.has(key)) continue;
+        known.add(key);
+        current = upsertProject({ dir: foundDir, addedBy: 'scan' }, home).store;
+      }
+    } catch {
+      // 忽略默认目录不可读的情况
+    }
+    return current;
+  }
+
   async function loadSnapshot({ refresh = false } = {}) {
-    const store = readStore(home);
+    const store = syncDefaultRootProjects(readStore(home));
     const lib = await getCachedLibrary({ home, source: effectiveLibrarySource(), refresh, fetch });
     lastLibraryGames = lib.games;
     const inspections = new Map();
@@ -79,7 +108,15 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
       inspections,
       libraryGames: lib.games
     });
-    return { store, projects, library, libraryMeta: lib.meta, blockedIds: lib.blockedIds, rawGames: lib.games };
+    return {
+      store,
+      defaultRoot: defaultProjectsRoot(home),
+      projects,
+      library,
+      libraryMeta: lib.meta,
+      blockedIds: lib.blockedIds,
+      rawGames: lib.games
+    };
   }
 
   return {
@@ -117,6 +154,7 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
         upstreams: safeUpstreams(),
         templates: Object.entries(templates).map(([id, description]) => ({ id, description })),
         settings: snap.store.settings,
+        defaultRoot: snap.defaultRoot,
         projects: snap.projects,
         library: {
           items: snap.library,
@@ -124,6 +162,12 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
           meta: snap.libraryMeta
         }
       };
+    },
+
+    async updateSettings(patch = {}) {
+      const { settings, defaultRoot } = updateSettings(patch, home);
+      const snap = await loadSnapshot({ refresh: false });
+      return { settings, defaultRoot, projects: snap.projects };
     },
 
     async listProjects() {
@@ -196,9 +240,9 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
     },
 
     async createProject({ dir, template = '2d', title, author } = {}) {
-      if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw Error('请填写新游戏目录的完整路径');
       if (typeof title !== 'string' || !title.trim()) throw Error('请填写游戏标题');
-      const createdDir = createGame(dir, {
+      const targetDir = resolveNewProjectDir({ dir, title: title.trim(), home });
+      const createdDir = createGame(targetDir, {
         template,
         title: title.trim(),
         ...(author?.trim() ? { author: author.trim() } : {})
