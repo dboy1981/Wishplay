@@ -6,7 +6,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { makeContactSheet } from '../assets/sprite.js';
 import { playProblems, tidy } from '../checks/index.js';
-import { atMost, withGame } from '../checks/play.js';
+import { atMost, longStall, withGame } from '../checks/play.js';
 import { playtestProblems } from '../formats/index.js';
 import { findGame } from './index.js';
 
@@ -326,12 +326,19 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots, layoutIssues };
   });
   let played = await playOnce();
-  // 一打开就没有反应，可能是浏览器自己卡住了，换个新的再试一次
-  if (!played.opened && !played.shots.length && clock.left() > 0) played = await playOnce();
+  let { stalled } = played;
+  // 一打开就没有反应，可能是浏览器自己卡住了；这个程序停住过，没做到的也不能怪游戏。换个新的浏览器再玩一遍
+  const isDead = !played.opened && !played.shots.length;
+  const isCutShort = played.problem && stalled > longStall;
+  if ((isDead || isCutShort) && clock.left() > 0) {
+    tell('  换个新的浏览器，从头再玩一遍');
+    played = await playOnce();
+    stalled = Math.max(stalled, played.stalled);
+  }
   const { done, problem, printed, earlier, returned, state, shots, external, layoutIssues = [] } = played;
   const problems = [...tidy(problem ? [problem] : []), ...playProblems(files, played)];
   const lines = [...earlier ? [`前面还有 ${earlier} 行，没有列出来`] : [], ...tidy(printed, 300, mostLines)];
-  return { name, screen, steps: steps.length, done, ok: !problems.length, problems, layout: tidy(layoutIssues, 300, mostLines), external, returned, console: lines, state, shots };
+  return { name, screen, steps: steps.length, done, ok: !problems.length, problems, ...problem && stalled > longStall && { stalled: Math.round(stalled) }, layout: tidy(layoutIssues, 300, mostLines), external, returned, console: lines, state, shots };
 }
 
 // 步骤写在文件里。没有另外指定，就是游戏目录里的 tests/playtest.json；也没有这个文件，就在电脑和手机上各打开看一眼
@@ -398,9 +405,10 @@ const shorten = (key, value) => Array.isArray(value) && value.length > 5 ? [...v
 export function describePlaytest({ ok, shotsDir, sheet, runs }) {
   const shots = runs.flatMap(({ shots }) => shots);
   return [
-    ...runs.flatMap(({ name, screen, steps, done, ok, problems, layout = [], external, returned, console, state }) => [
+    ...runs.flatMap(({ name, screen, steps, done, ok, problems, stalled, layout = [], external, returned, console, state }) => [
       `${ok ? '✓' : '✗'} ${name}（${screens[screen].label}）：${!steps ? '没有写步骤，只打开看了一眼' : done === steps ? `${steps} 步都做完了` : `做完 ${done} 步，一共 ${steps} 步`}`,
       ...problems.map(problem => `    ${problem}`),
+      ...stalled ? [`    这台电脑中途停住了 ${stalled} 秒，可能不是游戏的问题`] : [],
       ...layout.map(issue => `    布局提醒 ${issue}`),
       ...external.map(host => `    想访问 ${host}，试玩时不联网，已经拦下`),
       ...tidy(returned.map(({ step, value }) => `第 ${step} 步带回来的值：${JSON.stringify(value)}`), 2_000, mostLines).map(line => `    ${line}`),

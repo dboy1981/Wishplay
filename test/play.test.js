@@ -9,13 +9,26 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { checkGame, checkPackage } from '../packages/checks/index.js';
 import { offline, playGame } from '../packages/checks/play.js';
-import { copyGame, tempDir } from './helpers.js';
+import { copyGame, stall, tempDir } from './helpers.js';
 
 // 好样本后面接上一段脚本，得到要试的游戏
 function gameWith(t, script, edit) {
   const dir = copyGame(t, edit);
   fs.appendFileSync(path.join(dir, 'game.js'), script);
   return dir;
+}
+
+// 每打开一次，换下一个页面。用英文，因为有的 Linux 没有中文字体，只写中文会是一片白
+function inTurn(t, ...pages) {
+  const dir = tempDir(t);
+  const paths = pages.map((html, index) => {
+    const file = path.join(dir, `${index}.html`);
+    fs.writeFileSync(file, html);
+    return file;
+  });
+  const files = new Map([['index.html', '']]);
+  files.get = () => paths.shift();
+  return files;
 }
 
 const checked = async dir => Object.fromEntries((await checkGame(dir)).results.map(({ id, status, problems }) => [id, { status, problems }]));
@@ -26,18 +39,23 @@ test('浏览器退出以后，留下的子进程还占着输出管道，也不�
   await once(spawn(process.execPath, ['-e', leave, '--', offline]), 'close'); // Playwright 等的也是这个事件
 });
 
+test('这个程序停住过，没看全就换个新的浏览器再看一遍', async t => {
+  const files = inTurn(t, "<h1>Half read</h1><script>window['wishplay.notes'].drawn = 1;</script>", '<h1>A normal game</h1>'); // 第一个页面上的字读不出来
+  const { get } = files;
+  let seconds = 2.5; // 只在第一次停住
+  files.get = () => {
+    stall(seconds);
+    seconds = 0;
+    return get();
+  };
+  const { texts } = await playGame(files, 'index.html');
+  assert.match(texts[0].join(), /A normal game/);
+});
+
 // 同时跑 3 条，慢的排在前面。一起打开太多浏览器，容易遇到没有反应的
 describe('要运行游戏的检查', { concurrency: 3 }, () => {
   test('一打开就没有反应时，换个新的浏览器再试一次', async t => {
-    const dir = tempDir(t);
-    // 用英文，因为有的 Linux 没有中文字体，只写中文会是一片白
-    const pages = ['<script>while (true);</script>', '<h1>A normal game</h1>'].map((html, index) => {
-      fs.writeFileSync(path.join(dir, `${index}.html`), html);
-      return path.join(dir, `${index}.html`);
-    });
-    const files = new Map([['index.html', '']]);
-    files.get = () => pages.shift(); // 第一次给卡死的页面，第二次给正常的
-    const { picture, texts } = await playGame(files, 'index.html');
+    const { picture, texts } = await playGame(inTurn(t, '<script>while (true);</script>', '<h1>A normal game</h1>'), 'index.html');
     assert.equal(picture, true);
     assert.match(texts[0].join(), /A normal game/);
   });

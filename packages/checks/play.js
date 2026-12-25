@@ -77,6 +77,27 @@ async function serveGame(files) {
 // 陌生代码可能让页面卡死，所以每一步都有时限，到时间返回 null
 export const atMost = (ms, work) => Promise.race([work, sleep(ms, null, { ref: false })]);
 
+// 电脑忙不过来的时候，这个程序会停住一阵子，游戏却可能照常在走。醒来时该按的还没按，时限已经到了，那不是游戏的问题。
+// longest() 是到现在为止最久的一次停了几秒
+function watchStalls() {
+  let last = performance.now();
+  let most = 0;
+  const check = () => {
+    const now = performance.now();
+    most = Math.max(most, now - last);
+    last = now;
+  };
+  const timer = setInterval(check, 200);
+  return {
+    longest() {
+      check();
+      return most / 1_000;
+    },
+    stop: () => clearInterval(timer)
+  };
+}
+export const longStall = 2; // 停住这么多秒，就可能误了事
+
 // page 用来打开游戏，只能通过代理联网。judge 是另一个空白页面，用来看截图
 async function openPages(browser, proxy, screen) {
   const judge = await browser.newPage();
@@ -216,9 +237,10 @@ function whereIn(stack, home) {
 }
 
 // 准备好断网的浏览器，交给 play 去玩，玩完全部关掉。play 里先用 open 打开游戏，拿到画面的位置和等了多久，10 秒没出画面时位置是 null。
-// 除了 play 的结果，还带回报错和请求。screen 是 Playwright 的屏幕设置
+// 除了 play 的结果，还带回报错、请求，和这个程序最久停住了几秒。screen 是 Playwright 的屏幕设置
 export async function withGame(files, entry, screen, play) {
   const site = await serveGame(files);
+  const stalls = watchStalls();
   try {
     const { browser, ...pages } = await openBrowser(browser => openPages(browser, site.origin, screen));
     try {
@@ -236,11 +258,12 @@ export async function withGame(files, entry, screen, play) {
         return { stage, waited: performance.now() - started };
       }
       const played = await play({ ...pages, open, errors });
-      return { ...played, errors: [...errors], ...site.seen() };
+      return { ...played, errors: [...errors], stalled: stalls.longest(), ...site.seen() };
     } finally {
       await browser.close();
     }
   } finally {
+    stalls.stop();
     site.close();
   }
 }
@@ -273,6 +296,9 @@ async function playOnce(files, entry, cover) {
 // cover 为 true 时多玩几秒，截一张封面
 export async function playGame(files, entry, { cover = false } = {}) {
   const played = await playOnce(files, entry, cover);
-  // 页面从头到尾没有反应，可能是游戏卡死，也可能是浏览器自己卡住了。换个新的再试一次，还这样就是游戏的问题
-  return played.picture || played.texts[0] !== null ? played : playOnce(files, entry, cover);
+  // 页面从头到尾没有反应，可能是游戏卡死，也可能是浏览器自己卡住了；这个程序停住过，没看全也不能怪游戏。
+  // 换个新的再试一次，还这样就是游戏的问题
+  const isDead = !played.picture && played.texts[0] === null;
+  const isCutShort = played.stalled > longStall && (!played.traits || played.texts.includes(null));
+  return isDead || isCutShort ? playOnce(files, entry, cover) : played;
 }

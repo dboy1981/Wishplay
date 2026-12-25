@@ -41,6 +41,9 @@ export function tempDir(t) {
   return dir;
 }
 
+// 让这个程序停住几秒，浏览器里的游戏照常在走。电脑忙不过来的时候就是这样。会连累同时在跑的测试，要单独跑
+export const stall = seconds => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1_000);
+
 // 复制一份好样本，按需要改 game.json
 export function copyGame(t, edit) {
   const dir = path.join(tempDir(t), 'game');

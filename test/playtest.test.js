@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { playtestProblems } from '../packages/formats/index.js';
 import { describePlaytest, playtest } from '../packages/projects/playtest.js';
-import { change, copyGame, goodGame, tempDir } from './helpers.js';
+import { change, copyGame, goodGame, stall, tempDir } from './helpers.js';
 
 // 把收到的按键和触摸都记下来的游戏，从 __GAME__.state() 里读得到
 function recorder(t, script = '') {
@@ -51,6 +51,23 @@ test('试玩步骤的格式：写错时说得出是哪一步', () => {
     [p => { p.runs[0].steps[0].seconds = 601; }, /^runs\.0\.steps\.0\.seconds：.*0 到 600/],
     [p => { p.runs[0].steps[1].drag = ['1,2']; }, /^runs\.0\.steps\.1\.drag：按住拖动/]
   ]) assert.match(playtestProblems(change(plan, edit)).join('\n'), expected);
+});
+
+test('这个程序停住过，没做到的不怪游戏：换个新的浏览器再玩一遍，还不行就说明白', async t => {
+  // 按下去以后门只开 2.5 秒，停住 3 秒就错过了
+  const dir = recorder(t, `const { state } = window.__GAME__;
+    let shut = 0;
+    addEventListener('keydown', () => { shut = performance.now() + 2500; });
+    window.__GAME__.state = () => ({ ...state(), open: performance.now() < shut });`);
+  for (const [times, expected] of [
+    [1, /^✓ 试玩（电脑）：2 步都做完了\n(?![^]*停住)/],
+    [2, /^✗ 试玩（电脑）：做完 1 步，一共 2 步\n {4}第 2 步没有做到：等了 0\.5 秒，没有等到 state\.open\n {4}这台电脑中途停住了 3 秒，可能不是游戏的问题\n/]
+  ]) {
+    let left = times;
+    const tell = line => { if (line.includes('做完第 1 步') && left-- > 0) stall(3); };
+    const report = await playtest(dir, { steps: [{ press: 'Space', seconds: 0 }, { until: 'state.open', seconds: 0.5 }], out: tempDir(t), tell });
+    assert.match(describePlaytest(report), expected);
+  }
 });
 
 // 同时跑 3 条，慢的排在前面
