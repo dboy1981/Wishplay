@@ -26,7 +26,7 @@
         { "turn": true },
         { "tap": "#start button", "until": "state.phase === 'playing'" },
         { "drag": ["200,400", "240,400"], "until": "state.steps > 0", "seconds": 5 },
-        { "tap": "[data-do=\"again\"]", "until": "state.steps === 0", "seconds": 5 },
+        { "tap": "#tools [data-do=again]", "until": "state.steps === 0", "seconds": 5 },
         { "run": "const bot = await import('./tests/bot.js'); await bot.play({ by: 'swipe', to: 2 })", "seconds": 30, "shot": "过了两关" },
         { "tap": "#won [data-do=\"levels\"]", "seconds": 0.5, "shot": "选关" },
         { "tap": "#levels [data-level=\"2\"]", "until": "state.level === 3 && state.phase === 'playing'" },

@@ -31,7 +31,7 @@ const toolNames = [
 const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-test-')), 'plugins');
 const cindyDir = path.join(out, 'cindy');
 before(() => execFileSync(process.execPath, [path.join(root, 'distribution', 'build-plugins.mjs'), out], { stdio: ['ignore', 'ignore', 'inherit'] }));
-after(() => fs.rmSync(path.dirname(out), { recursive: true, force: true, maxRetries: 3 }));
+after(() => fs.rmSync(path.dirname(out), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 async function connect(t, transport) {
   const client = new Client({ name: 'wishplay-test', version: '1.0.0' });
@@ -211,8 +211,9 @@ test('Claude Code 和 Codex 插件：照两家的清单都能启动，技能和�
   const { command, args } = claude.mcpServers.wishplay;
   const { cwd, tool_timeout_sec: seconds, ...codexServer } = read(source, codex.mcpServers).mcpServers.wishplay;
   assert.ok(seconds > 600);
+  const project = fs.mkdtempSync(path.join(path.dirname(out), 'project-')); // 程序都关了以后，和插件一起删
   for (const server of [
-    { command, args: args.map(arg => arg.replace('${CLAUDE_PLUGIN_ROOT}', dir)), cwd: tempDir(t) },
+    { command, args: args.map(arg => arg.replace('${CLAUDE_PLUGIN_ROOT}', dir)), cwd: project },
     { command: codexServer.command, args: codexServer.args, cwd: path.join(dir, cwd) }
   ]) {
     const client = await connect(t, new StdioClientTransport(server));

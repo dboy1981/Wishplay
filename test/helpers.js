@@ -34,9 +34,10 @@ export function change(value, edit) {
   return copy;
 }
 
+// 测试跑完就删。后台程序不要从这里启动：收尾是先登记的先做，程序还没关就来删，Windows 不让删，后面的收尾也不做了
 export function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-test-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return dir;
 }
 
