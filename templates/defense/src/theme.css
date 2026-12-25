@@ -55,7 +55,7 @@ kbd { display: none; font: 700 11px/1 system-ui, sans-serif; }
   20%, 60% { transform: translateX(-4px); }
   40%, 80% { transform: translateX(4px); }
 }
-#say { top: calc(var(--top) + 52px); max-width: min(92vw, 420px); padding: 5px 14px; }
+#say { top: calc(var(--top) + 64px); max-width: min(92vw, 420px); padding: 5px 14px; }
 
 /* 下面一排：预告、摆塔、升级，三样轮流出现。字多了往上长高 */
 #bar { position: absolute; left: var(--left); right: calc(var(--right) + 74px); bottom: var(--bottom); }
@@ -159,8 +159,8 @@ h1 {
 [data-shape="wide"] #call { min-height: 82px; }
 [data-shape="wide"] #manage { grid-template: 1fr 44px 44px / 1fr; min-height: 0; }
 [data-shape="wide"] #manage p { align-content: center; }
-/* 提示排在上面那排数字的右边 */
-[data-shape="wide"] #say { top: var(--top); left: calc(50% + 105px); max-width: calc(100% - 350px); padding: 4px 12px; font-size: 14px; }
+/* 提示排在上面那排数字下面，窄屏横着拿时不要压住几点了 */
+[data-shape="wide"] #say { top: calc(var(--top) + 40px); left: 50%; max-width: min(88vw, 420px); padding: 4px 12px; font-size: 14px; }
 /* 开始画面：标题小一点，让出中间的画面 */
 [data-shape="wide"] #start { padding-block: 5vh; }
 

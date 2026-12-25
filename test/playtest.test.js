@@ -268,8 +268,11 @@ describe('自动试玩', { concurrency: 3 }, () => {
     const issues = report.runs[0].layout.join('\n');
     assert.match(issues, /出界 #c\(出界按钮\)/);
     assert.match(issues, /重叠 #a\(按钮甲\) × #b\(按钮乙\)/);
-    assert.match(issues, /有一行只剩标点 p\(推动铜镜照到昙花上。\)/);
-    assert.doesNotMatch(issues, /标点 p\(推动铜镜，/);
+    // Safari 才会在标点后面换行，把句号单独挤到下一行。Linux 没有中文字体，Chrome 测不出来
+    if (process.platform === 'darwin') {
+      assert.match(issues, /有一行只剩标点 p\(推动铜镜照到昙花上。\)/);
+      assert.doesNotMatch(issues, /标点 p\(推动铜镜，/);
+    }
     assert.ok(report.sheet && fs.existsSync(report.sheet));
     const { width, height } = jpegSize(report.sheet);
     // 横的 568×320 夹在两张竖的 320×568 中间，正好排成一行，每张上面有一条 26 高的标题，四周隔开 10。截图的宽有时会差一两个像素

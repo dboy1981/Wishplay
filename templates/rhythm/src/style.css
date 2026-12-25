@@ -26,6 +26,7 @@ body {
 
 /* 摇杆的层级很高，关在画面这一层里，免得盖住按钮 */
 #game { position: absolute; inset: 0; background: var(--back); isolation: isolate; }
+#hud, #say, #bar, #side, #tools, dialog { z-index: 1; } /* 数字、提示和按钮叠在画面上面，点得到 */
 #game canvas { display: block; }
 #game .nipple { pointer-events: none; } /* 摇杆只是个样子，手指碰到的始终是画面 */
 #game .back { border: 2px solid rgb(255 255 255 / .45); }
