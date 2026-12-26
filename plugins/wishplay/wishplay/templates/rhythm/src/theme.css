@@ -1,0 +1,139 @@
+/* 这个游戏的颜色和字体。三种天气各有一套，画面的颜色在 weathers.js 里 */
+@font-face { font-family: brush; src: url(../assets/brush.woff) format("woff"); font-display: swap; }
+
+:root {
+  --ink: #22323a;
+  --back: #e3e6da;
+  --panel: #f7f2e5;
+  --glass: rgb(249 245 233 / .68);
+  --shade: rgb(34 50 58 / .34);
+  --cover: linear-gradient(rgb(245 240 228 / .86), rgb(245 240 228 / .12) 38% 46%, rgb(245 240 228 / .84) 72%);
+  --button: #a83427;
+  --button-ink: #fff6e6;
+  --round: 4px;
+  --line: rgb(34 50 58 / .3);
+  --calligraphy: brush, "Kaiti SC", STKaiti, KaiTi, "Songti SC", SimSun, serif;
+}
+:root[data-weather="dusk"] {
+  --ink: #3a2a32;
+  --back: #ecd0ac;
+  --panel: #fbeed6;
+  --glass: rgb(253 240 216 / .66);
+  --shade: rgb(58 42 50 / .36);
+  --cover: linear-gradient(rgb(249 231 203 / .84), rgb(249 231 203 / .08) 38% 46%, rgb(249 231 203 / .84) 72%);
+  --button: #9c3021;
+  --line: rgb(58 42 50 / .3);
+}
+:root[data-weather="storm"] {
+  --ink: #e8efec;
+  --back: #1b2937;
+  --panel: #22323f;
+  --glass: rgb(17 28 39 / .62);
+  --shade: rgb(8 14 20 / .55);
+  --cover: linear-gradient(rgb(17 28 39 / .8), rgb(17 28 39 / .08) 38% 46%, rgb(17 28 39 / .82) 72%);
+  --button: #b8402e;
+  --line: rgb(232 239 236 / .3);
+}
+
+body { transition: color .6s; }
+#game canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+h1, h2, .song .name { font-family: var(--calligraphy); font-weight: 400; }
+h1 { font-size: clamp(64px, 21vmin, 132px); letter-spacing: .1em; text-indent: .1em; }
+h2 { font-size: 34px; }
+/* 题目旁边落一方印 */
+#start h1 { position: relative; display: inline-block; }
+#start h1::after {
+  content: "荷塘";
+  content: "荷塘" / "";
+  position: absolute;
+  right: -.22em;
+  bottom: .06em;
+  padding: .12em .06em;
+  color: #fff6e6;
+  background: var(--button);
+  border-radius: .12em;
+  font-size: .24em;
+  line-height: 1;
+  letter-spacing: 0;
+  text-indent: 0;
+  writing-mode: vertical-rl;
+}
+
+.quiet { color: var(--ink); background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
+
+@media (orientation: landscape) { #start br { display: initial; } } /* 横着也分两行，不要一长条压在山上 */
+
+/* 选曲的卡片，像三张书签，每一张画着那首曲子的天气 */
+.choose { display: grid; justify-items: center; gap: 20px; width: 100%; } /* 选中的卡片和按钮都有描边，隔开一点才不贴在一起 */
+.choose .songs { order: -1; }
+dialog:not(#start) .songs { margin-top: 8px; }
+.songs { display: flex; justify-content: center; gap: 12px; width: 100%; }
+.song {
+  flex: 1 1 0;
+  max-width: 132px;
+  min-width: 0;
+  padding: 7px 4px;
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: 0 1px 4px var(--shade);
+  font-weight: 400;
+  line-height: 1.35;
+}
+.song[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4.5px var(--button); }
+.song:focus-visible { outline-width: 2px; outline-offset: 6px; }
+.song[data-weather="dawn"] {
+  --ink: #22323a;
+  --dots: #a83427;
+  --card: linear-gradient(transparent 64%, #dbe6dc 64%), radial-gradient(44% 30% at 22% 64%, #a9c4bd 97%, transparent), radial-gradient(60% 22% at 80% 64%, #c0d4cc 97%, transparent), linear-gradient(#f8f4e8, #e6ece1);
+}
+.song[data-weather="dusk"] {
+  --ink: #3a2a32;
+  --dots: #a02c1c;
+  --card: linear-gradient(transparent 64%, #f0cda5 64%), radial-gradient(70% 18% at 14% 64%, #d8a98c 97%, transparent), radial-gradient(50% 12% at 84% 64%, #e2b797 97%, transparent), radial-gradient(circle at 87% 13%, #dd5a3c 8px, transparent 9px), linear-gradient(#fcebcf, #f4cfa8);
+}
+.song[data-weather="storm"] {
+  --ink: #edf3f1;
+  --dots: #ff9b84;
+  --card: repeating-linear-gradient(101deg, transparent 0 11px, rgb(190 222 238 / .15) 11px 12px), linear-gradient(transparent 64%, #1a2835 64%), radial-gradient(52% 34% at 72% 64%, #1f3142 97%, transparent), linear-gradient(#36506a, #2a4055);
+}
+.song span { display: block; font-size: 13px; white-space: nowrap; }
+.song .name { font-size: 25px; line-height: 1.2; }
+#start .song { min-width: 0; margin: 0; padding: 12px 4px 10px; font-size: 13px; }
+#start .song .name { margin: 0 auto 4px; height: 3.1em; font-size: 31px; writing-mode: vertical-rl; letter-spacing: .02em; }
+#start .song .level { margin: 2px 0; color: var(--dots); font-size: 11px; letter-spacing: .2em; text-indent: .2em; }
+dialog:not(#start) .song .name { font-size: 22px; }
+
+/* 对齐声音 */
+.nudge { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.nudge button { width: 48px; padding: 0; font-size: 22px; line-height: 1; }
+.nudge p { line-height: 1.4; }
+.align:not([hidden]) { display: grid; justify-items: center; gap: 8px; }
+
+/* 结算的五朵荷花 */
+.flowers { display: flex; justify-content: center; gap: 4px; }
+.bloom { width: 46px; height: 38px; fill: transparent; stroke: var(--line); stroke-width: 1.4; }
+.bloom.open { fill: #f2a9b2; stroke: #c4566c; }
+
+/* 又窄又矮的手机，上下少留一点 */
+@media (max-height: 600px) { #start { padding-block: max(5vh, var(--top)); } }
+
+/* 横着拿的手机很矮：题目在左，选曲在右；面板放宽，内容排成两列；提示挪到左边，不挡雨滴 */
+@media (orientation: landscape) and (max-height: 480px) {
+  #say { left: calc(var(--left) + 79px); width: 158px; padding: 6px 8px; text-align: left; font-size: 14px; line-height: 1.5; } /* 79 是宽的一半，转屏时不会从屏幕外面滑进来 */
+  #start { grid-template-columns: minmax(200px, 1fr) minmax(300px, 1.35fr); align-content: center; align-items: center; gap: 24px; padding-block: 16px; }
+  #start .song .name { height: auto; margin-bottom: 4px; font-size: 27px; writing-mode: horizontal-tb; }
+  #start h1 { font-size: 72px; }
+  .choose { gap: 16px; }
+  dialog:not(#start) { width: min(92vw, 560px); padding: 10px 20px; }
+  dialog:not(#start)[open] { gap: 6px; }
+  h2 { font-size: 28px; }
+  #paused[open] { grid-template-columns: 1fr 1fr; }
+  #paused > button { width: 100%; }
+  #paused > :not(button) { grid-column: 1 / -1; }
+  #won[open] { grid-template-columns: 1.1fr 1fr; column-gap: 20px; }
+  #won > button { grid-area: 1 / 2 / span 2; align-self: center; }
+  #won > .songs { grid-area: 3 / 2 / span 2; }
+  #won > .align { grid-area: 5 / 2; }
+  #won > :is(p, h2) { grid-column: 1; }
+}

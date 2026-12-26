@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "title": { "zh": "踏云", "en": "Cloud Hopper" },
+  "summary": {
+    "zh": "踩着云上的浮台一路跳过去，捡金币，摸到终点的旗子。",
+    "en": "Hop across platforms in the clouds, pick up coins and reach the flag."
+  },
+  "tags": ["3D", "跳跃", "收集"],
+  "devices": ["phone", "computer"],
+  "entry": "index.html",
+  "engine": "three@0.188.0",
+  "license": { "code": "MIT", "assets": "CC0-1.0" },
+  "publishers": ["your-github-name"]
+}

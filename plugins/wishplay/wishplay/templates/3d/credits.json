@@ -1,0 +1,34 @@
+[
+  {
+    "files": ["assets/models/", "assets/icon-coin.png"],
+    "name": "Starter Kit 3D Platformer 的模型和金币图标",
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "source": "https://github.com/KenneyNL/Starter-Kit-3D-Platformer/tree/3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0",
+    "changes": "没有改动，icon-coin.png 原来叫 sprites/coin.png"
+  },
+  {
+    "files": ["assets/sounds/"],
+    "name": "Starter Kit 3D Platformer 的声音",
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "source": "https://github.com/KenneyNL/Starter-Kit-3D-Platformer/tree/3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0/sounds",
+    "changes": "从 ogg 转成单声道 wav，旧一点的 iPhone 也能放"
+  },
+  {
+    "files": ["vendor/three/"],
+    "name": "Three.js r188",
+    "author": "three.js authors",
+    "license": "MIT",
+    "source": "https://github.com/mrdoob/three.js/tree/r188",
+    "changes": "没有改动，是官方 npm 包里的 build/ 和 examples/jsm/，只拿了用到的文件"
+  },
+  {
+    "files": ["vendor/nipplejs.js", "vendor/nipplejs.LICENSE"],
+    "name": "nipplejs 1.0.4",
+    "author": "Yoann Moinet",
+    "license": "MIT",
+    "source": "https://github.com/yoannmoinet/nipplejs/tree/da614102ab9470b5dee1bbd7800a2d7658a39c39",
+    "changes": "只改了文件名，是官方 npm 包里的 dist/index.mjs"
+  }
+]

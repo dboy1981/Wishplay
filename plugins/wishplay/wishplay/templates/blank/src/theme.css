@@ -1,0 +1,14 @@
+/* 这个游戏的颜色。现在只有黑白灰，照着 design.md 里定的画面换掉 */
+:root {
+  --ink: #f2f2f2;
+  --back: #1c1c1e;
+  --panel: #2c2c2e;
+  --glass: rgb(44 44 46 / .8);
+  --shade: rgb(0 0 0 / .5);
+  --cover: none;
+  --button: #f2f2f2;
+  --button-ink: #1c1c1e;
+  --round: 10px;
+}
+
+.quiet { color: var(--ink); background: #48484a; }

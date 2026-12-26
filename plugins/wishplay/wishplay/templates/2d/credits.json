@@ -1,0 +1,66 @@
+[
+  {
+    "files": ["assets/town.png"],
+    "name": "Tiny Town 1.1",
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "source": "https://opengameart.org/content/tiny-town",
+    "changes": "没有改动，原来的文件名是 Tilemap/tilemap_packed.png"
+  },
+  {
+    "files": ["assets/dungeon.png"],
+    "name": "Tiny Dungeon 1.0",
+    "author": "Kenney",
+    "license": "CC0-1.0",
+    "source": "https://opengameart.org/content/tiny-dungeon",
+    "changes": "没有改动，原来的文件名是 Tilemap/tilemap_packed.png"
+  },
+  {
+    "files": ["assets/lamp.png", "assets/icon-lamp.png", "assets/icon-heart.png"],
+    "name": "路灯和图标",
+    "author": "Wishplay",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/Wishplay",
+    "changes": "为这个模板画的，颜色取自 Tiny Town"
+  },
+  {
+    "files": ["assets/sounds/light.wav"],
+    "name": "点灯的声音",
+    "author": "Wishplay",
+    "license": "CC0-1.0",
+    "source": "https://sfxr.me/#57uBnWdB7P8fpF79P2cTjavqKPGMNRDogKWojAYS81WCN9FhgMHcEyyGzmvtEG3uYfeGrWRdk5DguFv7mptcXtA2SNNA9iQAK5JqV7cNT6fjMmKGGEMAE3kb1",
+    "changes": "用 jsfxr 生成，打开网址可以接着调"
+  },
+  {
+    "files": ["assets/sounds/dash.wav"],
+    "name": "冲刺的声音",
+    "author": "Wishplay",
+    "license": "CC0-1.0",
+    "source": "https://sfxr.me/#8LRswEy2UfrEqgcFRLqaePpUHGQYEAPj8N3doMsv59ThZrmLyhc9CnHQ4Mbvn4KofddkCZrHt7EmcRUF1AWJXG9r8h8krjyRufTRbdWgsJFegEy2tL7BRdeeB",
+    "changes": "用 jsfxr 生成，打开网址可以接着调"
+  },
+  {
+    "files": ["assets/sounds/hurt.wav"],
+    "name": "受伤的声音",
+    "author": "Wishplay",
+    "license": "CC0-1.0",
+    "source": "https://sfxr.me/#34T6PkjPGwq3PU4zyjVH59rPacsVcGKeJDF9NPjfxUFMpfRKwLhfjiV1wGFwC4Na25zcc3sJTYjFspzpmyayR3VpR9yJHxzXy3wuQ37b3x6oCtoHw8x7YKi39",
+    "changes": "用 jsfxr 生成，打开网址可以接着调"
+  },
+  {
+    "files": ["vendor/phaser.esm.min.js", "vendor/phaser.LICENSE.md"],
+    "name": "Phaser 4.3.0",
+    "author": "Richard Davey, Phaser Studio Inc.",
+    "license": "MIT",
+    "source": "https://github.com/phaserjs/phaser/tree/v4.3.0",
+    "changes": "没有改动，是官方 npm 包里的 dist/phaser.esm.min.js"
+  },
+  {
+    "files": ["vendor/nipplejs.js", "vendor/nipplejs.LICENSE"],
+    "name": "nipplejs 1.0.4",
+    "author": "Yoann Moinet",
+    "license": "MIT",
+    "source": "https://github.com/yoannmoinet/nipplejs/tree/da614102ab9470b5dee1bbd7800a2d7658a39c39",
+    "changes": "只改了文件名，是官方 npm 包里的 dist/index.mjs"
+  }
+]

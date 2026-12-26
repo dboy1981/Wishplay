@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "title": { "zh": "拾灯", "en": "Lamp Keeper" },
+  "summary": {
+    "zh": "天黑了，影子跑了出来。点亮八盏灯，等到天亮。",
+    "en": "Night has fallen and the shadows are out. Light eight lamps and wait for dawn."
+  },
+  "tags": ["像素", "收集", "躲避"],
+  "devices": ["phone", "computer"],
+  "entry": "index.html",
+  "engine": "phaser@4.3.0",
+  "license": { "code": "MIT", "assets": "CC0-1.0" },
+  "publishers": ["your-github-name"]
+}

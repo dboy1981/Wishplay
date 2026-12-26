@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "runs": [
+    {
+      "name": "键盘",
+      "screen": "computer",
+      "steps": [
+        { "until": "state.phase === 'ready'", "seconds": 20, "shot": "开始" },
+        { "press": "Enter", "until": "state.phase === 'playing' && state.chosen === null" },
+        { "press": "ArrowRight", "until": "state.chosen === 7", "seconds": 3 },
+        { "press": "ArrowLeft", "until": "state.chosen === 3", "seconds": 3 },
+        { "press": "ArrowDown", "until": "state.chosen === 4", "seconds": 3 },
+        { "press": "Digit1", "until": "state.spots[4].kind === 'cracker'", "seconds": 3, "shot": "摆了一座爆竹" },
+        { "press": "KeyF", "until": "state.speed === 2", "seconds": 3 },
+        { "until": "state.killed >= 3", "seconds": 60, "shot": "打倒三只" },
+        { "press": "Space", "until": "state.bell > 20", "seconds": 3 },
+        { "until": "state.coins >= 70", "seconds": 60 },
+        { "press": "KeyU", "until": "state.spots[4].level === 2", "seconds": 3, "shot": "升了一级" },
+        { "press": "Escape", "until": "state.chosen === null", "seconds": 3 },
+        { "until": "state.callable && state.wave === 1 || state.wave > 1", "seconds": 60 },
+        { "press": "KeyN", "until": "state.wave >= 2", "seconds": 20, "shot": "第二波" },
+        { "press": "Escape", "until": "state.phase === 'paused'", "shot": "暂停" },
+        { "press": "Escape", "until": "state.phase === 'playing'" },
+        { "until": "state.wave >= 3 || state.phase === 'over'", "seconds": 90, "shot": "第三波" }
+      ]
+    },
+    {
+      "name": "触屏",
+      "screen": "phone",
+      "steps": [
+        { "until": "state.phase === 'ready'", "seconds": 20, "shot": "开始" },
+        { "turn": true, "seconds": 0.6, "shot": "开始，横着拿" },
+        { "turn": true, "seconds": 0.4 },
+        { "tap": "#start button", "until": "state.phase === 'playing' && state.chosen === null" },
+        { "tap": "232,208", "until": "state.chosen === 4", "seconds": 3 },
+        { "seconds": 0.4, "shot": "点开石台" },
+        { "tap": ".card:nth-child(1)", "until": "state.spots[4].kind === 'cracker'", "seconds": 3 },
+        { "tap": "#speed", "until": "state.speed === 2", "seconds": 3 },
+        { "until": "state.killed >= 3", "seconds": 60, "shot": "打倒三只" },
+        { "tap": "#bell", "until": "state.bell > 20", "seconds": 3 },
+        { "until": "state.coins >= 70", "seconds": 60 },
+        { "tap": "#manage .upgrade", "until": "state.spots[4].level === 2", "seconds": 3 },
+        { "tap": "200,262", "until": "state.chosen === null", "seconds": 3 },
+        { "tap": "#call", "until": "state.wave >= 2", "seconds": 60 },
+        { "turn": true, "until": "(box => box.left <= 0 && box.top <= 0 && box.right >= innerWidth && box.bottom >= innerHeight)(document.querySelector('canvas').getBoundingClientRect())", "seconds": 5 },
+        { "seconds": 1, "shot": "玩到一半横过来" },
+        { "until": "state.killed >= 9 || state.phase === 'over'", "seconds": 60, "shot": "横着接着守" }
+      ]
+    }
+  ]
+}

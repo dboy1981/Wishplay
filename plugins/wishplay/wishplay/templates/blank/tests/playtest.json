@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "runs": [
+    {
+      "name": "键盘",
+      "screen": "computer",
+      "steps": [
+        { "until": "state.phase === 'ready'", "shot": "开始" },
+        { "press": "Enter", "until": "state.phase === 'playing'" },
+        { "press": "ArrowRight", "until": "state.inputs === 1", "shot": "按了一下" },
+        { "press": "Escape", "until": "state.phase === 'paused'", "shot": "暂停" },
+        { "press": "Escape", "until": "state.phase === 'playing'" }
+      ]
+    },
+    {
+      "name": "触屏",
+      "screen": "phone",
+      "steps": [
+        { "until": "state.phase === 'ready'", "shot": "开始" },
+        { "turn": true, "shot": "开始，横着拿" },
+        { "turn": true },
+        { "tap": "#start button", "until": "state.phase === 'playing'" },
+        { "tap": "#game", "until": "state.inputs === 1", "shot": "点了一下" },
+        { "tap": "[data-do=pause]", "until": "state.phase === 'paused'" },
+        { "tap": "#paused [data-do=resume]", "until": "state.phase === 'playing'" }
+      ]
+    }
+  ]
+}

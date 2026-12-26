@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "runs": [
+    {
+      "name": "键盘",
+      "screen": "computer",
+      "steps": [
+        { "until": "state.phase === 'ready'", "seconds": 20 },
+        { "seconds": 1, "shot": "开始" },
+        { "press": "ArrowRight", "until": "document.documentElement.dataset.weather === 'dusk'" },
+        { "seconds": 0.6, "shot": "选曲，换一首天气就变" },
+        { "press": "ArrowLeft", "until": "document.documentElement.dataset.weather === 'dawn'" },
+        { "press": "Enter", "until": "state.phase === 'playing'" },
+        { "run": "const bot = await import('./tests/bot.js'); bot.play('keys'); null" },
+        { "until": "state.perfect + state.good >= 6", "seconds": 40, "shot": "弹中六滴" },
+        { "press": "Escape", "until": "state.phase === 'paused'" },
+        { "seconds": 0.4, "shot": "暂停" },
+        { "press": "Escape", "until": "state.phase === 'playing' && state.moving" },
+        { "until": "state.perfect + state.good >= 9 && state.missed === 0", "seconds": 30, "shot": "接着弹" }
+      ]
+    },
+    {
+      "name": "触屏",
+      "screen": "phone",
+      "steps": [
+        { "until": "state.phase === 'ready'", "seconds": 20 },
+        { "seconds": 1, "shot": "开始" },
+        { "turn": true, "seconds": 0.6, "shot": "开始，横着拿" },
+        { "turn": true },
+        { "tap": "#start [data-song='1']", "until": "state.phase === 'playing' && state.song === 'farewell'" },
+        { "run": "const bot = await import('./tests/bot.js'); bot.play('touch'); null" },
+        { "until": "state.perfect + state.good >= 8", "seconds": 40, "shot": "弹中八滴，长雨丝按到底" },
+        { "turn": true, "seconds": 0.6, "shot": "弹到一半横过来" },
+        { "until": "state.perfect + state.good >= 13 && state.missed === 0", "seconds": 30, "shot": "横着接着弹" }
+      ]
+    }
+  ]
+}

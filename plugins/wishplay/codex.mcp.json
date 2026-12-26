@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "wishplay": {
+      "command": "node",
+      "args": [
+        "--no-warnings",
+        "./server.mjs"
+      ],
+      "cwd": ".",
+      "env_vars": [
+        "WISHPLAY_BROWSER",
+        "GITHUB_TOKEN",
+        "GH_TOKEN",
+        "HTTPS_PROXY"
+      ],
+      "startup_timeout_sec": 30,
+      "tool_timeout_sec": 660
+    }
+  }
+}

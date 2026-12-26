@@ -1,0 +1,20 @@
+{
+  "name": "wishplay",
+  "interface": {
+    "displayName": "Wishplay"
+  },
+  "plugins": [
+    {
+      "name": "wishplay",
+      "source": {
+        "source": "local",
+        "path": "./plugins/wishplay"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Creativity"
+    }
+  ]
+}

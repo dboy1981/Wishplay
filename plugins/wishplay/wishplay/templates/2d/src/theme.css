@@ -1,0 +1,18 @@
+/* 这个游戏的颜色 */
+:root {
+  --ink: #f7ecd4;
+  --back: #12162b;
+  --panel: #262b44;
+  --glass: rgb(18 22 43 / .78);
+  --shade: rgb(12 14 30 / .6);
+  --cover: linear-gradient(rgb(18 22 43 / .85), rgb(18 22 43 / .1) 42% 58%, rgb(18 22 43 / .85));
+  --button: #feae34;
+  --button-ink: #3f2631;
+  --round: 6px;
+}
+
+/* 像素图放大时不要糊 */
+img { image-rendering: pixelated; }
+h1 { color: #ffe9a8; text-shadow: 0 4px #3f2631, 0 0 32px rgb(254 174 52 / .6); }
+#start p { text-shadow: 0 1px 6px #12162b; }
+.quiet { color: var(--ink); background: #3a4466; }

@@ -1,0 +1,15 @@
+{
+  "name": "wishplay",
+  "description": "Make, play and publish small web games: templates, offline playtests, sound and sprite tools, and release checks.",
+  "owner": {
+    "name": "Wishplay"
+  },
+  "plugins": [
+    {
+      "name": "wishplay",
+      "source": "./plugins/wishplay",
+      "description": "Make, play and publish small web games: templates, offline playtests, sound and sprite tools, and release checks.",
+      "category": "Creativity"
+    }
+  ]
+}

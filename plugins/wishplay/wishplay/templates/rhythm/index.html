@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN" data-phase="loading" data-weather="dawn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>听雨</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='24' rx='14' ry='5.5' fill='%232f6350'/%3E%3Cellipse cx='16' cy='23.4' rx='3.4' ry='1.5' fill='%23e9f0cf'/%3E%3Cpath d='M16 2c1 5 5 8 5 12.5a5 5 0 0 1-10 0C11 10 15 7 16 2z' fill='%2323577a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="src/style.css">
+  <link rel="stylesheet" href="src/theme.css">
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <div id="game"></div>
+
+  <header id="hud">
+    <p><b data-show="combo">0</b> 连击</p>
+    <p>准 <b data-show="accuracy">—</b></p>
+    <button data-do="sound" aria-label="静音" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M4 9h3l5-4v14l-5-4H4z"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg>
+    </button>
+    <button data-do="pause" aria-label="暂停">
+      <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+    </button>
+  </header>
+  <p id="say" role="status"></p>
+
+  <dialog id="start" data-do="start" open>
+    <div>
+      <h1>听雨</h1>
+      <p>雨落进荷塘，每一滴都是一个音。<br>落到荷叶上的时候点下去，就弹出一首曲子。</p>
+    </div>
+    <div class="choose">
+      <button data-ready="开始" disabled>正在载入…</button>
+      <div class="songs" data-full role="group" aria-label="选一首曲子"></div>
+      <p class="small reason">
+        <span class="by-touch">点哪一片荷叶都行，长雨丝要按住。蓝牙耳机会慢半拍，外放更跟手</span>
+        <span class="by-keys">D&nbsp;F&nbsp;J&nbsp;K&nbsp;或方向键点四片荷叶，左右键选曲，Esc&nbsp;暂停</span>
+      </p>
+    </div>
+  </dialog>
+
+  <dialog id="paused">
+    <h2>歇一会儿</h2>
+    <button data-do="resume">继续</button>
+    <button data-do="start" class="quiet">重新开始</button>
+    <div class="songs" role="group" aria-label="换一首曲子"></div>
+    <div class="nudge" role="group" aria-label="声音和画面对齐">
+      <button data-do="nudge" value="-10" class="quiet" aria-label="减 10 毫秒">−</button>
+      <p>声音对不齐？<br><b data-show="nudge">0 毫秒</b></p>
+      <button data-do="nudge" value="10" class="quiet" aria-label="加 10 毫秒">+</button>
+    </div>
+    <p class="small">雨滴先到，声音后到，就按加号。</p>
+  </dialog>
+
+  <dialog id="won">
+    <p class="flowers" aria-hidden="true">
+      <svg class="bloom" viewBox="0 0 48 40"><use href="#bloom"/></svg><svg class="bloom" viewBox="0 0 48 40"><use href="#bloom"/></svg><svg class="bloom" viewBox="0 0 48 40"><use href="#bloom"/></svg><svg class="bloom" viewBox="0 0 48 40"><use href="#bloom"/></svg><svg class="bloom" viewBox="0 0 48 40"><use href="#bloom"/></svg>
+    </p>
+    <h2 data-show="flowers"></h2>
+    <p>《<span data-show="title"></span>》准&nbsp;<b data-show="accuracy"></b>，最长连击&nbsp;<b data-show="longest"></b></p>
+    <p class="small">正好 <b data-show="perfect"></b> · 早晚一点 <b data-show="good"></b> · 漏了 <b data-show="missed"></b></p>
+    <p class="small" data-show="best"></p>
+    <button data-do="start">再弹一遍</button>
+    <div class="songs" role="group" aria-label="换一首曲子"></div>
+    <div class="align" hidden>
+      <p class="small" data-show="drift"></p>
+      <button data-do="align" class="quiet">帮我对齐</button>
+    </div>
+  </dialog>
+
+  <svg width="0" height="0" aria-hidden="true">
+    <symbol id="bloom" viewBox="0 0 48 40">
+      <path d="M24 34C10 34 3 26 2 17c8 0 15 5 22 17zM24 34c14 0 21-8 22-17-8 0-15 5-22 17z"/>
+      <path d="M24 34C14 29 9 19 11 8c8 4 13 13 13 26zM24 34c10-5 15-15 13-26-8 4-13 13-13 26z"/>
+      <path d="M24 35c-7-8-8-22 0-32 8 10 7 24 0 32z"/>
+    </symbol>
+  </svg>
+
+  <script src="src/boot.js"></script>
+</body>
+</html>

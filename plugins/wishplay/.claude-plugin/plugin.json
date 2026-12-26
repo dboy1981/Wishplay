@@ -1,0 +1,29 @@
+{
+  "name": "wishplay",
+  "version": "0.1.0",
+  "description": "Make, play and publish small web games: templates, offline playtests, sound and sprite tools, and release checks.",
+  "author": {
+    "name": "Wishplay",
+    "url": "https://github.com/dboy1981/Wishplay"
+  },
+  "homepage": "https://github.com/dboy1981/Wishplay#readme",
+  "repository": "https://github.com/dboy1981/Wishplay",
+  "license": "MIT",
+  "keywords": [
+    "game",
+    "html5",
+    "phaser",
+    "threejs",
+    "playtest"
+  ],
+  "displayName": "Wishplay",
+  "mcpServers": {
+    "wishplay": {
+      "command": "node",
+      "args": [
+        "--no-warnings",
+        "${CLAUDE_PLUGIN_ROOT}/server.mjs"
+      ]
+    }
+  }
+}

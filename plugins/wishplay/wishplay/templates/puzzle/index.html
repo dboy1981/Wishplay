@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN" data-phase="loading">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>引月</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="src/style.css">
+  <link rel="stylesheet" href="src/theme.css">
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <div id="game"></div>
+
+  <header id="hud">
+    <p>第 <b data-show="level">1</b> 关<span class="name" data-show="name"></span></p>
+    <p><b data-show="steps">0</b> 步</p>
+    <button data-do="sound" aria-label="静音" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M4 9h3l5-4v14l-5-4H4z"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg>
+    </button>
+    <button data-do="pause" aria-label="暂停">
+      <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+    </button>
+  </header>
+  <p id="say" role="status"></p>
+  <nav id="tools">
+    <button data-do="undo" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/></svg>撤销<kbd>Z</kbd></button>
+    <button data-do="again" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-4.9M19 3v5h-5"/></svg>重来<kbd>R</kbd></button>
+    <button data-do="hint" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5.9 1.2.9 2.1h5.2c0-.9.3-1.6.9-2.1A6 6 0 0 0 12 3z"/></svg>提示<kbd>H</kbd></button>
+  </nav>
+
+  <dialog id="start" data-do="start" open>
+    <div>
+      <h1>引月</h1>
+      <p>推动铜镜，让月光拐弯，<br>照到每一朵昙花上。</p>
+    </div>
+    <div>
+      <button data-ready="开始" disabled>正在载入…</button>
+      <button data-do="levels" class="quiet">选关</button>
+      <p class="small reason">
+        <span class="by-touch">滑一下走一步，点草地会自己走过去</span>
+        <span class="by-keys">方向键走路，Z 撤销，R 重来，H 提示</span>
+      </p>
+    </div>
+  </dialog>
+
+  <dialog id="paused">
+    <h2>歇一会儿</h2>
+    <button data-do="resume">继续</button>
+    <button data-do="start" class="quiet">重来这一关</button>
+    <button data-do="levels" class="quiet">选关</button>
+  </dialog>
+
+  <dialog id="won">
+    <i class="moon"></i>
+    <h2 data-show="title"></h2>
+    <p>用了 <b data-show="result"></b> 步。<span data-show="rate"></span></p>
+    <button data-do="start" data-show="next">下一关</button>
+    <div class="pair">
+      <button data-do="replay" class="quiet">再走一遍</button>
+      <button data-do="levels" class="quiet">选关</button>
+    </div>
+    <p class="small" data-show="full"></p>
+  </dialog>
+
+  <dialog id="levels">
+    <h2>选一座园子</h2>
+    <div class="list"></div>
+    <button data-do="back" class="quiet">返回</button>
+  </dialog>
+
+  <script src="src/boot.js"></script>
+</body>
+</html>

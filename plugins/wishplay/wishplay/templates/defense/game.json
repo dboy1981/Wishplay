@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "title": {
+    "zh": "年来了",
+    "en": "Nian Is Coming"
+  },
+  "summary": {
+    "zh": "除夕夜，年兽一群群下山。在雪路边摆上爆竹、灯笼、铜锣和烟花，守住村口，守到零点。",
+    "en": "It is New Year's Eve and the Nian beasts are coming down the mountain. Line the snowy road with firecrackers, lanterns, gongs and fireworks, and hold the village gate until midnight."
+  },
+  "tags": [
+    "塔防",
+    "策略",
+    "像素",
+    "春节"
+  ],
+  "devices": [
+    "phone",
+    "computer"
+  ],
+  "entry": "index.html",
+  "engine": "phaser@4.3.0",
+  "license": {
+    "code": "MIT",
+    "assets": "CC0-1.0"
+  },
+  "publishers": [
+    "your-github-name"
+  ]
+}

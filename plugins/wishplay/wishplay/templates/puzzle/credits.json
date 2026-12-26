@@ -1,0 +1,10 @@
+[
+  {
+    "files": ["assets/icon.svg"],
+    "name": "图标",
+    "author": "Wishplay",
+    "license": "CC0-1.0",
+    "source": "https://github.com/dboy1981/Wishplay",
+    "changes": "为这个模板画的。其余的画面和声音都是代码生成的，没有文件"
+  }
+]

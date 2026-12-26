@@ -1,0 +1,10 @@
+[
+  {
+    "files": ["assets/brush.woff", "assets/brush.LICENSE.txt"],
+    "name": "马善政毛笔楷书（Ma Shan Zheng）",
+    "author": "The Ma Shan Zheng Project Authors",
+    "license": "OFL-1.1",
+    "source": "https://github.com/google/fonts/tree/main/ofl/mashanzheng",
+    "changes": "只留下游戏里写到的字，去掉显示提示，转成 WOFF。许可证是原文"
+  }
+]
