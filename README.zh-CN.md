@@ -111,8 +111,8 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 
 可以在 **Cindy**、**DeepSeek Harness**、**Claude Code** 或 **Codex** 里装插件使用如意，也可以通过 MCP（stdio）接入其他智能体。
 
-- **Cindy 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/wishplay-0.1.0.cindy`（或从 GitHub Release 下载），在 Cindy 里导入即可。插件自带如意和几个游戏模板，智能体打开的预览在右侧栏，控制台里点「试玩」就在当前页面玩，电脑上要有 Chrome 或 Edge。
-- **DeepSeek Harness 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/dsh-plugin-wishplay-0.1.0.tgz`（或用 GitHub Release 里的 `.tgz` 下载链接），在「插件」里填入本地路径或链接安装，然后启用。
+- **Cindy 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/wishplay-0.2.0.cindy`（或从 GitHub Release 下载），在 Cindy 里导入即可。插件自带如意和几个游戏模板，智能体打开的预览在右侧栏，控制台里点「试玩」就在当前页面玩，电脑上要有 Chrome 或 Edge。
+- **DeepSeek Harness 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/dsh-plugin-wishplay-0.2.0.tgz`（或用 GitHub Release 里的 `.tgz` 下载链接），在「插件」里填入本地路径或链接安装，然后启用。
 - **Claude Code 插件**：运行下面两条命令，再开一个新会话。
 
   ```sh

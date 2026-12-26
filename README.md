@@ -113,8 +113,8 @@ Run the same command again to check what is on GitHub and prepare the pull reque
 
 You can use Wishplay as a plugin in **Cindy**, **DeepSeek Harness**, **Claude Code** or **Codex**, or connect it to any MCP client.
 
-- **Cindy plugin:** Run `npm run build:plugins` to build `dist/plugins/wishplay-0.1.0.cindy` (or download it from a GitHub Release), then import it in Cindy. It bundles Wishplay and the templates, opens agent previews in the right sidebar, plays games inside the console page itself, and needs Chrome or Edge.
-- **DeepSeek Harness plugin:** Run `npm run build:plugins` to build `dist/plugins/dsh-plugin-wishplay-0.1.0.tgz` (or use a `.tgz` release download URL), add its path or URL in Plugins, and enable it.
+- **Cindy plugin:** Run `npm run build:plugins` to build `dist/plugins/wishplay-0.2.0.cindy` (or download it from a GitHub Release), then import it in Cindy. It bundles Wishplay and the templates, opens agent previews in the right sidebar, plays games inside the console page itself, and needs Chrome or Edge.
+- **DeepSeek Harness plugin:** Run `npm run build:plugins` to build `dist/plugins/dsh-plugin-wishplay-0.2.0.tgz` (or use a `.tgz` release download URL), add its path or URL in Plugins, and enable it.
 - **Claude Code plugin:** Run these two commands, then start a new session.
 
   ```sh
