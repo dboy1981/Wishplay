@@ -58136,7 +58136,7 @@ function toError(value) {
 // package.json
 var package_default = {
   name: "wishplay",
-  version: "0.1.0",
+  version: "0.2.0",
   description: "Open-source HTML game platform: agents make the games, GitHub hosts them.",
   license: "MIT",
   repository: {
