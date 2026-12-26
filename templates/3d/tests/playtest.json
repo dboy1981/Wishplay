@@ -21,7 +21,8 @@
         { "turn": true, "shot": "开始，横着拿" },
         { "turn": true },
         { "tap": "#start button", "until": "state.phase === 'playing'" },
-        { "drag": ["120,520", "120,460"], "until": "state.player.z < -1.5", "seconds": 30 },
+        { "drag": ["120,520", "120,460"], "until": "state.player.z < -0.5", "seconds": 30 },
+        { "seconds": 0 },
         { "drag": ["120,520", "120,460"], "tap": "#action", "until": "state.collected === 1", "seconds": 30, "shot": "跳过去，捡到第一枚金币" },
         { "turn": true, "until": "(box => box.left <= 0 && box.top <= 0 && box.right >= innerWidth && box.bottom >= innerHeight)(document.querySelector('canvas').getBoundingClientRect())", "shot": "玩到一半横过来" },
         { "hold": "ArrowLeft", "until": "!document.querySelector('#action').checkVisibility()", "shot": "换成键盘，屏幕上的按钮收起来" }

@@ -180,14 +180,18 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
     if (!isPhone && turning) throw Error('电脑不能转，screen 写成 phone 才能用 turn');
     if (!isPhone && [places, move, tap].filter(Boolean).length > 1) throw Error('电脑上只有一个鼠标，drag、move 和 tap 要分成几步写');
     if (turning) await turn();
-    await holdKeys(hold.split(/\s+/).filter(Boolean));
-    await holdFinger(places);
+    const held = hold.split(/\s+/).filter(Boolean);
+    if (!held.length) await holdKeys([]);
+    if (!places) await holdFinger(null);
+    // 按钮的位置先找好，免得开始按住方向以后，在找按钮的几百毫秒里人已经跑过头
+    const tapAt = tap && await locate(tap, { pressing: true });
+    if (held.length) await holdKeys(held);
+    if (places) await holdFinger(places);
     if (move) await pointer.move(1, await locate(move));
     if (tap) {
-      const at = await locate(tap, { pressing: true });
-      await pointer.down(2, at);
+      await pointer.down(2, tapAt);
       await settle();
-      await pointer.up(2, at);
+      await pointer.up(2, tapAt);
     }
     if (tapped) {
       const names = tapped.split(/\s+/).filter(Boolean);
