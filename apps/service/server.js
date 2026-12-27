@@ -83,9 +83,9 @@ export async function startService({ port = 0, github, home, librarySource, fetc
   }));
 
   app.post('/api/playtest', handle(async c => {
-    const { dir, checkLayout = true, contactSheet = false } = await body(c);
+    const { dir, checkLayout = true, contactSheet = false, checkFps = false } = await body(c);
     if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw Error('请填写游戏目录的完整路径');
-    return controller.runPlaytest({ dir, checkLayout, contactSheet });
+    return controller.runPlaytest({ dir, checkLayout, contactSheet, checkFps });
   }));
 
   app.post('/api/publish-preview', handle(async c => {

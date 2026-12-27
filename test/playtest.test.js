@@ -41,7 +41,18 @@ async function play(t, dir, screen, ...steps) {
 }
 
 test('试玩步骤的格式：写错时说得出是哪一步', () => {
-  const plan = { schema: 1, runs: [{ name: '键盘', screen: 'phone', steps: [{ hold: 'ArrowRight', until: 'state.x > 3', seconds: 5, shot: '到了' }, { drag: ['1,2', '#go'], tap: '#go' }] }] };
+  const plan = {
+    schema: 1,
+    runs: [{
+      name: '键盘',
+      screen: 'phone',
+      steps: [
+        { hold: 'ArrowRight', until: 'state.x > 3', seconds: 5, shot: '到了' },
+        { drag: ['1,2', '#go'], tap: '#go', burst: { count: 4, every: 0.08 } },
+        { burst: {} }
+      ]
+    }]
+  };
   assert.deepEqual(playtestProblems(plan), []);
   for (const [edit, expected] of [
     [p => { p.runs = []; }, /^runs：要玩几段/],
@@ -49,7 +60,11 @@ test('试玩步骤的格式：写错时说得出是哪一步', () => {
     [p => { p.runs[0].steps[1] = {}; }, /^runs\.0\.steps\.1：每一步至少写一样/],
     [p => { p.runs[0].steps[1].jump = 1; }, /^runs\.0\.steps\.1\.jump：不认识的字段/],
     [p => { p.runs[0].steps[0].seconds = 601; }, /^runs\.0\.steps\.0\.seconds：.*0 到 600/],
-    [p => { p.runs[0].steps[1].drag = ['1,2']; }, /^runs\.0\.steps\.1\.drag：按住拖动/]
+    [p => { p.runs[0].steps[1].drag = ['1,2']; }, /^runs\.0\.steps\.1\.drag：按住拖动/],
+    [p => { p.runs[0].steps[1].burst = { count: 1 }; }, /^runs\.0\.steps\.1\.burst\.count：连拍几张/],
+    [p => { p.runs[0].steps[1].burst = { every: 0.01 }; }, /^runs\.0\.steps\.1\.burst\.every：每张隔几秒/],
+    [p => { p.runs[0].steps[1].burst = { extra: 1 }; }, /^runs\.0\.steps\.1\.burst\.extra：不认识的字段/],
+    [p => { p.runs[0].steps[1].burst = 6; }, /^runs\.0\.steps\.1\.burst：做完这一步后按固定间隔连续截几张图/]
   ]) assert.match(playtestProblems(change(plan, edit)).join('\n'), expected);
 });
 
@@ -357,5 +372,78 @@ describe('自动试玩', { concurrency: 3 }, () => {
     const wrongPhone = await playtest(dir, { screen: 'phone', steps: [{ wheel: { deltaY: -100 } }], out: tempDir(t) });
     assert.equal(wrongPhone.ok, false);
     assert.match(wrongPhone.runs[0].problems.join('\n'), /手机上没有鼠标滚轮/);
+  });
+
+  test('连拍 burst 按间隔连续截帧并自动合成拼图', async t => {
+    const dir = recorder(t, `
+      const ctx = document.querySelector('canvas').getContext('2d');
+      let frame = 0;
+      (function loop() {
+        frame += 1;
+        ctx.fillStyle = '#111';
+        ctx.fillRect(0, 0, 300, 200);
+        ctx.fillStyle = '#f5a623';
+        ctx.fillRect((frame * 6) % 260, 40, 36, 36);
+        requestAnimationFrame(loop);
+      })();
+    `);
+    const out = tempDir(t);
+    const report = await playtest(dir, {
+      screen: 'phone',
+      steps: [{ press: 'Space', shot: '斩击', burst: { count: 4, every: 0.08 } }],
+      out
+    });
+    assert.equal(report.ok, true);
+    const { shots } = report.runs[0];
+    assert.equal(shots.length, 4);
+    assert.match(shots[0].name, /^试玩：斩击 1\/4 \(\+\d+ms\)$/);
+    assert.match(shots[3].name, /^试玩：斩击 4\/4 \(\+\d+ms\)$/);
+    assert.ok(report.sheet && fs.existsSync(report.sheet));
+    assert.ok(jpegSize(report.sheet)?.width > 0);
+    assert.match(describePlaytest(report), /01\.jpg 试玩：斩击 1\/4[^]*04\.jpg 试玩：斩击 4\/4[^]*拼图在/);
+  });
+
+  test('帧率统计 checkFps 能测出正常帧率与卡顿帧，但不判试玩失败', async t => {
+    // 故意在按键后连续 3 帧各卡住 80ms，同时改写全局 Map 以确认隔离环境不受干扰
+    const dir = recorder(t, `
+      window.Map = class {};
+      const ctx = document.querySelector('canvas').getContext('2d');
+      let tick = 0;
+      let jank = false;
+      let jankTicks = 0;
+      addEventListener('keydown', () => { jank = true; });
+      (function loop() {
+        tick += 1;
+        if (jank && jankTicks < 3) {
+          jankTicks += 1;
+          const until = performance.now() + 80;
+          while (performance.now() < until);
+        }
+        ctx.fillStyle = '#111';
+        ctx.fillRect(0, 0, 300, 200);
+        ctx.fillStyle = tick % 2 ? '#59a' : '#f5a623';
+        ctx.fillRect(20, 20, 100, 100);
+        requestAnimationFrame(loop);
+      })();
+    `);
+    const report = await playtest(dir, {
+      screen: 'computer',
+      steps: [{ press: 'Space', seconds: 0.7 }],
+      checkFps: true,
+      out: tempDir(t)
+    });
+    assert.equal(report.ok, true);
+    const { fps } = report.runs[0];
+    assert.ok(fps && fps.frames >= 5, JSON.stringify(fps));
+    assert.ok(fps.fps > 0 && fps.p50Ms > 0 && fps.p95Ms >= fps.p50Ms && fps.maxMs >= fps.p95Ms, JSON.stringify(fps));
+    assert.ok(fps.slowFrames >= 1 && fps.maxMs >= 60, JSON.stringify(fps));
+    assert.match(describePlaytest(report), /帧率：\d+(\.\d+)? FPS（共 \d+ 帧，中位 [\d.]+ ms，P95 [\d.]+ ms，最长 [\d.]+ ms，卡顿帧\(>50ms\) \d+）/);
+
+    // 没有步骤（只打开看一眼）时传 checkFps 也能采到帧率；不传 checkFps 时不带 fps 字段
+    const quick = await playtest(goodGame, { checkFps: true, out: tempDir(t) });
+    assert.equal(quick.ok, true);
+    assert.ok(quick.runs[0].fps?.frames >= 5, JSON.stringify(quick.runs[0].fps));
+    const plain = await playtest(dir, { screen: 'computer', steps: [{ seconds: 0.1 }], out: tempDir(t) });
+    assert.equal(plain.runs[0].fps, undefined);
   });
 });

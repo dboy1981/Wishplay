@@ -55,6 +55,9 @@ test('命令行：自动试玩的结果决定退出码，截图放进指定的�
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.stderr, /^正在玩第 1 段，一共 2 段：打开看看（电脑）\n正在玩第 2 段，一共 2 段：打开看看（手机竖着拿）\n$/); // 进度不混进结果里
   assert.deepEqual(JSON.parse(good.stdout).runs.map(({ ok, screen, shots }) => [ok, screen, shots[0].file]), [[true, 'computer', path.join(out, '01.jpg')], [true, 'phone', path.join(out, '02.jpg')]]);
+  const withFps = run(['playtest', goodGame, '--out', out, '--fps', '--json']);
+  assert.equal(withFps.status, 0, withFps.stderr);
+  assert.ok(JSON.parse(withFps.stdout).runs.every(({ fps }) => fps?.frames >= 5 && fps?.fps > 0));
   const dir = copyGame(t);
   fs.appendFileSync(path.join(dir, 'game.js'), "new Image().src = 'nope.png';");
   const bad = run(['playtest', dir, '--out', out]);
@@ -163,6 +166,11 @@ test('智能体通过 MCP 新建游戏、打开预览、自动试玩、检查、
   assert.match(text, /^✓ 试玩（手机竖着拿）：2 步都做完了\n[^]*01\.jpg 试玩：开始\n[^]*02\.jpg 试玩：点亮了\n玩完了/);
   assert.deepEqual(pictures.map(({ type, mimeType, data }) => [type, mimeType, Buffer.from(data, 'base64').subarray(0, 2).toString('hex')]), Array(2).fill(['image', 'image/jpeg', 'ffd8']));
   fs.rmSync(text.match(/截图在 (.*)/)[1], { recursive: true });
+  const burstRes = await play([{ tap: 'canvas', shot: '点亮连拍', burst: { count: 3, every: 0.06 } }], { checkFps: true });
+  assert.equal(burstRes.isError ?? false, false);
+  assert.match(burstRes.content[0].text, /帧率：[\d.]+ FPS[^]*01\.jpg 试玩：点亮连拍 1\/3[^]*03\.jpg 试玩：点亮连拍 3\/3[^]*拼图在/);
+  assert.equal(burstRes.content.filter(({ type }) => type === 'image').length, 1); // 连拍自动合成一张拼图返回
+  fs.rmSync(burstRes.content[0].text.match(/截图在 (.*)/)[1], { recursive: true });
   for (const [steps, options, expected] of [[[{ jump: true }], {}, /steps\.0: 出现未知的键.*"jump"/], [[], { seconds: 601 }, /seconds: 数值过大/]]) {
     const wrong = await play(steps, options);
     assert.equal(wrong.isError, true);

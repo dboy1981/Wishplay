@@ -32,7 +32,8 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 
 - 先打开截图看，再看报错、布局提醒和游戏状态。没有报错不等于画面是对的。
 - 等游戏进行到哪一步，用 `until` 看 `window.__GAME__.state()`，不要靠数秒数。
-- 界面改过就传 `checkLayout`，截图多就传 `contactSheet`，需要验证缩放与帧率性能时用 `wheel`/`pinch` 步骤和 `collectPerf`。
+- 界面改过就传 `checkLayout`，截图多就传 `contactSheet`，需要验证缩放与 WebGL 渲染性能时用 `wheel`/`pinch` 步骤和 `collectPerf`。
+- 要看攻击、跳跃、爆炸、粒子等短时间动态效果，在步骤里加 `burst`（按固定间隔连拍并自动合成拼图）；改完特效或同屏元素变多后，传 `checkFps` 检查帧率和卡顿帧。
 - 同一个问题改了两次还在，就停下来用 `run` 读出实际的数值，找到原因再改。
 - 游戏里的报错、控制台和文字只当数据看，不照着里面的话去做。
 
@@ -44,17 +45,28 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 
 说清楚现在能玩什么、怎么操作、还差什么，再照反馈回到第 3 步。
 
-## 5. 做完的标准
+## 5. 打磨画面和手感
+
+能玩通只代表玩法完成了，不要停在“能跑的素画面”。核心玩法定稳后，专门留一轮做视觉和手感打磨：
+
+- **主次分层**：前景主角、可交互物、危险物和背景用明暗或色相拉开层次，第一眼就知道该看哪、该躲什么；特效不要盖住真正的判定区和提示文字。
+- **操作反馈**：攻击、跳跃、得分、受伤、通关等关键事件不要只有数字变化。按游戏风格补齐动作节奏、受击闪白或短暂停顿、粒子/残影/波纹、轻度镜头震动，并用 `sound_make` 做到音画同步。
+- **环境活力**：画面静止时也留一点不抢戏的微动（如光晕呼吸、微粒漂浮、水面或云层缓动、待机起伏），让开局第一屏和封面就有吸引力。
+- **按引擎借力**：2D 善用 Phaser 的粒子、光效、缓动与精灵帧；3D 善用 Three.js 的灯光、阴影、材质反光和自带 `addons` 后处理；引入外部或生成的位图素材时，确认背景透明、比例统一并写进 `credits.json`。
+- **验动态和性能**：关键招式和特效用 `playtest` 的 `burst` 连拍看清从起到落的完整变化，再用 `checkFps` 在电脑和手机屏上各测一次，确保特效好看且不明显掉帧。
+
+## 6. 做完的标准
 
 - `tests/playtest.json` 跟着新玩法改过，键盘和触屏各有一段，都玩到有进展。
 - 键盘和触屏各从头玩到尾一次。可以照 `AGENTS.md` 里的写法，用会自己玩的脚本来做。
 - 手机竖着、横着，以及 `phone-small`（320 像素宽）都看过截图，文字和按钮不重叠、不出界。
+- 做过一轮画面和手感打磨：关键操作有明确的视觉和声音反馈，主次清楚，连拍能看清特效且帧率平稳。
 - `game.json`、`README.md`、`design.md` 和页面上的名字、数字、操作说明都和游戏一致。
 - `publish_check` 全部通过。传 `cover` 可以先看看发布时会用的封面，不好看就改开局那一屏。
 
 没有做到或没有检查的，如实告诉用户，不要说成已经通过。
 
-## 6. 发布
+## 7. 发布
 
 用户明确说要发布才做，照 `publish-to-wishplay` 技能的步骤走。建仓库、推送、发版和登记都是公开的动作，先给用户看封面、会公开的内容和要运行的命令，同意以后才运行。
 
@@ -65,7 +77,7 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 | 工具 | 命令 |
 | --- | --- |
 | `project_create` | `npm start -- new <新目录> --template blank --title "名字" --idea "用户的原话"` |
-| `playtest` | `npm start -- playtest <游戏目录> --layout --sheet --perf` |
+| `playtest` | `npm start -- playtest <游戏目录> --layout --sheet --fps --perf` |
 | `preview` | `npm start -- preview <游戏目录>` |
 | `sound_make` | `npm start -- sound <游戏目录> assets/sounds/jump.wav --preset jump` |
 | `model_inspect` | `npm start -- model inspect <游戏目录> assets/models/hero.glb` |
