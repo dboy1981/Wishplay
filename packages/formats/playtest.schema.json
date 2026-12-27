@@ -27,12 +27,12 @@
           "steps": {
             "type": "array",
             "maxItems": 100,
-            "description": "一步一步怎么玩，最多 100 步。每一步先转屏幕 turn，再按住 hold 和 drag，再做 move、tap 和 press，再运行 run，然后等到 until 成立或者过了 seconds 秒，最后截图。有一步没做到就停下",
+            "description": "一步一步怎么玩，最多 100 步。每一步先转屏幕 turn，再按住 hold 和 drag，再做 move、tap 和 press，再运行 run，然后等到 until 成立或者过了 seconds 秒，最后按 shot 截图或按 burst 连拍。有一步没做到就停下",
             "items": {
               "type": "object",
               "minProperties": 1,
               "additionalProperties": false,
-              "description": "每一步至少写一样：press、hold、tap、drag、move、turn、run、until、seconds、shot、layout",
+              "description": "每一步至少写一样：press、hold、tap、drag、move、turn、run、until、seconds、shot、burst、layout",
               "properties": {
                 "press": { "type": "string", "pattern": "\\S", "maxLength": 100, "description": "按一下的键，例如 Space、Enter、Escape、ArrowUp、KeyW。几个键一起按，用空格隔开" },
                 "hold": { "type": "string", "pattern": "\\S", "maxLength": 100, "description": "这一步一直按住的键，几个键用空格隔开。下一步还写着就不松开，没写就松开" },
@@ -48,8 +48,17 @@
                 "turn": { "type": "boolean", "description": "写 true 就把手机转一下，竖着变横着，横着变竖着。只有手机能用" },
                 "run": { "type": "string", "pattern": "\\S", "maxLength": 5000, "description": "在游戏页面里运行一段 JavaScript，和在浏览器的控制台里一样：能写 await，最后一行的值会带回来。最多 5000 字，再长就放进文件里载入，例如 const bot = await import('./tests/bot.js'); bot.play()" },
                 "until": { "type": "string", "pattern": "\\S", "maxLength": 1000, "description": "等到这个 JavaScript 表达式成立，在游戏页面里计算，最多 1000 字。state 是 window.__GAME__.state() 的结果，游戏没有提供就是 null。例如 state.phase === 'playing'" },
-                "seconds": { "type": "number", "minimum": 0, "maximum": 600, "description": "这一步几秒，0 到 600，默认 0.3。写了 run 或 until 就是最多等几秒，默认 10" },
-                "shot": { "type": "string", "pattern": "\\S", "maxLength": 50, "description": "做完这一步截一张图，写图的名字，最多 50 字" },
+                "seconds": { "type": "number", "minimum": 0, "maximum": 600, "description": "这一步几秒，0 到 600，默认 0.3（写了 burst 且没写 run/until 时默认 0）。写了 run 或 until 就是最多等几秒，默认 10" },
+                "shot": { "type": "string", "pattern": "\\S", "maxLength": 50, "description": "做完这一步截一张图，写图的名字，最多 50 字；和 burst 同用时作为连拍标题" },
+                "burst": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "做完这一步后按固定间隔连续截几张图，看清动作、粒子和打击特效的变化，并自动合成拼图",
+                  "properties": {
+                    "count": { "type": "integer", "minimum": 2, "maximum": 12, "description": "连拍几张，2 到 12，默认 6" },
+                    "every": { "type": "number", "minimum": 0.05, "maximum": 2, "description": "每张隔几秒，0.05 到 2，默认 0.1" }
+                  }
+                },
                 "layout": { "type": "boolean", "description": "写 true 就检查当前画面里看得见的文字和按钮有没有出界、重叠或被裁切" }
               }
             }

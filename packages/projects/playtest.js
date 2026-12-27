@@ -175,7 +175,7 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
   }
 
   // 做一步。写了 run 就返回它带回来的值
-  return async function play({ turn: turning, hold = '', drag: places, move, tap, press: tapped, run: code, until, seconds = code || until ? 10 : 0.3 }) {
+  return async function play({ turn: turning, hold = '', drag: places, move, tap, press: tapped, run: code, until, burst, seconds = code || until ? 10 : burst ? 0 : 0.3 }) {
     if (isPhone && move) throw Error('手机上没有鼠标，把 move 换成 tap 或 drag');
     if (!isPhone && turning) throw Error('电脑不能转，screen 写成 phone 才能用 turn');
     if (!isPhone && [places, move, tap].filter(Boolean).length > 1) throw Error('电脑上只有一个鼠标，drag、move 和 tap 要分成几步写');
@@ -269,11 +269,76 @@ const measureLayoutCode = `(() => {
   return { viewport: W + '×' + H, checked: items.length, issues };
 })()`;
 
+// 汇总帧间隔（毫秒）为平均帧率、中位/P95/最长帧耗时和卡顿帧数（>50ms）
+function summarizeFps(deltas) {
+  if (!Array.isArray(deltas) || !deltas.length) return null;
+  const valid = deltas.filter(d => Number.isFinite(d) && d > 0);
+  if (!valid.length) return null;
+  const sorted = [...valid].sort((a, b) => a - b);
+  const total = valid.reduce((sum, d) => sum + d, 0);
+  const at = p => sorted[Math.max(0, Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1))];
+  const round = n => Math.round(n * 10) / 10;
+  return {
+    fps: round(valid.length * 1_000 / total),
+    p50Ms: round(at(0.5)),
+    p95Ms: round(at(0.95)),
+    maxMs: round(sorted.at(-1)),
+    slowFrames: valid.filter(d => d > 50).length,
+    frames: valid.length
+  };
+}
+
+// 在隔离环境里记录 requestAnimationFrame 的帧间隔（沉淀自演练脚本 fps.mjs）。
+// 游戏改写全局对象也影响不到，截图和量布局时会暂停计时，避免把截图编码耗时算成游戏卡顿
+async function createFpsMeter(context, page) {
+  const devtools = await context.newCDPSession(page);
+  const { frameTree } = await devtools.send('Page.getFrameTree');
+  const { executionContextId: contextId } = await devtools.send('Page.createIsolatedWorld', {
+    frameId: frameTree.frame.id,
+    worldName: 'wishplay-fps'
+  });
+  const call = async expression => {
+    const { result, exceptionDetails } = await devtools.send('Runtime.evaluate', { expression, contextId, returnByValue: true });
+    if (exceptionDetails) return null;
+    return result?.value ?? null;
+  };
+  await call(`(() => {
+    const meter = { deltas: [], paused: false, last: 0, id: 0 };
+    function tick(now) {
+      if (!meter.paused) {
+        if (meter.last > 0 && meter.deltas.length < 60000) {
+          const dt = now - meter.last;
+          if (dt > 0) meter.deltas.push(dt);
+        }
+        meter.last = now;
+      }
+      meter.id = requestAnimationFrame(tick);
+    }
+    meter.id = requestAnimationFrame(tick);
+    globalThis.__wishplayFps = meter;
+  })()`);
+  return {
+    pause: () => atMost(1_000, call('if (globalThis.__wishplayFps) { __wishplayFps.paused = true; __wishplayFps.last = 0; }')).catch(() => {}),
+    resume: () => atMost(1_000, call('if (globalThis.__wishplayFps) { __wishplayFps.paused = false; __wishplayFps.last = 0; }')).catch(() => {}),
+    async finish() {
+      const deltas = await atMost(2_000, call(`(() => {
+        const m = globalThis.__wishplayFps;
+        if (!m) return [];
+        cancelAnimationFrame(m.id);
+        delete globalThis.__wishplayFps;
+        return m.deltas;
+      })()`)).catch(() => null);
+      await devtools.detach().catch(() => {});
+      return summarizeFps(deltas);
+    }
+  };
+}
+
 // 玩一段。clock.left() 是还能玩多少毫秒，对方不等了，clock.stopped 就会有结果
-async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false, tell = () => {} } = {}) {
+async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false, checkFps = false, tell = () => {} } = {}) {
   const options = await browserScreen(screens[screen]);
   const playOnce = () => withGame(files, entry, options, async game => {
-    const { page, evaluate } = game;
+    const { context, page, evaluate } = game;
     const printed = []; // 控制台最后的几行
     let earlier = 0; // 更早的有几行
     page.on('console', message => {
@@ -293,15 +358,54 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     const returned = []; // run 带回来的值，step 是第几步
     const shots = [];
     const layoutIssues = [];
+    const fpsMeter = checkFps && !problem ? await createFpsMeter(context, page).catch(() => null) : null;
     async function shot(label) {
-      const file = await shoot(page, () => evaluate('true'));
-      if (file) shots.push({ name: `${name}：${label}`, file });
-      else problem ||= stuck;
+      await fpsMeter?.pause();
+      try {
+        const file = await shoot(page, () => evaluate('true'));
+        if (file) shots.push({ name: `${name}：${label}`, file });
+        else problem ||= stuck;
+        return Boolean(file);
+      } finally {
+        await fpsMeter?.resume();
+      }
+    }
+    async function burstShot(baseLabel, { count = 6, every = 0.1 } = {}) {
+      const everyMs = Math.round(every * 1_000);
+      const start = performance.now();
+      for (let i = 0; i < count; i += 1) {
+        if (i > 0) {
+          const waitMs = start + i * everyMs - performance.now();
+          if (waitMs > 0) {
+            const left = clock.left();
+            if (left <= 0) {
+              problem ||= `第 ${done} 步连拍中断：${clock.over}`;
+              return;
+            }
+            const ticked = await Promise.race([clock.stopped, sleep(Math.min(waitMs, left), true)]);
+            if (!ticked) {
+              problem ||= `第 ${done} 步连拍中断：${clock.over}`;
+              return;
+            }
+          }
+        }
+        if (clock.left() <= 0) {
+          problem ||= `第 ${done} 步连拍中断：${clock.over}`;
+          return;
+        }
+        const elapsed = Math.round(performance.now() - start);
+        if (!await shot(`${baseLabel} ${i + 1}/${count} (+${elapsed}ms)`)) return;
+      }
     }
     async function measureLayout(label) {
-      const measured = await atMost(5_000, evaluate(measureLayoutCode).catch(() => null));
-      if (measured?.issues?.length) {
-        for (const issue of measured.issues) layoutIssues.push(`${label}（${measured.viewport}）：${issue}`);
+      await fpsMeter?.pause();
+      try {
+        const measured = await atMost(5_000, evaluate(measureLayoutCode).catch(() => null));
+        if (measured?.issues?.length) {
+          for (const issue of measured.issues) layoutIssues.push(`${label}（${measured.viewport}）：${issue}`);
+        }
+      } finally {
+        await fpsMeter?.resume();
       }
     }
 
@@ -316,19 +420,26 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
         break;
       }
       done += 1;
-      tell(`  做完第 ${done} 步，一共 ${steps.length} 步${step.shot ? `：${step.shot}` : ''}`);
+      tell(`  做完第 ${done} 步，一共 ${steps.length} 步${step.shot ? `：${step.shot}` : ''}${step.burst ? `（连拍 ${step.burst.count ?? 6} 张）` : ''}`);
       if (outcome.value !== undefined) returned.push({ step: done, value: outcome.value });
-      if (step.layout || (checkLayout && step.shot)) await measureLayout(step.shot ?? `第 ${done} 步`);
-      if (step.shot) await shot(step.shot);
+      if (step.layout || (checkLayout && (step.shot || step.burst))) await measureLayout(step.shot ?? `第 ${done} 步`);
+      if (step.burst) await burstShot(step.shot ?? `第 ${done} 步`, step.burst);
+      else if (step.shot) await shot(step.shot);
     }
+    // 只打开看一眼时，额外采 1 秒帧率样本
+    if (fpsMeter && !problem && !steps.length && clock.left() > 0) {
+      await Promise.race([clock.stopped, sleep(Math.min(1_000, clock.left()), true)]);
+    }
+    const fps = fpsMeter ? await fpsMeter.finish() : null;
     // 问不到状态，说明页面卡死了，也就截不了图
     const answer = await atMost(5_000, evaluate(stateNow).then(state => ({ state }), () => ({ state: null })));
     if (!answer) problem ||= stuck;
     else {
-      if (checkLayout && (!steps.length || !steps.at(-1)?.shot)) await measureLayout('最后的画面');
-      if (problem || !steps.at(-1)?.shot) await shot(problem ? '停下时的画面' : '最后的画面');
+      const lastCaptured = Boolean(steps.at(-1)?.shot || steps.at(-1)?.burst);
+      if (checkLayout && (!steps.length || !lastCaptured)) await measureLayout('最后的画面');
+      if (problem || !lastCaptured) await shot(problem ? '停下时的画面' : '最后的画面');
     }
-    return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots, layoutIssues };
+    return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots, layoutIssues, fps };
   });
   let played = await playOnce();
   let { stalled } = played;
@@ -340,10 +451,10 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     played = await playOnce();
     stalled = Math.max(stalled, played.stalled);
   }
-  const { done, problem, printed, earlier, returned, state, shots, external, layoutIssues = [] } = played;
+  const { done, problem, printed, earlier, returned, state, shots, external, layoutIssues = [], fps = null } = played;
   const problems = [...tidy(problem ? [problem] : []), ...playProblems(files, played)];
   const lines = [...earlier ? [`前面还有 ${earlier} 行，没有列出来`] : [], ...tidy(printed, 300, mostLines)];
-  return { name, screen, steps: steps.length, done, ok: !problems.length, problems, ...problem && stalled > longStall && { stalled: Math.round(stalled) }, layout: tidy(layoutIssues, 300, mostLines), external, returned, console: lines, state, shots };
+  return { name, screen, steps: steps.length, done, ok: !problems.length, problems, ...problem && stalled > longStall && { stalled: Math.round(stalled) }, layout: tidy(layoutIssues, 300, mostLines), ...(fps && { fps }), external, returned, console: lines, state, shots };
 }
 
 // 步骤写在文件里。没有另外指定，就是游戏目录里的 tests/playtest.json；也没有这个文件，就在电脑和手机上各打开看一眼
@@ -365,7 +476,7 @@ function readPlan(files, planFile = defaultPlan) {
 // 写了 steps 就照着玩，没写就照步骤文件 planFile 玩，默认是游戏目录里的 tests/playtest.json。
 // 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久，signal 用来中途停下。
 // 长的要玩好几分钟，tell 会一路收到玩到哪里了
-export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, contactSheet = false, signal, tell = () => {} } = {}) {
+export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, checkFps = false, contactSheet = false, signal, tell = () => {} } = {}) {
   const { dir, ...game } = findGame(directory);
   const runs = steps ? [{ name: '试玩', screen, steps }] : readPlan(game.files, planFile);
   const shotsDir = out ? path.resolve(out) : fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-playtest-'));
@@ -393,12 +504,13 @@ export async function playtest(directory, { screen, steps, planFile, out, second
   const results = [];
   for (const [i, run] of runs.entries()) {
     tell(`正在玩第 ${i + 1} 段，一共 ${runs.length} 段：${run.name}（${screens[run.screen ?? 'computer'].label}）`);
-    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout, tell })
+    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout, checkFps, tell })
       : { name: run.name, screen: run.screen ?? 'computer', steps: run.steps.length, done: 0, ok: false, problems: [`没有玩到：${clock.over}`], layout: [], external: [], returned: [], console: [], state: null, shots: [] });
   }
   const allShots = results.flatMap(({ shots }) => shots);
+  const hasBurst = runs.some(({ steps }) => steps.some(({ burst }) => Boolean(burst)));
   let sheet = null;
-  if (contactSheet && allShots.length >= 2) {
+  if ((contactSheet || hasBurst) && allShots.length >= 2) {
     sheet = await atMost(20_000, makeContactSheet(allShots, path.join(shotsDir, 'sheet.jpg')).catch(() => null));
   }
   return { dir, ok: results.every(({ ok }) => ok), shotsDir, ...(sheet && { sheet }), runs: results };
@@ -410,11 +522,12 @@ const shorten = (key, value) => Array.isArray(value) && value.length > 5 ? [...v
 export function describePlaytest({ ok, shotsDir, sheet, runs }) {
   const shots = runs.flatMap(({ shots }) => shots);
   return [
-    ...runs.flatMap(({ name, screen, steps, done, ok, problems, stalled, layout = [], external, returned, console, state }) => [
+    ...runs.flatMap(({ name, screen, steps, done, ok, problems, stalled, layout = [], fps, external, returned, console, state }) => [
       `${ok ? '✓' : '✗'} ${name}（${screens[screen].label}）：${!steps ? '没有写步骤，只打开看了一眼' : done === steps ? `${steps} 步都做完了` : `做完 ${done} 步，一共 ${steps} 步`}`,
       ...problems.map(problem => `    ${problem}`),
       ...stalled ? [`    这台电脑中途停住了 ${stalled} 秒，可能不是游戏的问题`] : [],
       ...layout.map(issue => `    布局提醒 ${issue}`),
+      ...fps ? [`    帧率：${fps.fps} FPS（共 ${fps.frames} 帧，中位 ${fps.p50Ms} ms，P95 ${fps.p95Ms} ms，最长 ${fps.maxMs} ms，卡顿帧(>50ms) ${fps.slowFrames}）`] : [],
       ...external.map(host => `    想访问 ${host}，试玩时不联网，已经拦下`),
       ...tidy(returned.map(({ step, value }) => `第 ${step} 步带回来的值：${JSON.stringify(value)}`), 2_000, mostLines).map(line => `    ${line}`),
       ...console.map(line => `    控制台 ${line}`),

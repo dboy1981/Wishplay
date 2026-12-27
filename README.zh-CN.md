@@ -37,7 +37,7 @@ npm start
 | `npm start` | 启动本机控制台（也可用 `wishplay console`）：查看我的作品与资源库并双向关联状态和改版血缘，支持新建、试玩、检查、截图审阅与发布只读预览 |
 | `npm start -- new ../my-game` | 新建一个游戏 |
 | `npm start -- preview ../my-game` | 在本机打开一个游戏目录来玩 |
-| `npm start -- playtest ../my-game --layout --sheet` | 照写好的步骤自动玩一遍，检查布局并合成截图拼图 |
+| `npm start -- playtest ../my-game --layout --sheet --fps` | 照写好的步骤自动玩一遍，检查布局、合成截图拼图并统计帧率与卡顿 |
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | 离线生成可复现的 16-bit WAV 音效并同步写入 `credits.json` |
 | `npm start -- sprite make ../my-game assets/hero.png --spec hero.json` | 按像素矩阵 JSON 绘制精灵图并自动登记 `credits.json` |
 | `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | 给图块表放大标号，支持 `16x32` 与 `--anim` 动作帧检查 |
@@ -145,7 +145,7 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 
 - `project_create`：在新目录里建一个游戏，从空白或者某个模板开始，创意的原话写进 `design.md`。目录里已经有东西时不会动它。
 - `preview`：给出一个链接，在这台电脑的浏览器里打开就能玩，改了代码页面会自己刷新。
-- `playtest`：在断网、开着沙箱的浏览器里，照步骤用键盘、鼠标或触屏玩一遍，带回截图、报错和游戏状态；支持 `checkLayout` 布局自检和 `contactSheet` 多图拼图。
+- `playtest`：在断网、开着沙箱的浏览器里，照步骤用键盘、鼠标或触屏玩一遍，带回截图、报错和游戏状态；支持步骤级 `burst` 连拍看清动作和特效、`checkLayout` 布局自检、`checkFps` 帧率与卡顿统计以及 `contactSheet` 多图拼图。
 - `sound_make`：基于 jsfxr 离线生成可复现的 16-bit WAV 音效，有 `credits.json` 时自动登记来源。
 - `sprite_inspect`：给精灵图/图块表按格子放大标号，返回编号索引图与非空图块列表；传 `animations` 时顺带逐帧测量脚底、高度、左右偏移和半透明像素，并生成带共同脚底参考线的连续帧预览图（不改原图，仅作提示）。
 - `sprite_make`：用调色板和像素字符矩阵离线生成单帧或多帧 RGBA PNG 精灵表，并可选自动登记来源。

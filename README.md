@@ -37,7 +37,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm start` | Starts the local console (`wishplay console`): manages your local games, browses the open-source library with two-way status/fork links, runs checks, playtest review and read-only publish preview |
 | `npm start -- new ../my-game` | Creates a game |
 | `npm start -- preview ../my-game` | Serves a game folder on this computer so you can play it |
-| `npm start -- playtest ../my-game --layout --sheet` | Plays the game by written steps, checks UI layout and builds a contact sheet |
+| `npm start -- playtest ../my-game --layout --sheet --fps` | Plays the game by written steps, checks UI layout, builds a contact sheet and measures FPS/frame drops |
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | Generates a deterministic 16-bit WAV sound effect and updates `credits.json` |
 | `npm start -- sprite make ../my-game assets/hero.png --spec hero.json` | Renders a pixel-matrix sprite sheet PNG and updates `credits.json` |
 | `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | Renders an enlarged, numbered tileset index (supports `16x32` and `--anim` frame checks) |
@@ -147,7 +147,7 @@ There are nine tools so far:
 
 - `project_create` creates a game in a new folder, blank or from a template, and keeps the user's own words in `design.md`. It never touches a folder that already has files in it.
 - `preview` returns a link that opens the game in a browser on this computer. The page reloads by itself when the code changes.
-- `playtest` plays the game by written steps with keys, a mouse or touch, in a sandboxed browser with no network access. It returns screenshots, errors and the game's state, and supports `checkLayout` UI overlap/clipping checks and `contactSheet` combined screenshot grids.
+- `playtest` plays the game by written steps with keys, a mouse or touch, in a sandboxed browser with no network access. It returns screenshots, errors and the game's state, and supports step-level `burst` sequence capture for inspecting animations and effects, `checkLayout` UI overlap/clipping checks, `checkFps` frame-rate/stutter telemetry and `contactSheet` combined screenshot grids.
 - `sound_make` generates deterministic 16-bit WAV sound effects offline using jsfxr presets and parameters, updating `credits.json` when present.
 - `sprite_inspect` renders an enlarged, numbered index image for a sprite sheet or tileset and reports non-empty tile IDs; when given `animations`, it also measures per-frame foot baseline, height, horizontal offset, semi-transparent pixels and blank frames and outputs a side-by-side strip preview with a shared baseline (read-only hints, never modifies the source image).
 - `sprite_make` generates single-frame or multi-frame RGBA PNG sprite sheets offline from a palette and character grid, optionally updating `credits.json`.
