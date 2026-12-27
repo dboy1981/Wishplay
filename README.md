@@ -37,7 +37,7 @@ Open the link printed in the terminal in a browser on the same computer. The lin
 | `npm start` | Starts the local console (`wishplay console`): manages your local games, browses the open-source library with two-way status/fork links, runs checks, playtest review and read-only publish preview |
 | `npm start -- new ../my-game` | Creates a game |
 | `npm start -- preview ../my-game` | Serves a game folder on this computer so you can play it |
-| `npm start -- playtest ../my-game --layout --sheet --fps` | Plays the game by written steps, checks UI layout, builds a contact sheet and measures FPS/frame drops |
+| `npm start -- playtest ../my-game --layout --sheet --fps --no-text` | Plays the game by written steps, checks UI layout, builds a contact sheet, measures FPS/frame drops, and optionally captures text-free readability shots |
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | Generates a deterministic 16-bit WAV sound effect and updates `credits.json` |
 | `npm start -- sprite make ../my-game assets/hero.png --spec hero.json` | Renders a pixel-matrix sprite sheet PNG and updates `credits.json` |
 | `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | Renders an enlarged, numbered tileset index (supports `16x32` and `--anim` frame checks) |

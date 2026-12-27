@@ -37,7 +37,7 @@ npm start
 | `npm start` | 启动本机控制台（也可用 `wishplay console`）：查看我的作品与资源库并双向关联状态和改版血缘，支持新建、试玩、检查、截图审阅与发布只读预览 |
 | `npm start -- new ../my-game` | 新建一个游戏 |
 | `npm start -- preview ../my-game` | 在本机打开一个游戏目录来玩 |
-| `npm start -- playtest ../my-game --layout --sheet --fps` | 照写好的步骤自动玩一遍，检查布局、合成截图拼图并统计帧率与卡顿 |
+| `npm start -- playtest ../my-game --layout --sheet --fps --no-text` | 照写好的步骤自动玩一遍，检查布局、合成截图拼图、统计帧率卡顿，并可拍无字截图检查画面可读性 |
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | 离线生成可复现的 16-bit WAV 音效并同步写入 `credits.json` |
 | `npm start -- sprite make ../my-game assets/hero.png --spec hero.json` | 按像素矩阵 JSON 绘制精灵图并自动登记 `credits.json` |
 | `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | 给图块表放大标号，支持 `16x32` 与 `--anim` 动作帧检查 |

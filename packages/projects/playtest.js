@@ -483,13 +483,59 @@ async function createFpsMeter(context, page) {
   };
 }
 
+// 仅在无字截图瞬间注入，保留所有元素几何尺寸与背景图标，只隐去文字字形
+const noTextCss = [
+  '*, *::before, *::after { color: transparent !important; text-shadow: none !important; -webkit-text-fill-color: transparent !important; -webkit-text-stroke-color: transparent !important; caret-color: transparent !important; }',
+  'svg text, svg tspan { fill: transparent !important; stroke: transparent !important; }',
+  '::placeholder { color: transparent !important; -webkit-text-fill-color: transparent !important; }'
+].join('\n');
+
+// 在页面加载前拦截 Canvas 2D / OffscreenCanvas 的 fillText 与 strokeText（保留 measureText，避免破坏布局计算）。
+// always 为 true 时全程不可逆静默（能覆盖 Phaser Text、Three.js CanvasTexture 等初始化缓存文字）；
+// always 为 false 时仅在带 noText 的步骤截图期间临时开启
+function createNoTextInitScript(always) {
+  const locked = always ? 'true' : 'false';
+  return `(() => {
+    if (window.__WISHPLAY_NOTEXT__) return;
+    let active = ${locked};
+    let hiddenCalls = 0;
+    const patch = Proto => {
+      if (!Proto || Proto.__wpNoTextPatched) return;
+      Proto.__wpNoTextPatched = true;
+      for (const fn of ['fillText', 'strokeText']) {
+        const orig = Proto[fn];
+        if (typeof orig !== 'function') continue;
+        Proto[fn] = function (...args) {
+          if (active) {
+            hiddenCalls += 1;
+            return;
+          }
+          return orig.apply(this, args);
+        };
+      }
+    };
+    if (typeof CanvasRenderingContext2D !== 'undefined') patch(CanvasRenderingContext2D.prototype);
+    if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') patch(OffscreenCanvasRenderingContext2D.prototype);
+    Object.defineProperty(window, '__WISHPLAY_NOTEXT__', {
+      enumerable: false,
+      configurable: false,
+      value: Object.freeze({
+        set(on) { if (!${locked}) active = Boolean(on); },
+        count: () => hiddenCalls
+      })
+    });
+  })();`;
+}
+
 // 玩一段。clock.left() 是还能玩多少毫秒，对方不等了，clock.stopped 就会有结果
-async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false, checkFps = false, collectPerf = false, tell = () => {} } = {}) {
+async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false, checkFps = false, collectPerf = false, noText = false, tell = () => {} } = {}) {
   const options = await browserScreen(screens[screen]);
   const wantPerf = collectPerf || steps.some(step => step.perf);
+  const wantNoText = Boolean(noText) || steps.some(step => step.noText);
   const playOnce = () => withGame(files, entry, options, async game => {
-    const { context, page, evaluate } = game;
+    const { context, page, evaluate, look } = game;
     if (wantPerf) await page.addInitScript(perfInitScript);
+    if (wantNoText) await page.addInitScript(createNoTextInitScript(Boolean(noText)));
     const printed = []; // 控制台最后的几行
     let earlier = 0; // 更早的有几行
     page.on('console', message => {
@@ -510,44 +556,93 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     const shots = [];
     const layoutIssues = [];
     const perfSnapshots = [];
+    let noTextShots = 0;
     const fpsMeter = checkFps && !problem ? await createFpsMeter(context, page).catch(() => null) : null;
-    async function shot(label) {
+    const waitFrames = (frames, limitMs) => atMost(limitMs, look(count => new Promise(resolve => {
+      let left = count;
+      const step = () => {
+        left -= 1;
+        if (left <= 0) resolve();
+        else requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }), frames).catch(() => {}));
+    const setNoTextStyle = on => atMost(2_000, look((enable, css) => {
+      const existing = document.querySelectorAll('style[data-wishplay-notext]');
+      if (!enable) {
+        for (const el of existing) el.remove();
+        return;
+      }
+      if (existing.length) return;
+      const style = document.createElement('style');
+      style.dataset.wishplayNotext = '1';
+      style.textContent = css;
+      (document.head || document.documentElement).appendChild(style);
+    }, on, noTextCss).catch(() => {}));
+    async function withNoTextMask(hideText, work) {
+      if (!hideText) return await work();
+      await setNoTextStyle(true);
+      try {
+        if (!noText) {
+          await atMost(1_000, evaluate('window.__WISHPLAY_NOTEXT__?.set?.(true)').catch(() => {}));
+          await waitFrames(2, 500);
+        } else {
+          await waitFrames(1, 300);
+        }
+        return await work();
+      } finally {
+        await setNoTextStyle(false);
+        if (!noText) {
+          await atMost(1_000, evaluate('window.__WISHPLAY_NOTEXT__?.set?.(false)').catch(() => {}));
+          await waitFrames(1, 300);
+        }
+      }
+    }
+    const formatShotLabel = (label, hideText) => hideText && !label.includes('（无字）') ? `${label}（无字）` : label;
+    async function shot(label, { hideText = false, masked = false } = {}) {
       await fpsMeter?.pause();
       try {
-        const file = await shoot(page, () => evaluate('true'));
-        if (file) shots.push({ name: `${name}：${label}`, file });
-        else problem ||= stuck;
+        const file = masked
+          ? await shoot(page, () => evaluate('true'))
+          : await withNoTextMask(hideText, () => shoot(page, () => evaluate('true')));
+        if (file) {
+          shots.push({ name: `${name}：${masked ? label : formatShotLabel(label, hideText)}`, file });
+          if (hideText) noTextShots += 1;
+        } else problem ||= stuck;
         return Boolean(file);
       } finally {
         await fpsMeter?.resume();
       }
     }
-    async function burstShot(baseLabel, { count = 6, every = 0.1 } = {}) {
+    async function burstShot(baseLabel, { count = 6, every = 0.1 } = {}, { hideText = false } = {}) {
       const everyMs = Math.round(every * 1_000);
       const start = performance.now();
-      for (let i = 0; i < count; i += 1) {
-        if (i > 0) {
-          const waitMs = start + i * everyMs - performance.now();
-          if (waitMs > 0) {
-            const left = clock.left();
-            if (left <= 0) {
-              problem ||= `第 ${done} 步连拍中断：${clock.over}`;
-              return;
-            }
-            const ticked = await Promise.race([clock.stopped, sleep(Math.min(waitMs, left), true)]);
-            if (!ticked) {
-              problem ||= `第 ${done} 步连拍中断：${clock.over}`;
-              return;
+      const titled = formatShotLabel(baseLabel, hideText);
+      await withNoTextMask(hideText, async () => {
+        for (let i = 0; i < count; i += 1) {
+          if (i > 0) {
+            const waitMs = start + i * everyMs - performance.now();
+            if (waitMs > 0) {
+              const left = clock.left();
+              if (left <= 0) {
+                problem ||= `第 ${done} 步连拍中断：${clock.over}`;
+                return;
+              }
+              const ticked = await Promise.race([clock.stopped, sleep(Math.min(waitMs, left), true)]);
+              if (!ticked) {
+                problem ||= `第 ${done} 步连拍中断：${clock.over}`;
+                return;
+              }
             }
           }
+          if (clock.left() <= 0) {
+            problem ||= `第 ${done} 步连拍中断：${clock.over}`;
+            return;
+          }
+          const elapsed = Math.round(performance.now() - start);
+          if (!await shot(`${titled} ${i + 1}/${count} (+${elapsed}ms)`, { hideText, masked: true })) return;
         }
-        if (clock.left() <= 0) {
-          problem ||= `第 ${done} 步连拍中断：${clock.over}`;
-          return;
-        }
-        const elapsed = Math.round(performance.now() - start);
-        if (!await shot(`${baseLabel} ${i + 1}/${count} (+${elapsed}ms)`)) return;
-      }
+      });
     }
     async function measureLayout(label) {
       await fpsMeter?.pause();
@@ -575,15 +670,17 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
         break;
       }
       done += 1;
-      tell(`  做完第 ${done} 步，一共 ${steps.length} 步${step.shot ? `：${step.shot}` : ''}${step.burst ? `（连拍 ${step.burst.count ?? 6} 张）` : ''}`);
+      const stepHideText = Boolean(noText || step.noText);
+      const stepCaptures = Boolean(step.shot || step.burst || step.noText);
+      tell(`  做完第 ${done} 步，一共 ${steps.length} 步${step.shot ? `：${step.shot}` : ''}${step.burst ? `（连拍 ${step.burst.count ?? 6} 张）` : ''}${stepCaptures && stepHideText ? '（无字）' : ''}`);
       if (outcome.value !== undefined) returned.push({ step: done, value: outcome.value });
-      if (step.layout || (checkLayout && (step.shot || step.burst))) await measureLayout(step.shot ?? `第 ${done} 步`);
+      if (step.layout || (checkLayout && stepCaptures)) await measureLayout(step.shot ?? `第 ${done} 步`);
       if (step.perf) {
         const snap = await readPerf();
         if (snap) perfSnapshots.push({ step: done, label: step.shot ?? `第 ${done} 步`, ...snap });
       }
-      if (step.burst) await burstShot(step.shot ?? `第 ${done} 步`, step.burst);
-      else if (step.shot) await shot(step.shot);
+      if (step.burst) await burstShot(step.shot ?? `第 ${done} 步`, step.burst, { hideText: stepHideText });
+      else if (step.shot || step.noText) await shot(step.shot ?? `第 ${done} 步`, { hideText: stepHideText });
     }
     // 只打开看一眼时，额外采 1 秒帧率样本
     if (fpsMeter && !problem && !steps.length && clock.left() > 0) {
@@ -595,11 +692,15 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     const perf = wantPerf && answer ? await readPerf() : null;
     if (!answer) problem ||= stuck;
     else {
-      const lastCaptured = Boolean(steps.at(-1)?.shot || steps.at(-1)?.burst);
+      const lastCaptured = Boolean(steps.at(-1)?.shot || steps.at(-1)?.burst || steps.at(-1)?.noText);
       if (checkLayout && (!steps.length || !lastCaptured)) await measureLayout('最后的画面');
-      if (problem || !lastCaptured) await shot(problem ? '停下时的画面' : '最后的画面');
+      if (problem || !lastCaptured) await shot(problem ? '停下时的画面' : '最后的画面', { hideText: Boolean(noText) });
     }
-    return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots, layoutIssues, fps, perf, perfSnapshots };
+    const canvasTextHidden = wantNoText && answer
+      ? Number(await atMost(2_000, evaluate('window.__WISHPLAY_NOTEXT__?.count?.() ?? 0').catch(() => 0))) || 0
+      : 0;
+    const noTextInfo = noTextShots > 0 ? { mode: noText ? 'run' : 'step', shots: noTextShots, canvasTextHidden } : null;
+    return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots, layoutIssues, fps, perf, perfSnapshots, noTextInfo };
   });
   let played = await playOnce();
   let { stalled } = played;
@@ -611,7 +712,7 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     played = await playOnce();
     stalled = Math.max(stalled, played.stalled);
   }
-  const { done, problem, printed, earlier, returned, state, shots, external, layoutIssues = [], fps = null, perf = null, perfSnapshots = [] } = played;
+  const { done, problem, printed, earlier, returned, state, shots, external, layoutIssues = [], fps = null, perf = null, perfSnapshots = [], noTextInfo = null } = played;
   const problems = [...tidy(problem ? [problem] : []), ...playProblems(files, played)];
   const lines = [...earlier ? [`前面还有 ${earlier} 行，没有列出来`] : [], ...tidy(printed, 300, mostLines)];
   return {
@@ -626,6 +727,7 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     ...(fps && { fps }),
     ...(perf && { perf }),
     ...(perfSnapshots.length && { perfSnapshots }),
+    ...(noTextInfo && { noText: noTextInfo }),
     external,
     returned,
     console: lines,
@@ -653,7 +755,7 @@ function readPlan(files, planFile = defaultPlan) {
 // 写了 steps 就照着玩，没写就照步骤文件 planFile 玩，默认是游戏目录里的 tests/playtest.json。
 // 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久，signal 用来中途停下。
 // 长的要玩好几分钟，tell 会一路收到玩到哪里了
-export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, checkFps = false, collectPerf = false, contactSheet = false, signal, tell = () => {} } = {}) {
+export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, checkFps = false, collectPerf = false, contactSheet = false, noText = false, signal, tell = () => {} } = {}) {
   const { dir, ...game } = findGame(directory);
   const runs = steps ? [{ name: '试玩', screen, steps }] : readPlan(game.files, planFile);
   const shotsDir = out ? path.resolve(out) : fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-playtest-'));
@@ -681,7 +783,7 @@ export async function playtest(directory, { screen, steps, planFile, out, second
   const results = [];
   for (const [i, run] of runs.entries()) {
     tell(`正在玩第 ${i + 1} 段，一共 ${runs.length} 段：${run.name}（${screens[run.screen ?? 'computer'].label}）`);
-    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout, checkFps, collectPerf, tell })
+    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout, checkFps, collectPerf, noText: Boolean(noText), tell })
       : { name: run.name, screen: run.screen ?? 'computer', steps: run.steps.length, done: 0, ok: false, problems: [`没有玩到：${clock.over}`], layout: [], external: [], returned: [], console: [], state: null, shots: [] });
   }
   const allShots = results.flatMap(({ shots }) => shots);
@@ -706,7 +808,7 @@ function formatPerf(perf) {
 export function describePlaytest({ ok, shotsDir, sheet, runs }) {
   const shots = runs.flatMap(({ shots }) => shots);
   return [
-    ...runs.flatMap(({ name, screen, steps, done, ok, problems, stalled, layout = [], fps, perf, perfSnapshots = [], external, returned, console, state }) => [
+    ...runs.flatMap(({ name, screen, steps, done, ok, problems, stalled, layout = [], fps, perf, perfSnapshots = [], noText, external, returned, console, state }) => [
       `${ok ? '✓' : '✗'} ${name}（${screens[screen].label}）：${!steps ? '没有写步骤，只打开看了一眼' : done === steps ? `${steps} 步都做完了` : `做完 ${done} 步，一共 ${steps} 步`}`,
       ...problems.map(problem => `    ${problem}`),
       ...stalled ? [`    这台电脑中途停住了 ${stalled} 秒，可能不是游戏的问题`] : [],
@@ -714,6 +816,7 @@ export function describePlaytest({ ok, shotsDir, sheet, runs }) {
       ...fps ? [`    帧率：${fps.fps} FPS（共 ${fps.frames} 帧，中位 ${fps.p50Ms} ms，P95 ${fps.p95Ms} ms，最长 ${fps.maxMs} ms，卡顿帧(>50ms) ${fps.slowFrames}）`] : [],
       ...perf ? [`    性能 ${formatPerf(perf)}`] : [],
       ...perfSnapshots.map(s => `    性能采样[${s.label}] ${formatPerf(s)}`),
+      ...noText ? [`    无字截图：共 ${noText.shots} 张（${noText.mode === 'run' ? '整段隐去 DOM 文字并拦截 Canvas 文本绘制' : '按步临时隐去 DOM 文字与实时重绘 Canvas 文字'}${noText.canvasTextHidden ? `，共拦截 ${noText.canvasTextHidden} 次 Canvas 文本绘制` : ''}；位图字与图片内嵌文字不受影响）`] : [],
       ...external.map(host => `    想访问 ${host}，试玩时不联网，已经拦下`),
       ...tidy(returned.map(({ step, value }) => `第 ${step} 步带回来的值：${JSON.stringify(value)}`), 2_000, mostLines).map(line => `    ${line}`),
       ...console.map(line => `    控制台 ${line}`),

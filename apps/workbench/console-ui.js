@@ -484,12 +484,12 @@ export function mountConsole(bridge) {
     }
   }
 
-  async function triggerPlaytest(project, { checkLayout, contactSheet }) {
+  async function triggerPlaytest(project, { checkLayout, contactSheet, noText }) {
     notify();
     state.lastPlaytestByDir.set(project.dir, { loading: true });
     renderDrawer();
     try {
-      const data = await bridge.runPlaytest({ dir: project.dir, checkLayout, contactSheet });
+      const data = await bridge.runPlaytest({ dir: project.dir, checkLayout, contactSheet, noText });
       state.lastPlaytestByDir.set(project.dir, { loading: false, data });
       await reloadProjectsSilent();
       renderAll();
@@ -724,6 +724,7 @@ export function mountConsole(bridge) {
     if (state.drawerTab === 'playtest') {
       const layoutCb = el('input', { id: 'pt-layout', type: 'checkbox', checked: true });
       const sheetCb = el('input', { id: 'pt-sheet', type: 'checkbox' });
+      const noTextCb = el('input', { id: 'pt-notext', type: 'checkbox' });
       const runBtn = el('button', { type: 'submit', className: 'small', disabled: !project.exists }, '运行试玩审阅');
       const cached = state.lastPlaytestByDir.get(project.dir);
       if (cached?.loading) runBtn.disabled = true;
@@ -731,13 +732,14 @@ export function mountConsole(bridge) {
       const form = el('form', { id: 'playtest' },
         el('div', { className: 'checks' },
           el('label', { className: 'inline' }, layoutCb, '检查文字和按钮出界/重叠'),
-          el('label', { className: 'inline' }, sheetCb, '合成一张拼图')
+          el('label', { className: 'inline' }, sheetCb, '合成一张拼图'),
+          el('label', { className: 'inline' }, noTextCb, '无字截图（隐去文字查可读性）')
         ),
         runBtn
       );
       form.addEventListener('submit', e => {
         e.preventDefault();
-        triggerPlaytest(project, { checkLayout: layoutCb.checked, contactSheet: sheetCb.checked });
+        triggerPlaytest(project, { checkLayout: layoutCb.checked, contactSheet: sheetCb.checked, noText: noTextCb.checked });
       });
 
       const out = el('div', { id: 'playtest-out', ariaLive: 'polite' });

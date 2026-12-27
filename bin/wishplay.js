@@ -17,7 +17,7 @@ wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，
 wishplay playtest <游戏目录> [--json] 照 tests/playtest.json 里的步骤自动玩一遍，没有就只打开看看
     [--out 截图目录]                 默认放在临时目录
     [--steps 步骤.json]              照另一个步骤文件玩，例如从头玩到尾的，写法一样
-    [--layout] [--sheet] [--fps] [--perf] 顺带检查布局越界重叠 / 拼图 / 帧率统计 / WebGL DrawCall 性能
+    [--layout] [--sheet] [--fps] [--perf] [--no-text] 顺带检查布局越界重叠 / 拼图 / 帧率统计 / WebGL 性能 / 无字可读性截图
 wishplay sound <游戏目录> <相对路径.wav> 生成可复现的 16-bit WAV 音效，有 credits.json 自动登记
     [--preset pickup|laser|explosion|powerup|hit|jump|blip|click|synth] [--seed 1]
 wishplay sprite make <游戏目录> <相对路径.png> 按 JSON 规格绘制像素精灵图，有 credits.json 自动登记
@@ -80,12 +80,12 @@ const commands = {
     const { url } = await previewGame(dir, { port: portNumber(port) });
     console.log(`在这台电脑的浏览器里打开：\n${url}\n改了代码，页面会自己刷新。按 Ctrl+C 停止。`);
   },
-  async playtest({ out, json, steps, layout, sheet, fps, perf }, dir) {
+  async playtest({ out, json, steps, layout, sheet, fps, perf, 'no-text': noText }, dir) {
     if (!dir) throw Error(usage);
     const { describePlaytest, playtest } = await import('../packages/projects/playtest.js');
     // 进度写到标准错误，标准输出里还是只有结果
     const tell = line => console.error(line.replace(/\p{C}+/gu, ' '));
-    const report = await playtest(dir, { out, planFile: steps, checkLayout: Boolean(layout), checkFps: Boolean(fps), collectPerf: Boolean(perf), contactSheet: Boolean(sheet), tell });
+    const report = await playtest(dir, { out, planFile: steps, checkLayout: Boolean(layout), checkFps: Boolean(fps), collectPerf: Boolean(perf), contactSheet: Boolean(sheet), noText: Boolean(noText), tell });
     console.log(json ? JSON.stringify(report, null, 2) : describePlaytest(report));
     if (!report.ok) process.exitCode = 1;
   },
@@ -280,6 +280,7 @@ try {
       sheet: { type: 'boolean' },
       fps: { type: 'boolean' },
       perf: { type: 'boolean' },
+      'no-text': { type: 'boolean' },
       cover: { type: 'string' },
       preset: { type: 'string' },
       seed: { type: 'string' },

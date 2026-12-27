@@ -26,7 +26,7 @@
 没有安装和构建。但 `index.html` 不能双击打开，要经过本机的网页服务器。有 Wishplay 就用它的两个工具：
 
 - `preview`，命令是 `wishplay preview .`：在浏览器里打开，改了代码页面会自己刷新。
-- `playtest`，命令是 `wishplay playtest .`：照 `tests/playtest.json` 里的步骤，用键盘和触屏各玩一段，带回截图、报错和游戏状态。加 `--layout` 可同时检查文字和按钮是否出界或重叠，加 `--sheet` 可把多张截图拼成一张。每改好一处就试一遍，截图也要看，没有报错不等于画面是对的。
+- `playtest`，命令是 `wishplay playtest .`：照 `tests/playtest.json` 里的步骤，用键盘和触屏各玩一段，带回截图、报错和游戏状态。加 `--layout` 可同时检查文字和按钮是否出界或重叠，加 `--sheet` 可把多张截图拼成一张，加 `--no-text` 可隐去文字拍无字截图，确认不看字也能分辨主角、路灯和影子。每改好一处就试一遍，截图也要看，没有报错不等于画面是对的。
 
 没有 Wishplay 就用 `python3 -m http.server 8000`，改完自己刷新。
 
@@ -80,7 +80,7 @@
 
 ## 发布之前
 
-1. 键盘一遍，触屏一遍，都从头玩到尾。
+1. 键盘一遍，触屏一遍，都从头玩到尾；做过对照试玩（挂机或乱走不会通关），并用 `--no-text` 看过无字截图。
 2. 改 `game.json`：标题、简介、标签、适合的设备。`publishers` 写作者的 GitHub 用户名，`LICENSE` 里的名字也换掉。
 3. `README.md` 和 `design.md` 跟着新玩法改。
 4. 有 Wishplay 就用 `publish_check` 检查，命令是 `wishplay check .`。全部通过才算完。

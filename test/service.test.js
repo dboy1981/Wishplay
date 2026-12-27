@@ -176,11 +176,13 @@ test('审阅接口：试玩截图与发布预览只读返回并通过受口令�
   const { hub, dir } = readyToPublish(t);
   const { url, headers } = await start(t, { github: createGitHub({ token: 'secret', fetch: hub.fetch }) });
 
-  const ptRes = await fetch(`${url}/api/playtest`, { method: 'POST', headers, body: JSON.stringify({ dir: goodGame, checkLayout: true }) });
+  const ptRes = await fetch(`${url}/api/playtest`, { method: 'POST', headers, body: JSON.stringify({ dir: goodGame, checkLayout: true, noText: true }) });
   assert.equal(ptRes.status, 200);
   const ptData = await ptRes.json();
   assert.equal(ptData.ok, true);
   assert.ok(ptData.shots.length >= 2);
+  assert.ok(ptData.runs.every(r => r.noText?.mode === 'run' && r.noText.shots >= 1));
+  assert.ok(ptData.shots.every(s => s.name.endsWith('（无字）')));
   // 媒体接口必须带口令，且未知编号返回 404
   const mediaUrl = `${url}/api/media/${ptData.shots[0].mediaId}`;
   assert.equal((await fetch(mediaUrl)).status, 401);
@@ -244,11 +246,13 @@ test('控制台页面：320px 宽、深色模式、键盘操作与双视图关�
   await page.waitForSelector('#report ul li', { timeout: 30_000 });
   assert.match(await page.textContent('#report .summary'), /全部通过/);
 
-  // 切换到抽屉内的「试玩截图」并勾选拼图运行
+  // 切换到抽屉内的「试玩截图」并勾选拼图与无字截图运行
   await page.click('#drawer [role="tab"]:has-text("试玩截图")');
   await page.check('#pt-sheet');
+  await page.check('#pt-notext');
   await page.click('#playtest button[type="submit"]');
   await page.waitForSelector('#playtest-out img.shot', { timeout: 60_000 });
+  assert.match(await page.textContent('#playtest-out .log'), /无字截图：共/);
 
   // 切换到「资源库」页签，验证零外链加载（封面通过 blob: 代理）且 320px 无横向溢出
   await page.click('#tab-library');

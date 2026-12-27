@@ -49,7 +49,8 @@ test('试玩步骤的格式：写错时说得出是哪一步', () => {
       steps: [
         { hold: 'ArrowRight', until: 'state.x > 3', seconds: 5, shot: '到了' },
         { drag: ['1,2', '#go'], tap: '#go', burst: { count: 4, every: 0.08 } },
-        { burst: {} }
+        { burst: {} },
+        { noText: true }
       ]
     }]
   };
@@ -64,7 +65,8 @@ test('试玩步骤的格式：写错时说得出是哪一步', () => {
     [p => { p.runs[0].steps[1].burst = { count: 1 }; }, /^runs\.0\.steps\.1\.burst\.count：连拍几张/],
     [p => { p.runs[0].steps[1].burst = { every: 0.01 }; }, /^runs\.0\.steps\.1\.burst\.every：每张隔几秒/],
     [p => { p.runs[0].steps[1].burst = { extra: 1 }; }, /^runs\.0\.steps\.1\.burst\.extra：不认识的字段/],
-    [p => { p.runs[0].steps[1].burst = 6; }, /^runs\.0\.steps\.1\.burst：做完这一步后按固定间隔连续截几张图/]
+    [p => { p.runs[0].steps[1].burst = 6; }, /^runs\.0\.steps\.1\.burst：做完这一步后按固定间隔连续截几张图/],
+    [p => { p.runs[0].steps[3].noText = 'yes'; }, /^runs\.0\.steps\.3\.noText：写 true 就在这一步截图或连拍时临时隐去/]
   ]) assert.match(playtestProblems(change(plan, edit)).join('\n'), expected);
 });
 
@@ -445,5 +447,79 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.ok(quick.runs[0].fps?.frames >= 5, JSON.stringify(quick.runs[0].fps));
     const plain = await playtest(dir, { screen: 'computer', steps: [{ seconds: 0.1 }], out: tempDir(t) });
     assert.equal(plain.runs[0].fps, undefined);
+  });
+
+  test('无字截图 noText 同时隐去 DOM 与 Canvas 2D 文字，步骤级截完即恢复，运行级全程生效', async t => {
+    // 故意改写全局 Map 以确认隔离环境注入样式不受干扰；同时验证 measureText 仍返回有效宽度
+    const liveDir = recorder(t, `
+      window.Map = class {};
+      const hud = document.createElement('div');
+      hud.id = 'hud';
+      hud.style.cssText = 'position:fixed;left:10px;top:210px;padding:8px 16px;background:#111;color:#ff2222;font:700 36px sans-serif';
+      hud.textContent = 'HUGE TEXT BANNER';
+      document.body.append(hud);
+      const ctx = document.querySelector('canvas').getContext('2d');
+      ctx.font = 'bold 42px sans-serif';
+      const measured = ctx.measureText('SCORE 9999').width;
+      (function loop() {
+        ctx.fillStyle = '#0d1117';
+        ctx.fillRect(0, 0, 300, 200);
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(10, 10, 40, 40);
+        ctx.fillStyle = '#22ff66';
+        ctx.fillText('SCORE 9999', 20, 120);
+        requestAnimationFrame(loop);
+      })();
+      window.__GAME__ = { state: () => ({ measured }) };
+    `);
+
+    // 1. 步骤级 noText：前后正常截图有字，中间无字截图隐去 DOM 与 Canvas 文字，且不影响 checkLayout
+    const stepReport = await playtest(liveDir, {
+      screen: 'computer',
+      checkLayout: true,
+      steps: [
+        { seconds: 0.15, shot: '正常前' },
+        { seconds: 0.05, shot: '无字中', noText: true },
+        { seconds: 0.15, shot: '恢复后' }
+      ],
+      out: tempDir(t)
+    });
+    assert.equal(stepReport.ok, true, describePlaytest(stepReport));
+    const stepRun = stepReport.runs[0];
+    assert.deepEqual(stepRun.shots.map(({ name }) => name), ['试玩：正常前', '试玩：无字中（无字）', '试玩：恢复后']);
+    assert.equal(stepRun.noText?.mode, 'step');
+    assert.equal(stepRun.noText?.shots, 1);
+    assert.ok(stepRun.noText.canvasTextHidden >= 1, JSON.stringify(stepRun.noText));
+    assert.ok(stepRun.state.measured > 0);
+    const [beforeBuf, maskedBuf, afterBuf] = stepRun.shots.map(({ file }) => fs.readFileSync(file));
+    assert.ok(!beforeBuf.equals(maskedBuf), '无字截图应与正常截图有明显像素差异');
+    assert.ok(!afterBuf.equals(maskedBuf), '截完后应恢复文字显示');
+    assert.ok(maskedBuf.length < beforeBuf.length, '隐去高对比度大字后 JPEG 体积应更小');
+    assert.match(describePlaytest(stepReport), /无字截图：共 1 张（按步临时隐去 DOM 文字与实时重绘 Canvas 文字，共拦截 \d+ 次 Canvas 文本绘制；位图字与图片内嵌文字不受影响）/);
+
+    // 2. 运行级 noText：连初始化时只画一次的 Canvas 文字也能拦下，且游戏脚本无法自行关闭
+    const onceDir = recorder(t, `
+      const ctx = document.querySelector('canvas').getContext('2d');
+      ctx.font = 'bold 42px sans-serif';
+      const measured = ctx.measureText('ONCE ONLY').width;
+      window.__WISHPLAY_NOTEXT__?.set?.(false); // 尝试绕过，运行级下应无效
+      ctx.fillStyle = '#0d1117';
+      ctx.fillRect(0, 0, 300, 200);
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(10, 10, 40, 40);
+      ctx.fillStyle = '#22ff66';
+      ctx.fillText('ONCE ONLY', 20, 120);
+      window.__GAME__ = { state: () => ({ measured }) };
+    `);
+    const normalOnce = await playtest(onceDir, { screen: 'computer', steps: [{ shot: '开局' }], out: tempDir(t) });
+    assert.equal(normalOnce.runs[0].noText, undefined);
+    const maskedOnce = await playtest(onceDir, { screen: 'computer', noText: true, steps: [{ shot: '开局' }], out: tempDir(t) });
+    assert.equal(maskedOnce.ok, true, describePlaytest(maskedOnce));
+    assert.equal(maskedOnce.runs[0].shots[0].name, '试玩：开局（无字）');
+    assert.equal(maskedOnce.runs[0].noText?.mode, 'run');
+    assert.equal(maskedOnce.runs[0].noText?.shots, 1);
+    assert.ok(maskedOnce.runs[0].noText.canvasTextHidden >= 1);
+    assert.ok(maskedOnce.runs[0].state.measured > 0);
+    assert.ok(!fs.readFileSync(normalOnce.runs[0].shots[0].file).equals(fs.readFileSync(maskedOnce.runs[0].shots[0].file)));
   });
 });

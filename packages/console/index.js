@@ -337,9 +337,9 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
       return { ...report, ...(coverMediaId && { coverMediaId }) };
     },
 
-    async runPlaytest({ dir, checkLayout = true, contactSheet = false, checkFps = false } = {}) {
+    async runPlaytest({ dir, checkLayout = true, contactSheet = false, checkFps = false, noText = false } = {}) {
       if (typeof dir !== 'string' || !path.isAbsolute(dir)) throw Error('请填写游戏目录的完整路径');
-      const report = await playtest(dir, { checkLayout: Boolean(checkLayout), contactSheet: Boolean(contactSheet), checkFps: Boolean(checkFps), seconds: 120 });
+      const report = await playtest(dir, { checkLayout: Boolean(checkLayout), contactSheet: Boolean(contactSheet), checkFps: Boolean(checkFps), noText: Boolean(noText), seconds: 120 });
       const shots = report.runs.flatMap(({ shots }) => shots).map(({ name, file }) => ({
         name,
         mediaId: registerMedia(file, 'image/jpeg')
@@ -358,7 +358,7 @@ export function createConsoleController({ home, librarySource, fetch = globalThi
       return {
         ok: report.ok,
         text,
-        runs: report.runs.map(({ name, screen, ok, problems, layout, fps, console: logs }) => ({ name, screen, ok, problems, layout, ...(fps && { fps }), console: logs })),
+        runs: report.runs.map(({ name, screen, ok, problems, layout, fps, noText: noTextInfo, console: logs }) => ({ name, screen, ok, problems, layout, ...(fps && { fps }), ...(noTextInfo && { noText: noTextInfo }), console: logs })),
         shots,
         sheetMediaId
       };

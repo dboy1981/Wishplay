@@ -18,6 +18,7 @@ import { chapters, levels } from '../templates/puzzle/src/levels.js';
 import { solve } from '../templates/puzzle/src/solver.js';
 import { buildChart, checkChart } from '../templates/rhythm/src/chart.js';
 import { songs } from '../templates/rhythm/src/songs.js';
+import { towers as defenseTowers } from '../templates/defense/src/balance.js';
 import { run as simulate, ways } from '../templates/defense/tests/simulate.mjs';
 import { root, tempDir } from './helpers.js';
 
@@ -200,12 +201,21 @@ test('解谜规则：推镜子、转镜、水晶；关卡写错了会说出在�
   assert.throws(() => new Garden(['####', '#@*#', '####']), /^Error: 没有月亮/);
 });
 
-test('塔防难度：搭配着摆守得住，只用一种塔、什么都不摆都守不住', () => {
-  for (const seed of [1, 2, 3, 4, 5]) {
+test('塔防难度：搭配着摆守得住，只用一种塔、什么都不摆都守不住；关掉灯笼减速会明显崩盘', () => {
+  const seeds = [1, 2, 3, 4, 5];
+  for (const seed of seeds) {
     const { over, fu } = simulate(ways['搭配，位置挑好'], seed);
     assert.equal(over, 'won', `第 ${seed} 局`);
     assert.ok(fu >= 6, `第 ${seed} 局剩 ${fu} 个福`);
     for (const way of ['只摆爆竹', '只摆灯笼', '只摆铜锣', '只摆烟花', '什么都不摆']) assert.equal(simulate(ways[way], seed).over, 'lost', `${way}，第 ${seed} 局`);
+  }
+  const savedSlow = defenseTowers.lantern.levels.map(level => level.slow);
+  try {
+    for (const level of defenseTowers.lantern.levels) level.slow = 0;
+    const ablatedWins = seeds.filter(seed => simulate(ways['搭配，位置挑好'], seed).over === 'won').length;
+    assert.ok(ablatedWins < seeds.length, `关掉灯笼减速后仍赢了 ${ablatedWins}/${seeds.length} 局`);
+  } finally {
+    defenseTowers.lantern.levels.forEach((level, i) => { level.slow = savedSlow[i]; });
   }
 });
 
