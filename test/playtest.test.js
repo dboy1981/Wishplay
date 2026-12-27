@@ -303,4 +303,59 @@ describe('自动试玩', { concurrency: 3 }, () => {
     assert.ok(Math.abs(width - (320 + 568 + 320 + 4 * 10)) < 4 && Math.abs(height - (568 + 26 + 2 * 10)) < 4, `${width}×${height}`);
     assert.match(describePlaytest(report), /布局提醒[^]*拼图在/);
   });
+
+  test('电脑滚轮 wheel、手机双指 pinch 与性能采样 perf 正常工作，错用设备时明确报错', async t => {
+    const dir = recorder(t, `
+      let zoom = 1;
+      let wheelEvents = 0;
+      let pinchRatio = 1;
+      let startDist = 0;
+      const dist = ts => Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+      window.addEventListener('wheel', e => { wheelEvents += 1; zoom += e.deltaY < 0 ? 0.25 : -0.25; }, { passive: true });
+      window.addEventListener('touchstart', e => { if (e.touches.length === 2) startDist = dist(e.touches); }, { passive: true });
+      window.addEventListener('touchmove', e => { if (e.touches.length === 2 && startDist > 0) pinchRatio = Number((dist(e.touches) / startDist).toFixed(2)); }, { passive: true });
+      const glCanvas = document.createElement('canvas');
+      glCanvas.width = 64; glCanvas.height = 64;
+      document.body.append(glCanvas);
+      const gl = glCanvas.getContext('webgl2') || glCanvas.getContext('webgl');
+      if (gl) {
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0.5, -0.5, -0.5, 0.5, -0.5]), gl.STATIC_DRAW);
+        const loop = () => { gl.drawArrays(gl.TRIANGLES, 0, 3); requestAnimationFrame(loop); };
+        requestAnimationFrame(loop);
+      }
+      window.__GAME__ = { state: () => ({ zoom, wheelEvents, pinchRatio }) };
+    `);
+
+    const desk = await playtest(dir, {
+      screen: 'computer',
+      collectPerf: true,
+      steps: [{ wheel: { deltaY: -240, steps: 4 }, seconds: 0.2, perf: true }],
+      out: tempDir(t)
+    });
+    assert.equal(desk.ok, true, describePlaytest(desk));
+    assert.ok(desk.runs[0].state.wheelEvents >= 4, JSON.stringify(desk.runs[0].state));
+    assert.ok(desk.runs[0].state.zoom > 1.5, JSON.stringify(desk.runs[0].state));
+    assert.ok(desk.runs[0].perf && desk.runs[0].perf.frames > 0 && desk.runs[0].perf.avgFps > 0, JSON.stringify(desk.runs[0].perf));
+    assert.ok(desk.runs[0].perf.webgl && desk.runs[0].perf.peakDrawCalls >= 1 && desk.runs[0].perf.peakTriangles >= 1, JSON.stringify(desk.runs[0].perf));
+    assert.equal(desk.runs[0].perfSnapshots.length, 1);
+    assert.match(describePlaytest(desk), /性能 平均 .* FPS[^]*WebGL/);
+
+    const phone = await playtest(dir, {
+      screen: 'phone',
+      steps: [{ pinch: { scale: 1.8, distance: 100, steps: 6 }, seconds: 0.2 }],
+      out: tempDir(t)
+    });
+    assert.equal(phone.ok, true, describePlaytest(phone));
+    assert.ok(phone.runs[0].state.pinchRatio > 1.5, JSON.stringify(phone.runs[0].state));
+
+    // 错用设备应明确拒绝
+    const wrongDesk = await playtest(dir, { screen: 'computer', steps: [{ pinch: { scale: 1.5 } }], out: tempDir(t) });
+    assert.equal(wrongDesk.ok, false);
+    assert.match(wrongDesk.runs[0].problems.join('\n'), /电脑不支持双指缩放/);
+    const wrongPhone = await playtest(dir, { screen: 'phone', steps: [{ wheel: { deltaY: -100 } }], out: tempDir(t) });
+    assert.equal(wrongPhone.ok, false);
+    assert.match(wrongPhone.runs[0].problems.join('\n'), /手机上没有鼠标滚轮/);
+  });
 });

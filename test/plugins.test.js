@@ -22,6 +22,8 @@ const toolNames = [
   'sound_make',
   'sprite_inspect',
   'sprite_make',
+  'model_inspect',
+  'model_optimize',
   'publish_check',
   'publish_prepare',
   'library_search'
@@ -120,13 +122,24 @@ test('Cindy 插件：五个工具都能用，文字和画面都交回去', { tim
   assert.equal(painted.ok, true, painted.message);
   assert.equal(painted.images.length, 1);
 
+  fs.mkdirSync(path.join(workdir, 'game', 'assets', 'models'), { recursive: true });
+  fs.copyFileSync(path.join(root, 'templates/3d/assets/models/character.glb'), path.join(workdir, 'game/assets/models/character.glb'));
+  const optModel = await call('model_optimize', { dir: 'game', file: 'assets/models/character.glb', out: 'assets/models/character.opt.glb', compress: true }, { workdir });
+  assert.equal(optModel.ok, true, optModel.message);
+  assert.match(optModel.result.text, /已优化模型：assets\/models\/character\.glb/);
+  const checkedModel = await call('model_inspect', { dir: 'game', file: 'assets/models/character.opt.glb', render: false }, { workdir });
+  assert.equal(checkedModel.ok, true, checkedModel.message);
+  assert.match(checkedModel.result.text, /550 三角面/);
+
   // 用不了的时候说清楚。文件不在这台电脑上，或者不能改，就不去碰
   for (const [tool, args, task, expected] of [
     ['publish_check', { dir: 'game' }, {}, /请传完整路径$/],
     ['publish_check', { dir: `${goodGame}-nope` }, {}, /^找不到游戏目录/],
     ['publish_check', { dir: 'game' }, { workdir, workdir_is_local: false }, /文件在另一台电脑上/],
     ['project_create', { dir: 'game2', template: '2d', title: '新' }, { workdir, workdir_is_read_only: true }, /不能改文件/],
-    ['sound_make', { dir: 'game', file: 'assets/sounds/ro.wav' }, { workdir, workdir_is_read_only: true }, /不能改文件/]
+    ['sound_make', { dir: 'game', file: 'assets/sounds/ro.wav' }, { workdir, workdir_is_read_only: true }, /不能改文件/],
+    ['model_optimize', { dir: 'game', file: 'assets/models/character.glb' }, { workdir, workdir_is_read_only: true }, /不能改文件/],
+    ['model_inspect', { dir: 'game', file: 'assets/models/character.glb', card: 'assets/cards/ro.png' }, { workdir, workdir_is_read_only: true }, /不能改文件/]
   ]) {
     const { ok, message } = await call(tool, args, task);
     assert.equal(ok, false);

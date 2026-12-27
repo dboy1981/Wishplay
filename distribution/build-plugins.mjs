@@ -46,6 +46,13 @@ async function buildWishplay(dir) {
       name: 'playwright-core',
       // 它要读自己目录里的文件，不能打进来，原样放在旁边
       setup: ({ onResolve }) => onResolve({ filter: /^playwright-core$/ }, () => ({ path: '../../playwright-core/index.mjs', external: true }))
+    }, {
+      name: 'stub-sharp',
+      // @gltf-transform/functions 的可选贴图管线引用了平台原生 sharp；如意用断网浏览器 Canvas 缩放贴图，不打入原生二进制
+      setup: ({ onResolve, onLoad }) => {
+        onResolve({ filter: /^sharp$/ }, () => ({ path: 'sharp', namespace: 'stub-sharp' }));
+        onLoad({ filter: /.*/, namespace: 'stub-sharp' }, () => ({ contents: 'export default function() { throw new Error("sharp is not bundled in Wishplay"); }', loader: 'js' }));
+      }
     }]
   });
   // 网页版的调试界面、命令行和类型说明用不到

@@ -42,7 +42,8 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
   let lastPress = 0;
 
   const devtools = await context.newCDPSession(page);
-  const finger = type => (id, [x, y]) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints: [{ id, x, y }] });
+  const touch = (type, touchPoints) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const finger = type => (id, [x, y]) => touch(type, [{ id, x, y }]);
   const pointer = isPhone
     ? { down: finger('touchStart'), move: finger('touchMove'), up: finger('touchEnd') }
     : {
@@ -174,11 +175,55 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
     await redraw(); // 等游戏照新的大小排好，后面才点得准、量得准
   }
 
+  async function scrollWheel({ at, deltaY, deltaX = 0, steps = 4 }) {
+    const pos = at ? await locate(at) : [viewport.width / 2, viewport.height / 2];
+    await page.mouse.move(...pos);
+    const dx = deltaX / steps;
+    const dy = deltaY / steps;
+    for (let i = 0; i < steps; i += 1) {
+      await page.mouse.wheel(dx, dy);
+      await sleep(24);
+    }
+    await redraw();
+  }
+
+  async function pinchFingers({ at, scale, distance = 120, steps = 8 }) {
+    await holdFinger(null);
+    const [cx, cy] = at ? await locate(at) : [viewport.width / 2, viewport.height / 2];
+    const clampX = x => Math.max(2, Math.min(viewport.width - 2, x));
+    const clampY = y => Math.max(2, Math.min(viewport.height - 2, y));
+    const y = clampY(cy);
+    const r0 = distance / 2;
+    const r1 = r0 * scale;
+    const pair = r => [
+      { id: 1, x: clampX(cx - r), y },
+      { id: 2, x: clampX(cx + r), y }
+    ];
+    const startPts = pair(r0);
+    await touch('touchStart', startPts);
+    let current = startPts;
+    for (let i = 1; i <= steps; i += 1) {
+      current = pair(r0 + (r1 - r0) * (i / steps));
+      await touch('touchMove', current);
+      await sleep(20);
+    }
+    // 依次抬起两根手指，让标准 Pointer/Touch 缩放控制器（如 OrbitControls）平稳退出双指状态
+    await touch('touchEnd', [current[0]]);
+    await sleep(16);
+    await touch('touchEnd', []);
+    await settle();
+  }
+
   // 做一步。写了 run 就返回它带回来的值
-  return async function play({ turn: turning, hold = '', drag: places, move, tap, press: tapped, run: code, until, seconds = code || until ? 10 : 0.3 }) {
+  return async function play({ turn: turning, hold = '', drag: places, move, wheel, pinch, tap, press: tapped, run: code, until, seconds = code || until ? 10 : 0.3 }) {
     if (isPhone && move) throw Error('手机上没有鼠标，把 move 换成 tap 或 drag');
+    if (isPhone && wheel) throw Error('手机上没有鼠标滚轮，请改用 pinch 双指缩放');
     if (!isPhone && turning) throw Error('电脑不能转，screen 写成 phone 才能用 turn');
-    if (!isPhone && [places, move, tap].filter(Boolean).length > 1) throw Error('电脑上只有一个鼠标，drag、move 和 tap 要分成几步写');
+    if (!isPhone && pinch) throw Error('电脑不支持双指缩放，screen 写成 phone 才能用 pinch，或改用 wheel');
+    if (pinch && (places || tap)) throw Error('pinch 双指缩放不能和 drag、tap 写在同一屏步骤里，请分成几步写');
+    if (!isPhone && [places, move, wheel, tap].filter(Boolean).length > 1) {
+      throw Error(wheel ? '电脑上只有一个鼠标，drag、move、wheel 和 tap 要分成几步写' : '电脑上只有一个鼠标，drag、move 和 tap 要分成几步写');
+    }
     if (turning) await turn();
     const held = hold.split(/\s+/).filter(Boolean);
     if (!held.length) await holdKeys([]);
@@ -188,6 +233,8 @@ async function createHands({ context, page, evaluate, look, run }, { viewport, t
     if (held.length) await holdKeys(held);
     if (places) await holdFinger(places);
     if (move) await pointer.move(1, await locate(move));
+    if (wheel) await scrollWheel(wheel);
+    if (pinch) await pinchFingers(pinch);
     if (tap) {
       await pointer.down(2, tapAt);
       await settle();
@@ -269,11 +316,115 @@ const measureLayoutCode = `(() => {
   return { viewport: W + '×' + H, checked: items.length, issues };
 })()`;
 
+// 仅在启用性能采集时通过 addInitScript 注入的只读探针：统计 RAF 帧率/长帧与 WebGL DrawCall/三角面，不修改游戏逻辑
+const perfInitScript = `(() => {
+  if (window.__WISHPLAY_PERF__) return;
+  const frameDeltas = [];
+  const maxSamples = 2000;
+  let lastTs = null;
+  let longFrames = 0;
+  let frameCalls = 0;
+  let frameTris = 0;
+  let lastDrawCalls = 0;
+  let peakDrawCalls = 0;
+  let lastTriangles = 0;
+  let peakTriangles = 0;
+  let webglUsed = false;
+
+  const trisOf = (mode, count) => {
+    if (!Number.isFinite(count) || count <= 0) return 0;
+    if (mode === 4) return Math.floor(count / 3); // TRIANGLES
+    if (mode === 5 || mode === 6) return Math.max(0, count - 2); // TRIANGLE_STRIP / FAN
+    return 0;
+  };
+
+  const patchGl = Proto => {
+    if (!Proto || Proto.__wpPerfPatched) return;
+    Proto.__wpPerfPatched = true;
+    for (const fn of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+      const orig = Proto[fn];
+      if (typeof orig !== 'function') continue;
+      Proto[fn] = function (...args) {
+        webglUsed = true;
+        frameCalls += 1;
+        const mode = args[0];
+        const count = fn.startsWith('drawArrays') ? args[2] : args[1];
+        const instances = fn.endsWith('Instanced') ? Math.max(1, args[fn.startsWith('drawArrays') ? 3 : 4] || 1) : 1;
+        frameTris += trisOf(mode, count) * instances;
+        return orig.apply(this, args);
+      };
+    }
+  };
+  if (typeof WebGLRenderingContext !== 'undefined') patchGl(WebGLRenderingContext.prototype);
+  if (typeof WebGL2RenderingContext !== 'undefined') patchGl(WebGL2RenderingContext.prototype);
+
+  const flushDraw = () => {
+    if (frameCalls > 0) {
+      lastDrawCalls = frameCalls;
+      lastTriangles = frameTris;
+      if (frameCalls > peakDrawCalls) peakDrawCalls = frameCalls;
+      if (frameTris > peakTriangles) peakTriangles = frameTris;
+      frameCalls = 0;
+      frameTris = 0;
+    }
+  };
+
+  const tick = ts => {
+    flushDraw();
+    if (lastTs !== null) {
+      const dt = ts - lastTs;
+      if (dt > 0 && dt < 2000) {
+        if (frameDeltas.length < maxSamples) frameDeltas.push(dt);
+        if (dt > 50) longFrames += 1;
+      }
+    }
+    lastTs = ts;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+
+  Object.defineProperty(window, '__WISHPLAY_PERF__', {
+    enumerable: false,
+    configurable: false,
+    value: () => {
+      flushDraw();
+      const n = frameDeltas.length;
+      const sorted = n ? [...frameDeltas].sort((a, b) => a - b) : [];
+      const sum = sorted.reduce((a, b) => a + b, 0);
+      const avgMs = n ? sum / n : 0;
+      const avgFps = avgMs > 0 ? Number((1000 / avgMs).toFixed(1)) : 0;
+      const p95FrameMs = n ? Number(sorted[Math.min(n - 1, Math.floor(n * 0.95))].toFixed(1)) : 0;
+      const maxFrameMs = n ? Number(sorted[n - 1].toFixed(1)) : 0;
+      const heapBytes = performance.memory?.usedJSHeapSize;
+      let custom = null;
+      try {
+        if (typeof window.__GAME__?.perf === 'function') custom = window.__GAME__.perf();
+      } catch {}
+      return {
+        frames: n,
+        avgFps,
+        p95FrameMs,
+        maxFrameMs,
+        longFrames,
+        webgl: webglUsed,
+        drawCalls: lastDrawCalls,
+        peakDrawCalls,
+        triangles: lastTriangles,
+        peakTriangles,
+        ...(Number.isFinite(heapBytes) && { jsHeapMB: Number((heapBytes / 1048576).toFixed(1)) }),
+        ...(custom && typeof custom === 'object' ? { custom } : {})
+      };
+    }
+  });
+})();`;
+
 // 玩一段。clock.left() 是还能玩多少毫秒，对方不等了，clock.stopped 就会有结果
-async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false, tell = () => {} } = {}) {
+async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false, collectPerf = false, tell = () => {} } = {}) {
   const options = await browserScreen(screens[screen]);
+  const wantPerf = collectPerf || steps.some(step => step.perf);
   const playOnce = () => withGame(files, entry, options, async game => {
     const { page, evaluate } = game;
+    if (wantPerf) await page.addInitScript(perfInitScript);
     const printed = []; // 控制台最后的几行
     let earlier = 0; // 更早的有几行
     page.on('console', message => {
@@ -293,6 +444,7 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     const returned = []; // run 带回来的值，step 是第几步
     const shots = [];
     const layoutIssues = [];
+    const perfSnapshots = [];
     async function shot(label) {
       const file = await shoot(page, () => evaluate('true'));
       if (file) shots.push({ name: `${name}：${label}`, file });
@@ -303,6 +455,9 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
       if (measured?.issues?.length) {
         for (const issue of measured.issues) layoutIssues.push(`${label}（${measured.viewport}）：${issue}`);
       }
+    }
+    async function readPerf() {
+      return await atMost(5_000, evaluate('window.__WISHPLAY_PERF__?.() ?? null').catch(() => null));
     }
 
     const play = await createHands(game, screens[screen]);
@@ -319,16 +474,21 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
       tell(`  做完第 ${done} 步，一共 ${steps.length} 步${step.shot ? `：${step.shot}` : ''}`);
       if (outcome.value !== undefined) returned.push({ step: done, value: outcome.value });
       if (step.layout || (checkLayout && step.shot)) await measureLayout(step.shot ?? `第 ${done} 步`);
+      if (step.perf) {
+        const snap = await readPerf();
+        if (snap) perfSnapshots.push({ step: done, label: step.shot ?? `第 ${done} 步`, ...snap });
+      }
       if (step.shot) await shot(step.shot);
     }
     // 问不到状态，说明页面卡死了，也就截不了图
     const answer = await atMost(5_000, evaluate(stateNow).then(state => ({ state }), () => ({ state: null })));
+    const perf = wantPerf && answer ? await readPerf() : null;
     if (!answer) problem ||= stuck;
     else {
       if (checkLayout && (!steps.length || !steps.at(-1)?.shot)) await measureLayout('最后的画面');
       if (problem || !steps.at(-1)?.shot) await shot(problem ? '停下时的画面' : '最后的画面');
     }
-    return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots, layoutIssues };
+    return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots, layoutIssues, perf, perfSnapshots };
   });
   let played = await playOnce();
   let { stalled } = played;
@@ -340,10 +500,26 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     played = await playOnce();
     stalled = Math.max(stalled, played.stalled);
   }
-  const { done, problem, printed, earlier, returned, state, shots, external, layoutIssues = [] } = played;
+  const { done, problem, printed, earlier, returned, state, shots, external, layoutIssues = [], perf = null, perfSnapshots = [] } = played;
   const problems = [...tidy(problem ? [problem] : []), ...playProblems(files, played)];
   const lines = [...earlier ? [`前面还有 ${earlier} 行，没有列出来`] : [], ...tidy(printed, 300, mostLines)];
-  return { name, screen, steps: steps.length, done, ok: !problems.length, problems, ...problem && stalled > longStall && { stalled: Math.round(stalled) }, layout: tidy(layoutIssues, 300, mostLines), external, returned, console: lines, state, shots };
+  return {
+    name,
+    screen,
+    steps: steps.length,
+    done,
+    ok: !problems.length,
+    problems,
+    ...problem && stalled > longStall && { stalled: Math.round(stalled) },
+    layout: tidy(layoutIssues, 300, mostLines),
+    ...perf && { perf },
+    ...perfSnapshots.length && { perfSnapshots },
+    external,
+    returned,
+    console: lines,
+    state,
+    shots
+  };
 }
 
 // 步骤写在文件里。没有另外指定，就是游戏目录里的 tests/playtest.json；也没有这个文件，就在电脑和手机上各打开看一眼
@@ -365,7 +541,7 @@ function readPlan(files, planFile = defaultPlan) {
 // 写了 steps 就照着玩，没写就照步骤文件 planFile 玩，默认是游戏目录里的 tests/playtest.json。
 // 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久，signal 用来中途停下。
 // 长的要玩好几分钟，tell 会一路收到玩到哪里了
-export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, contactSheet = false, signal, tell = () => {} } = {}) {
+export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, contactSheet = false, collectPerf = false, signal, tell = () => {} } = {}) {
   const { dir, ...game } = findGame(directory);
   const runs = steps ? [{ name: '试玩', screen, steps }] : readPlan(game.files, planFile);
   const shotsDir = out ? path.resolve(out) : fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-playtest-'));
@@ -393,7 +569,7 @@ export async function playtest(directory, { screen, steps, planFile, out, second
   const results = [];
   for (const [i, run] of runs.entries()) {
     tell(`正在玩第 ${i + 1} 段，一共 ${runs.length} 段：${run.name}（${screens[run.screen ?? 'computer'].label}）`);
-    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout, tell })
+    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout, collectPerf, tell })
       : { name: run.name, screen: run.screen ?? 'computer', steps: run.steps.length, done: 0, ok: false, problems: [`没有玩到：${clock.over}`], layout: [], external: [], returned: [], console: [], state: null, shots: [] });
   }
   const allShots = results.flatMap(({ shots }) => shots);
@@ -407,14 +583,23 @@ export async function playtest(directory, { screen, steps, planFile, out, second
 // 很长的列表只写开头几个，后面的状态才看得到
 const shorten = (key, value) => Array.isArray(value) && value.length > 5 ? [...value.slice(0, 3), `还有 ${value.length - 3} 个`] : value;
 
+function formatPerf(perf) {
+  const parts = [`平均 ${perf.avgFps} FPS（采样 ${perf.frames} 帧，P95 ${perf.p95FrameMs} ms，最长 ${perf.maxFrameMs} ms，卡顿帧 ${perf.longFrames}）`];
+  if (perf.webgl) parts.push(`WebGL 当前/峰值 ${perf.drawCalls}/${perf.peakDrawCalls} DrawCall，${perf.triangles}/${perf.peakTriangles} 三角面`);
+  if (perf.jsHeapMB !== undefined) parts.push(`JS 堆 ${perf.jsHeapMB} MB`);
+  return parts.join('；');
+}
+
 export function describePlaytest({ ok, shotsDir, sheet, runs }) {
   const shots = runs.flatMap(({ shots }) => shots);
   return [
-    ...runs.flatMap(({ name, screen, steps, done, ok, problems, stalled, layout = [], external, returned, console, state }) => [
+    ...runs.flatMap(({ name, screen, steps, done, ok, problems, stalled, layout = [], perf, perfSnapshots = [], external, returned, console, state }) => [
       `${ok ? '✓' : '✗'} ${name}（${screens[screen].label}）：${!steps ? '没有写步骤，只打开看了一眼' : done === steps ? `${steps} 步都做完了` : `做完 ${done} 步，一共 ${steps} 步`}`,
       ...problems.map(problem => `    ${problem}`),
       ...stalled ? [`    这台电脑中途停住了 ${stalled} 秒，可能不是游戏的问题`] : [],
       ...layout.map(issue => `    布局提醒 ${issue}`),
+      ...perf ? [`    性能 ${formatPerf(perf)}`] : [],
+      ...perfSnapshots.map(s => `    性能采样[${s.label}] ${formatPerf(s)}`),
       ...external.map(host => `    想访问 ${host}，试玩时不联网，已经拦下`),
       ...tidy(returned.map(({ step, value }) => `第 ${step} 步带回来的值：${JSON.stringify(value)}`), 2_000, mostLines).map(line => `    ${line}`),
       ...console.map(line => `    控制台 ${line}`),

@@ -36,6 +36,8 @@ const official = {
   },
   '3d': {
     'vendor/nipplejs.js': nipplejs,
+    'vendor/three/addons/controls/OrbitControls.js': '8801a6fbfe0775849c8f2abb0708c102517168520a777ee91c7770d8fa03de01',
+    'vendor/three/addons/libs/meshopt_decoder.module.js': '09052bd8176290a56cc8fadae456c8a42b62d4d686f3d470aa78b368cf986e47',
     'vendor/three/addons/loaders/GLTFLoader.js': '717f702725ebd3b22b5af22f89695b6389b4e0d9c8b5c30ac2a1031f1ed4a671',
     'vendor/three/addons/utils/BufferGeometryUtils.js': 'fd5a27dce7880979e264b79395d35f123a86835a9ef5b90dc5b4db697abc40c6',
     'vendor/three/addons/utils/SkeletonUtils.js': 'b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f',

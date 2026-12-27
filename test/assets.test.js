@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { describeModelInspect, describeModelOptimize, inspectModel, optimizeModel } from '../packages/assets/model.js';
 import { makeSound, presetNames } from '../packages/assets/sound.js';
 import { describeSpriteInspect, inspectSprite, makeSprite } from '../packages/assets/sprite.js';
 import { entryPath } from '../packages/formats/index.js';
 import { describeFork, describeSearch, loadLibrary, prepareFork, searchLibrary } from '../packages/registry/library.js';
-import { change, readJson, runNode, tempDir } from './helpers.js';
+import { change, readJson, root, runNode, tempDir } from './helpers.js';
 
 test('sound_make：9 种预设都能离线产出可复现 16-bit WAV，防越界并自动登记 credits.json', t => {
   const dir = tempDir(t);
@@ -253,4 +254,105 @@ test('library_search 与 prepareFork：按关键词与设备检索，安全生�
   fs.writeFileSync(path.join(targetDir, 'keep.txt'), '1');
   assert.throws(() => prepareFork(games, { id: 'alice/star-jump', dir: targetDir, blockedIds }), /目录里已经有东西了/);
   assert.throws(() => prepareFork(games, { id: 'evil/banned', dir: path.join(tempDir(t), 'x'), blockedIds }), /没有找到/);
+});
+
+test('model_inspect 与 model_optimize：离线体检多角度拼图、透明卡面定妆照、门禁报警、Meshopt 压缩与多档 LOD', { timeout: 120_000 }, async t => {
+  const dir = tempDir(t);
+  fs.cpSync(path.join(root, 'templates/3d'), dir, { recursive: true });
+
+  // 1. 体检原模型并导出透明背景 2D 卡面定妆照
+  const sheetOut = path.join(tempDir(t), 'hero-sheet.png');
+  const inspected = await inspectModel({
+    dir,
+    file: 'assets/models/character.glb',
+    out: sheetOut,
+    size: 192,
+    angles: ['front', 'iso', 'closeup'],
+    expectedAnimations: ['idle', 'walk', 'jump'],
+    expectedNodes: ['torso', 'arm-left', 'arm-right'],
+    card: { file: 'assets/cards/hero.png', width: 256, height: 320, focus: 'upper' }
+  });
+  assert.equal(inspected.ok, true, describeModelInspect(inspected));
+  assert.equal(inspected.triangles, 550);
+  assert.equal(inspected.render.renderedCalls, 6);
+  assert.equal(inspected.render.renderedTriangles, 550);
+  assert.ok(fs.existsSync(sheetOut) && fs.readFileSync(sheetOut).subarray(0, 8).toString('hex') === '89504e470d0a1a0a');
+  assert.ok(inspected.card && fs.existsSync(inspected.card.file) && inspected.card.creditUpdated);
+  assert.equal(fs.readFileSync(inspected.card.file).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.match(describeModelInspect(inspected), /2D 卡面定妆照：assets\/cards\/hero\.png/);
+
+  // 2. 缺失预期关键节点/动作与面数超标应触发 ok=false
+  const gated = await inspectModel({
+    dir,
+    file: 'assets/models/character.glb',
+    render: false,
+    expectedAnimations: ['idle', 'attack'],
+    expectedNodes: ['Eye_L', 'Eye_R'],
+    maxTriangles: 200
+  });
+  assert.equal(gated.ok, false);
+  const issueText = gated.issues.join('\n');
+  assert.match(issueText, /缺少预期动作：attack/);
+  assert.match(issueText, /缺少关键节点：Eye_L/);
+  assert.match(issueText, /缺少关键节点：Eye_R/);
+  assert.match(issueText, /三角面数超标/);
+
+  // 3. 越界路径拒绝
+  await assert.rejects(inspectModel({ dir, file: '../escape.glb', render: false }), /路径必须是游戏目录里的相对路径/);
+  await assert.rejects(optimizeModel({ dir, file: 'assets/models/character.glb', out: '../escape.glb' }), /路径必须是游戏目录里的相对路径/);
+
+  // 4. 优化压缩 + 生成 2 档 LOD，并用 inspectModel 校验压缩后模型能正常解码与计算归一化包围盒
+  const opt = await optimizeModel({
+    dir,
+    file: 'assets/models/character.glb',
+    out: 'assets/models/character.opt.glb',
+    compress: true,
+    lods: [0.5, 0.25]
+  });
+  assert.ok(opt.output.bytes < opt.source.bytes, `expected compressed smaller: ${opt.output.bytes} vs ${opt.source.bytes}`);
+  assert.equal(opt.output.meshopt, true);
+  assert.equal(opt.output.creditUpdated, true);
+  assert.equal(opt.lods.length, 2);
+  assert.ok(opt.lods[0].triangles < opt.source.triangles && opt.lods[1].triangles <= opt.lods[0].triangles);
+  assert.match(describeModelOptimize(opt), /EXT_meshopt_compression/);
+
+  const rechecked = await inspectModel({
+    dir,
+    file: 'assets/models/character.opt.glb',
+    angles: ['front', 'iso'],
+    animations: ['idle'],
+    size: 160
+  });
+  assert.equal(rechecked.ok, true, describeModelInspect(rechecked));
+  assert.ok(rechecked.extensionsUsed.includes('EXT_meshopt_compression'));
+  assert.ok(Math.abs(rechecked.bounds.originOffsetY) < 0.05, JSON.stringify(rechecked.bounds));
+  assert.ok(rechecked.bounds.size[1] > 0.5 && rechecked.bounds.size[1] < 2.0, JSON.stringify(rechecked.bounds));
+  fs.rmSync(path.dirname(rechecked.render.sheet), { recursive: true, force: true });
+
+  // 5. 静态多网格模型合并（验证 8 个独立静态网格可被合并成 1 个绘制图元并压缩）
+  const { Document, NodeIO } = await import('@gltf-transform/core');
+  const doc = new Document();
+  const buf = doc.createBuffer();
+  const scene = doc.createScene();
+  const mat = doc.createMaterial('shared');
+  for (let i = 0; i < 8; i += 1) {
+    const pos = doc.createAccessor().setType('VEC3').setBuffer(buf).setArray(new Float32Array([
+      i, 0, 0, i + 0.5, 0, 0, i + 0.25, 0.8, 0,
+      i, 0, 0.4, i + 0.5, 0, 0.4, i + 0.25, 0.8, 0.4
+    ]));
+    const prim = doc.createPrimitive().setAttribute('POSITION', pos).setMaterial(mat);
+    const mesh = doc.createMesh(`part_${i}`).addPrimitive(prim);
+    scene.addChild(doc.createNode(`node_${i}`).setMesh(mesh));
+  }
+  fs.writeFileSync(path.join(dir, 'assets/models/parts.glb'), await new NodeIO().writeBinary(doc));
+  const staticOpt = await optimizeModel({
+    dir,
+    file: 'assets/models/parts.glb',
+    out: 'assets/models/parts.opt.glb',
+    merge: true,
+    compress: true
+  });
+  assert.equal(staticOpt.source.primitives, 8);
+  assert.equal(staticOpt.output.primitives, 1);
+  assert.equal(staticOpt.output.triangles, staticOpt.source.triangles);
 });

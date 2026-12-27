@@ -51,7 +51,7 @@
 - **关卡**：改 `src/level.js`。单位是米，`at` 是浮台顶面正中间，往画面远处走 z 变小。跳一次能上 1.2 米高、过 2 米宽的空隙，跳两次大约 2.1 米高、3.5 米宽，浮台之间不要超过这个距离。
 - **会动的浮台**：写 `to` 和 `seconds`。前面一定要有一块站得稳的地方，让玩家等它过来。不要接在会掉的浮台后面，否则玩家只能站着跟它掉下去。
 - **手感**：改 `player.js` 里的 `rules`。调了速度、重力或跳跃，关卡里的距离也要重新看一遍。
-- **换模型**：用 GLB 格式，放进 `assets/models/`，在 `level.js` 里写文件名（不带 `.glb`），大小写进 `sizes`。原点要在底面正中间。模型引用的贴图也要放好，路径不变。
+- **换模型**：用 GLB 格式，放进 `assets/models/`，在 `level.js` 里写文件名（不带 `.glb`），大小写进 `sizes`。原点要在底面正中间。模型引用的贴图也要放好，路径不变。有 Wishplay 时，先用 `model_inspect` 查面数、原点、缺件并看多角度拼图（还可顺手拍透明背景 2D 卡面立绘），再用 `model_optimize` 合并网格、Meshopt 压缩并生成多档 LOD。加载经过 Meshopt 压缩的模型时，引入 `vendor/three/addons/libs/meshopt_decoder.module.js` 并调用 `loader.setMeshoptDecoder(MeshoptDecoder)`；需要自由缩放/旋转镜头时，可直接引入 `vendor/three/addons/controls/OrbitControls.js`。
 - **换主角**：主角要有 `idle`、`walk`、`jump` 三个动作，脸朝 z 轴的正方向。名字不一样，就改 `view.js` 里的 `drawHero()`。
 - **声音**：放进 `assets/sounds/`，在 `main.js` 最后的 `sound.load()` 里加上名字，用 `sound.play()` 播放。用 wav 或 mp3，旧一点的 iPhone 放不了 ogg。有 Wishplay 时可以直接用 `sound_make` 生成可复现的 wav 音效并自动写入 `credits.json`。
 - **新的事件**：`run.js` 的 `step()` 返回这一刻发生了什么，例如 `'coin'`。加一种新的，就在 `main.js` 的 `reactions` 里写出声音和动作。

@@ -17,13 +17,17 @@ wishplay preview <游戏目录>          在这台电脑的浏览器里试玩，
 wishplay playtest <游戏目录> [--json] 照 tests/playtest.json 里的步骤自动玩一遍，没有就只打开看看
     [--out 截图目录]                 默认放在临时目录
     [--steps 步骤.json]              照另一个步骤文件玩，例如从头玩到尾的，写法一样
-    [--layout] [--sheet]             顺带检查文字和按钮是否出界重叠 / 把多张截图拼成一张
+    [--layout] [--sheet] [--perf]    顺带检查布局越界重叠 / 拼接多张截图 / 采集帧率与 WebGL DrawCall
 wishplay sound <游戏目录> <相对路径.wav> 生成可复现的 16-bit WAV 音效，有 credits.json 自动登记
     [--preset pickup|laser|explosion|powerup|hit|jump|blip|click|synth] [--seed 1]
 wishplay sprite make <游戏目录> <相对路径.png> 按 JSON 规格绘制像素精灵图，有 credits.json 自动登记
     [--spec 规格.json] [--scale 1]   不写 --spec 时从标准输入读取 JSON（含 palette、frames）
 wishplay sprite inspect <游戏目录> <图块相对路径> 给图块表放大标号，输出索引图；加 --anim 顺带做动作帧检查
     [--tile 16 或 16x32] [--scale 4] [--start 0] [--anim walk:0,1,2,3;jump:4,5] [--out 输出.png] [--json]
+wishplay model inspect <游戏目录> <模型相对路径> 体检 3D GLB/GLTF：查面数/原点/动作并生成多角度拼图
+    [--size 320] [--angles front,back,iso,closeup] [--card assets/cards/hero.png] [--no-render] [--out 拼图.png] [--json]
+wishplay model optimize <游戏目录> <模型相对路径> 优化 3D 模型：合并网格、减面、Meshopt 压缩并生成多档 LOD
+    [--out 输出.glb] [--simplify 0.5] [--lods 0.45,0.18] [--max-texture 1024] [--no-merge] [--no-compress] [--json]
 wishplay check <游戏目录> [--json]   发布前检查，目录里要有 game.json
     [--cover 封面.webp]              顺便把发布时会用的封面存下来看，多花几秒
 wishplay prepare <游戏目录>          准备发布：列出会公开的内容和要运行的命令，不会自己公开
@@ -76,12 +80,12 @@ const commands = {
     const { url } = await previewGame(dir, { port: portNumber(port) });
     console.log(`在这台电脑的浏览器里打开：\n${url}\n改了代码，页面会自己刷新。按 Ctrl+C 停止。`);
   },
-  async playtest({ out, json, steps, layout, sheet }, dir) {
+  async playtest({ out, json, steps, layout, sheet, perf }, dir) {
     if (!dir) throw Error(usage);
     const { describePlaytest, playtest } = await import('../packages/projects/playtest.js');
     // 进度写到标准错误，标准输出里还是只有结果
     const tell = line => console.error(line.replace(/\p{C}+/gu, ' '));
-    const report = await playtest(dir, { out, planFile: steps, checkLayout: Boolean(layout), contactSheet: Boolean(sheet), tell });
+    const report = await playtest(dir, { out, planFile: steps, checkLayout: Boolean(layout), contactSheet: Boolean(sheet), collectPerf: Boolean(perf), tell });
     console.log(json ? JSON.stringify(report, null, 2) : describePlaytest(report));
     if (!report.ok) process.exitCode = 1;
   },
@@ -125,6 +129,40 @@ const commands = {
       ...(out && { out })
     });
     console.log(json ? JSON.stringify(res, null, 2) : describeSpriteInspect(res));
+  },
+  async model(opts, action, dir, file) {
+    if (!dir || !file) throw Error(usage);
+    const { describeModelInspect, describeModelOptimize, inspectModel, optimizeModel } = await import('../packages/assets/model.js');
+    if (action === 'inspect') {
+      const res = await inspectModel({
+        dir,
+        file,
+        render: !opts['no-render'],
+        ...(opts.size !== undefined && { size: Number(opts.size) }),
+        ...(opts.angles && { angles: opts.angles.split(',').map(s => s.trim()).filter(Boolean) }),
+        ...(opts.card && { card: opts.card }),
+        ...(opts.out && { out: opts.out }),
+        ...(opts.anim && { animations: opts.anim.split(',').map(s => s.trim()).filter(Boolean) })
+      });
+      console.log(opts.json ? JSON.stringify(res, null, 2) : describeModelInspect(res));
+      if (!res.ok) process.exitCode = 1;
+      return;
+    }
+    if (action === 'optimize') {
+      const res = await optimizeModel({
+        dir,
+        file,
+        ...(opts.out && { out: opts.out }),
+        merge: !opts['no-merge'],
+        compress: !opts['no-compress'],
+        ...(opts.simplify !== undefined && { simplify: Number(opts.simplify) }),
+        ...(opts['max-texture'] !== undefined && { maxTextureSize: Number(opts['max-texture']) }),
+        ...(opts.lods && { lods: opts.lods.split(',').map(s => Number(s.trim())) })
+      });
+      console.log(opts.json ? JSON.stringify(res, null, 2) : describeModelOptimize(res));
+      return;
+    }
+    throw Error(usage);
   },
   async check({ json, cover: file }, dir) {
     if (!dir) throw Error(usage);
@@ -240,6 +278,7 @@ try {
       steps: { type: 'string' },
       layout: { type: 'boolean' },
       sheet: { type: 'boolean' },
+      perf: { type: 'boolean' },
       cover: { type: 'string' },
       preset: { type: 'string' },
       seed: { type: 'string' },
@@ -248,6 +287,15 @@ try {
       start: { type: 'string' },
       anim: { type: 'string' },
       spec: { type: 'string' },
+      size: { type: 'string' },
+      angles: { type: 'string' },
+      card: { type: 'string' },
+      'no-render': { type: 'boolean' },
+      simplify: { type: 'string' },
+      lods: { type: 'string' },
+      'max-texture': { type: 'string' },
+      'no-merge': { type: 'boolean' },
+      'no-compress': { type: 'boolean' },
       source: { type: 'string' },
       device: { type: 'string' },
       online: { type: 'boolean' },

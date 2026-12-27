@@ -124,6 +124,8 @@ test('智能体通过 MCP 新建游戏、打开预览、自动试玩、检查、
     ['sound_make', false],
     ['sprite_inspect', true],
     ['sprite_make', false],
+    ['model_inspect', false],
+    ['model_optimize', false],
     ['publish_check', true],
     ['publish_prepare', true],
     ['library_search', true]
@@ -190,4 +192,15 @@ test('智能体通过 MCP 新建游戏、打开预览、自动试玩、检查、
   const refused = await prepare({ tag: '1.0' });
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /版本号要写成 v1\.0\.0 这样/);
+
+  // 3D 模型工具通过 MCP 协议正常工作
+  const dir3d = path.join(tempDir(t), 'game3d');
+  const made3d = await client.callTool({ name: 'project_create', arguments: { dir: dir3d, template: '3d', title: '三维测试' } });
+  assert.match(made3d.content[0].text, /^建好了/);
+  const inspected3d = await client.callTool({ name: 'model_inspect', arguments: { dir: dir3d, file: 'assets/models/character.glb', render: false } });
+  assert.equal(inspected3d.isError, undefined);
+  assert.match(inspected3d.content[0].text, /550 三角面/);
+  const optimized3d = await client.callTool({ name: 'model_optimize', arguments: { dir: dir3d, file: 'assets/models/character.glb', lods: [0.5] } });
+  assert.equal(optimized3d.isError, undefined);
+  assert.match(optimized3d.content[0].text, /LOD1（目标 50%）/);
 });

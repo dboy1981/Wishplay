@@ -143,14 +143,16 @@ You can use Wishplay as a plugin in **Cindy**, **DeepSeek Harness**, **Claude Co
 }
 ```
 
-There are nine tools so far:
+There are eleven tools so far:
 
 - `project_create` creates a game in a new folder, blank or from a template, and keeps the user's own words in `design.md`. It never touches a folder that already has files in it.
 - `preview` returns a link that opens the game in a browser on this computer. The page reloads by itself when the code changes.
-- `playtest` plays the game by written steps with keys, a mouse or touch, in a sandboxed browser with no network access. It returns screenshots, errors and the game's state, and supports `checkLayout` UI overlap/clipping checks and `contactSheet` combined screenshot grids.
+- `playtest` plays the game by written steps with keys, a mouse (including scroll `wheel`) or touch (including two-finger `pinch` zoom), in a sandboxed browser with no network access. It returns screenshots, errors and the game's state, and supports `checkLayout` UI overlap/clipping checks, `collectPerf` FPS/long-frame/WebGL draw-call metrics, and `contactSheet` combined screenshot grids.
 - `sound_make` generates deterministic 16-bit WAV sound effects offline using jsfxr presets and parameters, updating `credits.json` when present.
 - `sprite_inspect` renders an enlarged, numbered index image for a sprite sheet or tileset and reports non-empty tile IDs; when given `animations`, it also measures per-frame foot baseline, height, horizontal offset, semi-transparent pixels and blank frames and outputs a side-by-side strip preview with a shared baseline (read-only hints, never modifies the source image).
 - `sprite_make` generates single-frame or multi-frame RGBA PNG sprite sheets offline from a palette and character grid, optionally updating `credits.json`.
+- `model_inspect` inspects GLB/GLTF 3D models offline (triangles, draw primitives, materials, texture sizes, skins, animations, named nodes, origin alignment and external URIs), renders a multi-angle and animation contact sheet in an offline Three.js browser, and optionally exports transparent 2D character card portraits PNG with `credits.json` tracking.
+- `model_optimize` optimizes GLB/GLTF 3D models offline: deduplicates and prunes data, safely merges static meshes, optionally downscales oversized textures, simplifies geometry, applies Meshopt compression, and generates multi-level LOD `.glb` files in one call.
 - `publish_check` checks a game folder. It opens the game in a sandboxed browser with no network access, clicks once and presses a few keys. It then reports blank screens, errors, missing files, absolute paths, requests to other sites, and pages that tell players to copy a command and run it. It also looks for secrets left in the files. Pass `cover` to preview the cover picture a release would use.
 - `publish_prepare` prepares a release and returns the cover, what will become public and the commands to run (pass `dist` for projects with a build step). It publishes nothing itself, and the author must agree before those commands are run.
 - `library_search` searches the open-source Wishplay game library, and when given `forkId` and `dir`, prepares verified clone/fork commands locked to the checked commit.
