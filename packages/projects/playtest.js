@@ -704,8 +704,8 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
   });
   let played = await playOnce();
   let { stalled } = played;
-  // 一打开就没有反应，可能是浏览器自己卡住了；这个程序停住过，没做到的也不能怪游戏。换个新的浏览器再玩一遍
-  const isDead = !played.opened && !played.shots.length;
+  // 一打开就没有反应，或者一直截不下画面，可能是浏览器自己卡住了；这个程序停住过，没做到的也不能怪游戏。换个新的浏览器再玩一遍
+  const isDead = !played.opened && (played.unclear || !played.shots.length);
   const isCutShort = played.problem && stalled > longStall;
   if ((isDead || isCutShort) && clock.left() > 0) {
     tell('  换个新的浏览器，从头再玩一遍');

@@ -60,6 +60,14 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
     assert.match(texts[0].join(), /A normal game/);
   });
 
+  test('画面一直截不下来，字却读得到时，也换个新的浏览器再看一遍', async t => {
+    // 前 10 秒多一点忙得没空截图，之后又好了。没有显卡的电脑上，画 3D 的那一头卡住时就是这样
+    const busy = '<h1>Too busy</h1><script>setTimeout(() => { const end = performance.now() + 11_000; while (performance.now() < end); }, 100)</script>';
+    const { picture, texts } = await playGame(inTurn(t, busy, '<h1>A normal game</h1>'), 'index.html');
+    assert.equal(picture, true);
+    assert.match(texts[0].join(), /A normal game/);
+  });
+
   test('中途卡死', async t => {
     const { runtime, commands, ...rest } = await checked(gameWith(t, "canvas.addEventListener('pointerdown', () => { for (;;); });"));
     assert.deepEqual(runtime, { status: 'failed', problems: ['报错：页面卡住了，点击和按键都没有反应'] });

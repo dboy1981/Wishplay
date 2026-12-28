@@ -176,14 +176,15 @@ async function isBlank(png) {
   return pixels.every(pixel => pixel === pixels[0]);
 }
 
-// 出画面以后返回画面的位置
-async function waitForPicture({ page, judge, look }) {
+// 出画面以后返回画面的位置。seen.last 是最近一次看清的时间，截图卡住、页面没有回答都不算看清
+async function waitForPicture({ page, judge, look }, seen) {
   const started = performance.now();
   while (performance.now() - started < frameLimit) {
     try {
       const stage = await look(findStage);
       const png = stage && await page.screenshot({ clip: stage, timeout: 5_000 });
       if (png && !await judge.evaluate(isBlank, png.toString('base64'))) return stage;
+      seen.last = performance.now();
     } catch {
       // 页面正在跳转或暂时没有响应，下一轮再看
     }
@@ -237,7 +238,7 @@ function whereIn(stack, home) {
 }
 
 // 准备好断网的浏览器，交给 play 去玩，玩完全部关掉。play 里先用 open 打开游戏，拿到画面的位置和等了多久，10 秒没出画面时位置是 null。
-// 除了 play 的结果，还带回报错、请求，和这个程序最久停住了几秒。screen 是 Playwright 的屏幕设置
+// 除了 play 的结果，还带回报错、请求、这个程序最久停住了几秒，和到了时限是不是还没看清有没有画面（unclear）。screen 是 Playwright 的屏幕设置
 export async function withGame(files, entry, screen, play) {
   const site = await serveGame(files);
   const stalls = watchStalls();
@@ -246,6 +247,7 @@ export async function withGame(files, entry, screen, play) {
     try {
       const { context, page } = pages;
       const errors = new Set();
+      let unclear = false;
       context.on('weberror', event => {
         const error = event.error();
         errors.add(`${error?.message ?? error}${whereIn(error?.stack, site.home)}`);
@@ -254,11 +256,13 @@ export async function withGame(files, entry, screen, play) {
       async function open() {
         const started = performance.now();
         await page.goto(site.home + entry.split('/').map(encodeURIComponent).join('/'), { waitUntil: 'commit', timeout: frameLimit }).catch(() => {});
-        const stage = await atMost(frameLimit, waitForPicture(pages));
+        const seen = { last: started };
+        const stage = await atMost(frameLimit, waitForPicture(pages, seen));
+        unclear = !stage && performance.now() - seen.last > 2_000;
         return { stage, waited: performance.now() - started };
       }
       const played = await play({ ...pages, open, errors });
-      return { ...played, errors: [...errors], stalled: stalls.longest(), ...site.seen() };
+      return { ...played, unclear, errors: [...errors], stalled: stalls.longest(), ...site.seen() };
     } finally {
       await browser.close();
     }
@@ -296,9 +300,9 @@ async function playOnce(files, entry, cover) {
 // cover 为 true 时多玩几秒，截一张封面
 export async function playGame(files, entry, { cover = false } = {}) {
   const played = await playOnce(files, entry, cover);
-  // 页面从头到尾没有反应，可能是游戏卡死，也可能是浏览器自己卡住了；这个程序停住过，没看全也不能怪游戏。
+  // 页面从头到尾没有反应，或者一直截不下画面，可能是游戏卡死，也可能是浏览器自己卡住了；这个程序停住过，没看全也不能怪游戏。
   // 换个新的再试一次，还这样就是游戏的问题
   const isDead = !played.picture && played.texts[0] === null;
   const isCutShort = played.stalled > longStall && (!played.traits || played.texts.includes(null));
-  return isDead || isCutShort ? playOnce(files, entry, cover) : played;
+  return isDead || played.unclear || isCutShort ? playOnce(files, entry, cover) : played;
 }
