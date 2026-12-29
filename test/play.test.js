@@ -84,7 +84,8 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
 
   test('中途卡死', async t => {
     const { runtime, commands, ...rest } = await checked(gameWith(t, "canvas.addEventListener('pointerdown', () => { for (;;); });"));
-    assert.deepEqual(runtime, { status: 'failed', problems: ['报错：页面卡住了，点击和按键都没有反应'] });
+    assert.equal(runtime.status, 'failed');
+    assert.match(runtime.problems[0], /^报错：操作没有完成：(点击画面|按 Enter)$/);
     assert.deepEqual(commands, { status: 'skipped', problems: ['页面没有反应，没能读完上面的字'] });
     assert.deepEqual(rest['first-frame'], passed);
   });

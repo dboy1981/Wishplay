@@ -193,20 +193,20 @@ async function waitForPicture({ page, judge, look }, seen) {
   return null;
 }
 
-async function tryControls({ page, look }, { x, y, width, height }) {
+async function tryControls({ page, look }, { x, y, width, height }, stepLimit) {
   const center = [x + width / 2, y + height / 2];
   // 点到链接会离开游戏，那种情况只按键
   // 软件渲染时每个按键都可能要等几帧。每步独立限时，上一项没有响应就不再发送下一项。
-  const onLink = await atMost(15_000, look((x, y) => Boolean(document.elementFromPoint(x, y)?.closest('a[href]')), ...center));
-  if (onLink === null) return false;
-  const responded = action => atMost(15_000, action.then(() => true));
-  if (!onLink && !await responded(page.mouse.click(...center))) return false;
+  const onLink = await atMost(stepLimit, look((x, y) => Boolean(document.elementFromPoint(x, y)?.closest('a[href]')), ...center));
+  if (onLink === null) return '定位点击位置';
+  const responded = action => atMost(stepLimit, action.then(() => true));
+  if (!onLink && !await responded(page.mouse.click(...center))) return '点击画面';
   for (const key of ['Enter', 'Space', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
-    if (!await responded(page.keyboard.press(key, { delay: 80 }))) return false;
+    if (!await responded(page.keyboard.press(key, { delay: 80 }))) return `按 ${key}`;
     await sleep(150);
   }
   await sleep(1_000);
-  return true;
+  return null;
 }
 
 async function readTraits({ look, measure }, stage, waited) {
@@ -219,12 +219,12 @@ async function readTraits({ look, measure }, stage, waited) {
 }
 
 // 封面：隔几秒截一张，留内容最丰富的，也就是压缩后最大的。按方向键可能让页面滚下去了，先滚回顶部
-async function takeCover({ page, look }) {
+async function takeCover({ page, look }, timeout) {
   let best = null;
   for (const wait of [0, 3_000, 3_000]) {
     await sleep(wait);
     await look(() => scrollTo({ top: 0, behavior: 'instant' }));
-    const shot = await page.screenshot({ type: 'webp', quality: 80, timeout: 5_000 }).catch(() => null);
+    const shot = await page.screenshot({ type: 'webp', quality: 80, timeout }).catch(() => null);
     if (shot && shot.length > (best?.length ?? 0)) best = shot;
   }
   return best;
@@ -276,37 +276,40 @@ export async function withGame(files, entry, screen, play) {
   }
 }
 
-async function tryGame(game, wantCover) {
+async function tryGame(game, { cover: wantCover, slowGraphics }) {
   const { stage, waited } = await game.open();
-  const read = () => atMost(15_000, game.read().catch(() => null));
+  // 有画面之后仍可能在编译着色器。只有已经看见首帧才给软件渲染更多时间。
+  const slow = stage && slowGraphics;
+  const read = () => atMost(slow ? 90_000 : 15_000, game.read().catch(() => null));
   // 打开时和玩过以后各读一次页面上的字，没读到就是 null
   const texts = [await read()];
   let traits = null;
   let cover = null;
   if (stage) {
-    const finished = await tryControls(game, stage).catch(() => false);
-    if (!finished) game.errors.add('页面卡住了，点击和按键都没有反应');
-    else traits = await atMost(45_000, readTraits(game, stage, waited).catch(() => null));
-    texts.push(finished ? await read() : null);
-    if (wantCover && finished) cover = await atMost(30_000, takeCover(game).catch(() => null));
+    const stop = await tryControls(game, stage, slow ? 45_000 : 15_000).catch(() => '浏览器操作出错');
+    if (stop) game.errors.add(`操作没有完成：${stop}`);
+    else traits = await atMost(slow ? 90_000 : 45_000, readTraits(game, stage, waited).catch(() => null));
+    texts.push(stop ? null : await read());
+    if (wantCover && !stop) cover = await atMost(slow ? 90_000 : 30_000, takeCover(game, slow ? 20_000 : 5_000).catch(() => null));
   }
   return { picture: Boolean(stage), traits, texts, cover };
 }
 
-async function playOnce(files, entry, cover, deviceScaleFactor) {
+async function playOnce(files, entry, options) {
   // 有的游戏看到触屏才支持触摸，所以固定按有触屏来，结果也不会因为电脑不同而变
-  const played = await withGame(files, entry, { hasTouch: true, deviceScaleFactor }, game => tryGame(game, cover));
+  const screen = { hasTouch: true, deviceScaleFactor: options.slowGraphics ? 0.5 : 1 };
+  const played = await withGame(files, entry, screen, game => tryGame(game, options));
   // 声音可能还没放出来，读过声音文件也算有
   if (played.traits && played.used.some(name => getMimeType(name)?.startsWith('audio/'))) played.traits.audio = true;
   return played;
 }
 
 // cover 为 true 时多玩几秒，截一张封面
-export async function playGame(files, entry, { cover = false, deviceScaleFactor = 1 } = {}) {
-  const played = await playOnce(files, entry, cover, deviceScaleFactor);
+export async function playGame(files, entry, options = {}) {
+  const played = await playOnce(files, entry, options);
   // 页面从头到尾没有反应，或者一直截不下画面，可能是游戏卡死，也可能是浏览器自己卡住了；这个程序停住过，没看全也不能怪游戏。
   // 换个新的再试一次，还这样就是游戏的问题
   const isDead = !played.picture && played.texts[0] === null;
   const isCutShort = played.stalled > longStall && (!played.traits || played.texts.includes(null));
-  return isDead || played.unclear || isCutShort ? playOnce(files, entry, cover, deviceScaleFactor) : played;
+  return isDead || played.unclear || isCutShort ? playOnce(files, entry, options) : played;
 }
