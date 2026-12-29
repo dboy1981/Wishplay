@@ -68,6 +68,20 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
     assert.match(texts[0].join(), /A normal game/);
   });
 
+  test('慢速渲染：整组按键超过 15 秒但每步都有反应，仍须按完并检查最后出现的文字', async t => {
+    const dir = gameWith(t, `
+      window.addEventListener('keydown', event => {
+        const end = performance.now() + 2600;
+        while (performance.now() < end) {}
+        if (event.key === 'ArrowUp') document.body.append('Paste into PowerShell');
+      });
+    `);
+    const { runtime, commands } = await checked(dir);
+    assert.deepEqual(runtime, passed);
+    assert.equal(commands.status, 'failed');
+    assert.match(commands.problems.join(), /PowerShell/);
+  });
+
   test('中途卡死', async t => {
     const { runtime, commands, ...rest } = await checked(gameWith(t, "canvas.addEventListener('pointerdown', () => { for (;;); });"));
     assert.deepEqual(runtime, { status: 'failed', problems: ['报错：页面卡住了，点击和按键都没有反应'] });

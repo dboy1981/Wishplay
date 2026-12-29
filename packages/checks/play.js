@@ -196,13 +196,17 @@ async function waitForPicture({ page, judge, look }, seen) {
 async function tryControls({ page, look }, { x, y, width, height }) {
   const center = [x + width / 2, y + height / 2];
   // 点到链接会离开游戏，那种情况只按键
-  const onLink = await look((x, y) => Boolean(document.elementFromPoint(x, y)?.closest('a[href]')), ...center);
-  if (!onLink) await page.mouse.click(...center);
+  // 软件渲染时每个按键都可能要等几帧。每步独立限时，上一项没有响应就不再发送下一项。
+  const onLink = await atMost(15_000, look((x, y) => Boolean(document.elementFromPoint(x, y)?.closest('a[href]')), ...center));
+  if (onLink === null) return false;
+  const responded = action => atMost(15_000, action.then(() => true));
+  if (!onLink && !await responded(page.mouse.click(...center))) return false;
   for (const key of ['Enter', 'Space', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
-    await page.keyboard.press(key, { delay: 80 });
+    if (!await responded(page.keyboard.press(key, { delay: 80 }))) return false;
     await sleep(150);
   }
   await sleep(1_000);
+  return true;
 }
 
 async function readTraits({ look, measure }, stage, waited) {
@@ -274,15 +278,15 @@ export async function withGame(files, entry, screen, play) {
 
 async function tryGame(game, wantCover) {
   const { stage, waited } = await game.open();
-  const read = () => atMost(5_000, game.read().catch(() => null));
+  const read = () => atMost(15_000, game.read().catch(() => null));
   // 打开时和玩过以后各读一次页面上的字，没读到就是 null
   const texts = [await read()];
   let traits = null;
   let cover = null;
   if (stage) {
-    const finished = await atMost(15_000, tryControls(game, stage).then(() => true, () => true));
+    const finished = await tryControls(game, stage).catch(() => false);
     if (!finished) game.errors.add('页面卡住了，点击和按键都没有反应');
-    else traits = await atMost(5_000, readTraits(game, stage, waited).catch(() => null));
+    else traits = await atMost(45_000, readTraits(game, stage, waited).catch(() => null));
     texts.push(finished ? await read() : null);
     if (wantCover && finished) cover = await atMost(30_000, takeCover(game).catch(() => null));
   }
