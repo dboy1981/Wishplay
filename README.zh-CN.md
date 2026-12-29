@@ -57,6 +57,14 @@ npm start
 
 `prepare`、`entry` 和 `site` 只读取 GitHub 上的数据，不会改动任何仓库。没有登录时，GitHub 每小时只让查 60 次，登录 [GitHub CLI](https://cli.github.com/) 后会多很多。
 
+### 批量找游戏
+
+运行 `npm start -- scan --out dist/candidates --history dist/candidates/seen.json`，默认按 GitHub 主题和中英文关键词搜索，近期更新与经典项目交替入选，每轮最多检查 100 款。用 `--limit 300` 扩大范围，或用 `--era recent`、`--era classic` 单独搜索一组。`--since YYYY-MM-DD` 设置两组的分界，默认是 90 天前。历史文件让最近 14 天检查过且没有更新的项目靠后。已有本地登记库时加 `--registry 登记库目录` 排除已有和下架的仓库。
+
+可以用 `--topics js13kgames,game-off` 或 `--keywords "browser game,网页小游戏"` 自选搜索词。比赛、热门榜或精选合集里看到的仓库可以直接查，例如 `npm start -- scan --repos www222fff/changthang-drive --out dist/picks`。搜索或入口查询不完整时命令会报告错误并返回非零状态。输出目录里的 `result.jsonl` 记录逐项结果，`registry/` 下是待试玩、补充介绍的草稿，不会自动公开。
+
+平台收录（`indexed`）会优先检查 Release 的 ZIP，其次是单文件 HTML，最后检查仓库文件。同类附件有多个时在草稿 `release.asset` 指定文件名。单文件以原名下载，核对 SHA-256，按 `index.html` 断网试玩。许可证接受 GitHub 能识别且 SPDX 标记为 OSI 认可的开源许可证。单文件标签没有许可证文件时，锁定提交的 `package.json` 声明必须与 GitHub 在默认分支认出的许可证一致。不要求启用 Pages，只有核对过的 GitHub Pages 才显示“马上玩”。作者自行登记仍需 `game.json` 和许可证全文。
+
 ## 做一个新游戏
 
 用智能体来做时，直接说想做什么游戏，或者在控制台的「新建游戏」里写下创意交给它，不用选模板。

@@ -1,7 +1,7 @@
 // 复查登记库里的游戏：检查有没有新版本或失效仓库，通过检查后生成更新条目，不自动合并。
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildEntry, findCommit, formatEntry, whyNotOnline } from './entry.js';
+import { buildEntry, findCommit, formatEntry, isHtmlAsset, whyNotOnline } from './entry.js';
 
 function listEntries(dir, results = []) {
   if (!fs.existsSync(dir)) return results;
@@ -51,6 +51,12 @@ async function latestVersion(github, repo, release) {
     const published = await github.get(`/repos/${repo.full_name}/releases/latest`);
     const tag = published?.tag_name ?? release.tag;
     const commit = await findCommit(github, repo, { tag });
+    if (isHtmlAsset(release.asset) && tag === release.tag) {
+      const asset = published?.assets.find(item => item.name === release.asset);
+      if (!asset || commit !== release.commit || asset.digest !== `sha256:${release.sha256}`) {
+        throw Error('原标签或 HTML 附件已变化，或缺少可核对的校验值，请重新核对');
+      }
+    }
     return { tag, commit };
   }
   return { tag: null, commit: await findCommit(github, repo, { branch: release.branch }) };

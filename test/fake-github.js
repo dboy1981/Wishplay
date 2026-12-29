@@ -172,7 +172,7 @@ export function fakeGitHub(t, { user = { login: 'lamp', id: 42, type: 'User' }, 
       case 'compare': return compare(repo, detail);
       case 'license': {
         const text = repo.read(query.ref, 'LICENSE')?.data.toString();
-        return text && { license: { spdx_id: /^(MIT|GNU GENERAL PUBLIC) L/i.exec(text)?.[1].replace(/^GNU.*/, 'GPL-3.0') ?? 'NOASSERTION' } };
+        return text && { license: { spdx_id: /^(MIT|ISC|GNU GENERAL PUBLIC) L/i.exec(text)?.[1].replace(/^GNU.*/, 'GPL-3.0') ?? 'NOASSERTION' } };
       }
       case 'contents': {
         const ref = query.ref ?? 'main';

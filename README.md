@@ -59,6 +59,14 @@ Checks and playtests use the installed Chrome, or Edge if Chrome will not start.
 
 `prepare`, `entry` and `site` only read from GitHub and never change a repository. GitHub allows 60 requests an hour without signing in, and many more once you sign in with the [GitHub CLI](https://cli.github.com/).
 
+### Finding games in batches
+
+Run `npm start -- scan --out dist/candidates --history dist/candidates/seen.json` to search GitHub topics and keywords. The default alternates recent and classic projects, checking up to 100 per run. Use `--limit 300` for a wider search or select `--era recent` or `--era classic`. The cutoff is 90 days ago unless you pass `--since YYYY-MM-DD`. The history file moves unchanged projects checked in the past 14 days to the back. Add `--registry path/to/registry` to exclude registered and blocked repositories.
+
+Choose your own terms with `--topics js13kgames,game-off` or `--keywords "browser game,HTML5 game"`. For direct picks from game jams, trending lists or curated collections, try `npm start -- scan --repos www222fff/changthang-drive --out dist/picks`. Incomplete searches or entry lookups report errors and exit nonzero. The output contains individual results in `result.jsonl` and local drafts under `registry/`. Play the games and edit the descriptions before submitting anything.
+
+For platform picks (`indexed`), the checker prefers a release ZIP, then standalone HTML, then repository files. Set `release.asset` in the draft to choose among multiple matching attachments. Standalone HTML retains its original download name and SHA-256 and runs offline as `index.html`. The checker accepts GitHub-recognized licenses marked OSI-approved by SPDX. If the standalone release commit lacks a license file, its `package.json` license must match the license GitHub identifies on the default branch. GitHub Pages is optional. Only verified Pages builds get a play button. Author submissions still require `game.json` and the full license.
+
 ## Make a new game
 
 Working with an agent? Just say what game you want, or write the idea in the console's **New game** dialog (新建游戏) and hand it over. You do not have to pick a template.

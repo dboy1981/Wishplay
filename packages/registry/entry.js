@@ -32,29 +32,38 @@ export async function findCommit(github, repo, { tag, branch, commit }) {
   return commit;
 }
 
-function pickAsset(published, name) {
-  const zips = published?.assets.filter(asset => /\.zip$/i.test(asset.name)) ?? [];
+export const isHtmlAsset = name => /\.html?$/i.test(name);
+const isZip = name => /\.zip$/i.test(name);
+export const isGameAsset = name => isZip(name) || isHtmlAsset(name);
+
+function pickAsset(published, name, indexed) {
+  if (name === null) return;
+  const assets = published?.assets ?? [];
+  const zips = assets.filter(asset => isZip(asset.name));
+  // 作者登记仍从含 game.json 的包里读名片。平台收录才允许独立 HTML，原有 ZIP 优先级不变。
+  const html = indexed ? assets.filter(asset => isHtmlAsset(asset.name)) : [];
   if (name === undefined) {
-    if (zips.length > 1) throw Error(`${published.tag_name} 里有多个压缩包，请选一个：${zips.map(asset => asset.name).join('、')}`);
-    return zips[0];
+    const choices = zips.length ? zips : html;
+    if (choices.length > 1) throw Error(`${published.tag_name} 里有多个发布文件，请选一个：${choices.map(asset => asset.name).join('、')}`);
+    return choices[0];
   }
-  const asset = zips.find(asset => asset.name === name);
-  if (name !== null && !asset) throw Error(`发布里没有压缩包 ${name}`);
+  const asset = [...zips, ...html].find(asset => asset.name === name);
+  if (!asset) throw Error(isHtmlAsset(name) ? '没有这个 HTML 附件，单文件只适用于平台收录（indexed）' : `发布里没有压缩包 ${name}`);
   return asset;
 }
 
-// 发布里有压缩包就用它，没有就用仓库里的文件
-async function download(github, repo, wanted, file) {
+async function download(github, repo, wanted, file, indexed) {
   const version = wanted.tag ? `tags/${encodePath(wanted.tag)}` : !wanted.commit && !wanted.branch && 'latest';
   const published = version ? await github.get(`/repos/${repo.full_name}/releases/${version}`) : null;
   const tag = wanted.tag ?? published?.tag_name ?? null;
   const branch = !tag && wanted.branch && wanted.branch !== repo.default_branch ? wanted.branch : undefined;
   const commit = await findCommit(github, repo, { tag, branch, commit: wanted.commit });
-  const asset = pickAsset(published, wanted.asset);
+  const asset = pickAsset(published, wanted.asset, indexed);
   const url = asset?.browser_download_url ?? `https://github.com/${repo.full_name}/archive/${commit}.zip`;
   const saved = await github.download(url, { file, limit: limits.packed });
   if (!saved) throw Error(`下载不了 ${url}`);
   if (asset?.digest && asset.digest !== `sha256:${saved.sha256}`) throw Error(`${asset.name} 和 GitHub 记录的校验值不一致，请重试`);
+  if (isHtmlAsset(asset?.name) && wanted.sha256 && wanted.sha256 !== saved.sha256) throw Error('发布附件与锁定的校验值不一致，请重新核对版本');
   // 仓库文件的压缩方式可能会变，锁定提交号就够了，不记校验值
   return {
     tag,
@@ -159,11 +168,12 @@ async function build(draft, github, workDir, options) {
     }
     if (pages?.source?.path === '/docs') {
       wanted.entry = 'docs/index.html';
-      // Pages 直接从默认分支 /docs 发布且最新 Release 没有 zip 发布包时，锁定默认分支最新提交以匹配线上网页版
+      // Pages 直接从默认分支 /docs 发布且最新 Release 没有可用发布附件时，锁定默认分支最新提交以匹配线上网页版
       if (sourceBranch === repo.default_branch) {
         const latest = await github.get(`/repos/${repo.full_name}/releases/latest`).catch(() => null);
-        const hasZip = latest?.assets?.some(asset => /\.zip$/i.test(asset.name));
-        if (!hasZip) {
+        const hasAsset = latest?.assets?.some(asset => isGameAsset(asset.name));
+        if (hasAsset && !latest.assets.some(asset => isZip(asset.name))) delete wanted.entry;
+        if (!hasAsset) {
           const tip = await github.get(`/repos/${repo.full_name}/commits/refs/heads/${encodePath(repo.default_branch)}`).catch(() => null);
           if (tip?.sha) wanted.commit = tip.sha;
         }
@@ -171,10 +181,17 @@ async function build(draft, github, workDir, options) {
     }
   }
 
-  const archive = path.join(workDir, 'package.zip');
-  const release = await download(github, repo, wanted, archive);
+  const archive = path.join(workDir, 'download');
+  const release = await download(github, repo, wanted, archive, !listed);
   const unpacked = path.join(workDir, 'package');
-  await unpack(archive, unpacked).catch(error => { throw Error(`解压失败：${error.message}`); });
+  if (isHtmlAsset(release.asset)) {
+    // 保留 GitHub 上的附件名用于下载。只用固定的本地文件名，附件名不参与路径拼接。
+    if (wanted.entry && wanted.entry !== 'index.html') throw Error('单文件 HTML 的入口固定为 index.html');
+    fs.mkdirSync(unpacked);
+    fs.renameSync(archive, path.join(unpacked, 'index.html'));
+  } else {
+    await unpack(archive, unpacked).catch(error => { throw Error(`解压失败：${error.message}`); });
+  }
   // GitHub 打包的仓库文件外面固定套着一层目录，不算在路径里
   const root = release.asset ? unpacked : path.join(unpacked, onlyFolder(unpacked));
 
@@ -186,7 +203,21 @@ async function build(draft, github, workDir, options) {
 
   // 有没声明的外部请求也能登记，只是不能在网页上直接玩
   const problems = listProblems(report.results.filter(({ id }) => id !== 'network'));
-  let detected = (await github.get(`/repos/${repo.full_name}/license?ref=${release.commit}`))?.license?.spdx_id;
+  const licenseFile = await github.get(`/repos/${repo.full_name}/license?ref=${release.commit}`);
+  let detected = licenseFile?.license?.spdx_id;
+  // 早期标签有时只在 package.json 声明许可证，后来才补全文。只接受同一仓库两处完全相同的 SPDX 编号。
+  // 已有但 GitHub 不认识的许可文件不能用这个办法覆盖。只读 JSON，不安装或运行任何脚本。
+  if (!licenseFile && !listed && isHtmlAsset(release.asset)) {
+    const manifest = await github.get(`/repos/${repo.full_name}/contents/package.json?ref=${release.commit}`);
+    if (manifest?.type === 'file' && manifest.encoding === 'base64' && manifest.content?.length <= 150_000) {
+      let declared;
+      try { declared = JSON.parse(Buffer.from(manifest.content, 'base64').toString('utf8')).license; } catch {}
+      if (typeof declared === 'string') {
+        const current = await github.get(`/repos/${repo.full_name}/license?ref=refs/heads/${encodePath(repo.default_branch)}`);
+        if (declared === current?.license?.spdx_id) detected = declared;
+      }
+    }
+  }
   // 独立发布分支（如 gh-pages、js13k）常常只放网页产物，许可证文件留在默认分支
   if ((!detected || detected === 'NOASSERTION') && !listed && release.branch) {
     detected = (await github.get(`/repos/${repo.full_name}/license?ref=refs/heads/${encodePath(repo.default_branch)}`))?.license?.spdx_id;

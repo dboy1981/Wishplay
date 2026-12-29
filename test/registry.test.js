@@ -549,3 +549,88 @@ test('候选筛选：跳过已收录、已下架与关键词排除的仓库，�
   assert.ok(fs.existsSync(path.join(out, 'result.jsonl')));
   assert.ok(fs.existsSync(path.join(out, 'registry', entryPath('alice/star-jump'))));
 });
+
+const singlePage = Buffer.from(goodFiles['index.html'].toString().replace('<script src="game.js"></script>', `<script>${goodFiles['game.js']}</script>`));
+const indexed = id => ({ id, status: 'indexed', authored: { title: { zh: '点灯' }, summary: { zh: '点击灯泡' }, tags: ['解谜'] } });
+
+test('单文件 HTML：核对锁定版本的声明和后来补齐的许可证，复查时拒绝同标签换包', async t => {
+  const hub = fakeGitHub(t);
+  const github = createGitHub(hub);
+  const game = hub.repo('dev/drive', { 'package.json': '{"license":"ISC"}', 'index.html': '/*BUNDLE*/' });
+  game.release('v1', { 'drive.html': singlePage });
+  const draft = indexed(game.name);
+  assert.match((await buildEntry(draft, github)).problems.join(), /没有认出许可证/);
+  game.commit({ LICENSE: goodFiles.LICENSE });
+  assert.match((await buildEntry(draft, github)).problems.join(), /没有认出许可证/);
+  game.commit({ LICENSE: 'ISC License' });
+  const { entry, problems } = await buildEntry(draft, github);
+  assert.deepEqual(problems, []);
+  assert.equal(entry.repo.license, 'ISC');
+  assert.equal(entry.release.commit, game.sha('v1'));
+  assert.equal(entry.release.asset, 'drive.html');
+  assert.equal(entry.release.entry, 'index.html');
+  assert.equal(entry.release.sha256, sha256(singlePage));
+  assert.equal(entry.measured.unpackedBytes, singlePage.length);
+  assert.equal(entry.web, undefined);
+  assert.ok((await buildEntry(entry, github)).entry);
+  const dir = tempDir(t);
+  const file = path.join(dir, entryPath(game.name));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, formatEntry(entry));
+  assert.equal((await refreshRegistry(dir, github)).unchanged, 1);
+  const asset = game.releases[0].assets[0];
+  asset.data = Buffer.from('changed');
+  asset.digest = `sha256:${sha256(asset.data)}`;
+  await assert.rejects(buildEntry(entry, github), /锁定的校验值/);
+  assert.equal((await refreshRegistry(dir, github, { write: true })).failed, 1);
+  assert.equal(fs.readFileSync(file, 'utf8'), formatEntry(entry));
+});
+
+test('单文件 HTML：同名选择、ZIP 优先、入口固定，不放宽作者登记或跳过运行检查', async t => {
+  const hub = fakeGitHub(t);
+  const github = createGitHub(hub);
+  const game = hub.repo('dev/play', { LICENSE: goodFiles.LICENSE });
+  game.release('v1', { 'one.htm': singlePage, 'two.html': '<script>throw Error("broken")</script><h1>坏游戏</h1>' });
+  const draft = indexed(game.name);
+  await assert.rejects(buildEntry(draft, github), /请选一个/);
+  const pick = (asset, entry) => buildEntry({ ...draft, release: { asset, entry } }, github);
+  await assert.rejects(pick('one.htm', '../x.html'), /入口固定/);
+  assert.match((await pick('two.html')).problems.join(), /broken/);
+  await assert.rejects(buildEntry({ ...draft, status: 'listed', release: { asset: 'one.htm' } }, github), /只适用于平台收录/);
+  game.release('v2', { 'game.zip': pack(goodFiles), 'one.htm': singlePage });
+  assert.equal((await buildEntry(draft, github)).entry.release.asset, 'game.zip');
+  assert.equal((await pick('one.htm')).entry.release.asset, 'one.htm');
+});
+
+test('搜索：新作与经典轮流入选，接受 ISC 和无 Pages 的 HTML 附件，按编号去重，轮换历史', async t => {
+  const hub = fakeGitHub(t);
+  const github = createGitHub(hub);
+  const games = ['new', 'old', 'other'].map(name => {
+    const repo = hub.repo(`dev/${name}`, { LICENSE: 'ISC License' });
+    repo.release('v1', { 'game.html': singlePage });
+    return { id: repo.id, full_name: repo.name, license: { spdx_id: 'ISC' }, size: 90000, stargazers_count: name === 'old' ? 900 : 10 };
+  });
+  const queries = [];
+  const get = github.get;
+  github.get = async url => {
+    if (!url.startsWith('/search/')) return get(url);
+    const q = new URL(url, 'https://api.github.com').searchParams.get('q');
+    queries.push(q);
+    return { items: q.includes('pushed:<') ? [games[1]] : [games[0], games[2], games[0]] };
+  };
+  const history = path.join(tempDir(t), 'seen.json');
+  const options = { topics: ['game-jam'], keywords: ['"play in your browser"'], delayMs: 0, since: '2026-08-01', limit: 2, history };
+  const report = await scanCandidates(github, options);
+  assert.equal(report.passed, 2);
+  assert.equal(report.searched, 3);
+  assert.deepEqual(report.results.map(r => r.id), ['dev/old', 'dev/new']);
+  assert.ok(queries.some(q => q.includes('pushed:<2026-08-01')));
+  assert.ok(queries.some(q => q.includes('"play in your browser" pushed:>=2026-08-01')));
+  assert.ok(queries.every(q => !q.includes('license:')));
+  assert.equal((await scanCandidates(github, { ...options, limit: 1 })).results[0].id, 'dev/other');
+  queries.length = 0;
+  assert.equal((await scanCandidates(github, { repos: ['dev/old'] })).passed, 1);
+  assert.deepEqual(queries, []);
+  await assert.rejects(scanCandidates(github, { limit: 301 }), /1 到 300/);
+  await assert.rejects(scanCandidates(github, { repos: ['../outside'] }), /作者/);
+});

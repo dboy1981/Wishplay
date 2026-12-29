@@ -48,7 +48,7 @@
         "commit": { "$ref": "common.schema.json#/definitions/commit" },
         "immutable": { "type": "boolean", "description": "是否为不可变发布，true 或 false" },
         "asset": {
-          "description": "发布包文件名；直接用仓库里的文件时写 null",
+          "description": "发布附件名（ZIP 或平台收录的单文件 HTML，单文件入口统一写 index.html）；直接用仓库里的文件时写 null",
           "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^[^/\\\\]+$" }]
         },
         "bytes": {

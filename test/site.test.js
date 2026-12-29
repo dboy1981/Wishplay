@@ -278,3 +278,17 @@ describe('在浏览器里使用', () => {
     assert.deepEqual(troubles, []);
   });
 });
+
+test('单文件游戏直接下载 HTML，提示核对摘要、断网打开，不让玩家解压', async t => {
+  const context = library(t);
+  context.add('dev/drive', entry => {
+    delete entry.web;
+    Object.assign(entry.release, { asset: 'drive.html', entry: 'index.html' });
+  });
+  const html = fs.readFileSync(path.join(await build(t, context), 'games/dev/drive/index.html'), 'utf8');
+  assert.match(html, /releases\/download\/v1\.2\/drive\.html/);
+  assert.match(html, /自己下载 HTML/);
+  assert.match(html, /SHA-256，应该是 e92d5df2/);
+  assert.match(html, /断网的沙箱浏览器/);
+  assert.doesNotMatch(html, /解压|自己下载压缩包|id="play"/);
+});

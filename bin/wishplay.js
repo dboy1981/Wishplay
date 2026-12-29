@@ -39,14 +39,15 @@ wishplay library search [关键词]     搜索如意资源库，可用 --source 
 wishplay library fork <作者/仓库> [目标目录] 准备克隆已核对版本的命令和许可证提醒
     [--source 登记库或索引]
 wishplay entry <作者/仓库>           从 GitHub 上已经公开的版本生成登记条目
-    [--tag 标签] [--branch 分支]     默认用最新发布里的压缩包，没有就用仓库里的文件
+    [--tag 标签] [--branch 分支]     作者登记用 ZIP 或仓库源码，平台收录还支持单文件 HTML
     [--asset 压缩包] [--entry 入口页]
     [--out 登记库目录]               写进登记库，不加就直接显示
 wishplay entry <条目.json>           按已有的条目重新生成
 wishplay refresh <登记库目录>        复查登记库里已收录游戏的新版本或失效状态
     [--only 作者/仓库] [--write] [--out 报告.json] [--json]
 wishplay scan                        从 GitHub 搜索候选开源游戏并批量跑检查
-    [--registry 登记库目录] [--out 输出目录] [--limit 数量] [--topics 列表] [--since 日期] [--json]
+    [--registry 登记库目录] [--out 输出目录] [--limit 1-300] [--topics 列表] [--since 日期] [--json]
+    [--era recent|classic|both] [--keywords 关键词列表] [--repos 作者/仓库列表] [--history 轮换记录.json]
 wishplay upstreams                   列出已登记的开源工具和锁定的版本
 wishplay mcp                         供智能体接入的 MCP 入口（stdio）
 wishplay --version                   查看版本`;
@@ -230,18 +231,21 @@ const commands = {
     console.log(json ? JSON.stringify(report, null, 2) : describeRefresh(report));
     if (report.failed) process.exitCode = 1;
   },
-  async scan({ registry, out, limit, topics, since, json }) {
+  async scan({ registry, out, limit, topics, since, era, keywords, repos, history, json }) {
     const { describeScan, scanCandidates } = await import('../packages/registry/scan.js');
     const { createGitHub, localToken } = await import('../packages/registry/github.js');
     const options = {
       ...(registry && { registryDir: registry }),
       ...(out && { out }),
       ...(limit && { limit: Number(limit) }),
-      ...(topics && { topics: topics.split(',').map(s => s.trim()).filter(Boolean) }),
+      ...Object.fromEntries(Object.entries({ topics: topics ?? (keywords ? '' : undefined), keywords, repos })
+        .filter(([, value]) => value !== undefined).map(([key, value]) => [key, value.split(',').map(s => s.trim()).filter(Boolean)])),
+      era, history,
       ...(since && { since })
     };
     const report = await scanCandidates(createGitHub({ token: localToken() }), options);
     console.log(json ? JSON.stringify(report, null, 2) : describeScan(report));
+    if (report.searchErrors.length) process.exitCode = 1;
   },
   async upstreams() {
     const { readUpstreams, versionLabel } = await import('../packages/upstreams/index.js');
@@ -274,6 +278,10 @@ try {
       registry: { type: 'string' },
       limit: { type: 'string' },
       topics: { type: 'string' },
+      era: { type: 'string' },
+      keywords: { type: 'string' },
+      repos: { type: 'string' },
+      history: { type: 'string' },
       since: { type: 'string' },
       steps: { type: 'string' },
       layout: { type: 'boolean' },
