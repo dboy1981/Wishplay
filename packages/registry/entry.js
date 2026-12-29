@@ -199,7 +199,9 @@ async function build(draft, github, workDir, options) {
   const detectedEntry = wanted.entry ?? (fs.existsSync(path.join(root, 'index.html')) ? 'index.html'
     : fs.existsSync(path.join(root, 'docs', 'index.html')) ? 'docs/index.html' : 'index.html');
   const fixed = listed ? undefined : { entry: detectedEntry };
-  const { report, game, used, measured, cover } = await checkPackage(path.join(root, folder), fixed, options);
+  // 单文件在本机和 CI 使用同一像素密度。保留 1280×720 的页面布局，软件渲染只需绘制四分之一的像素。
+  const screen = isHtmlAsset(release.asset) ? { ...options, deviceScaleFactor: 0.5 } : options;
+  const { report, game, used, measured, cover } = await checkPackage(path.join(root, folder), fixed, screen);
 
   // 有没声明的外部请求也能登记，只是不能在网页上直接玩
   const problems = listProblems(report.results.filter(({ id }) => id !== 'network'));

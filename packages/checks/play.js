@@ -293,20 +293,20 @@ async function tryGame(game, wantCover) {
   return { picture: Boolean(stage), traits, texts, cover };
 }
 
-async function playOnce(files, entry, cover) {
+async function playOnce(files, entry, cover, deviceScaleFactor) {
   // 有的游戏看到触屏才支持触摸，所以固定按有触屏来，结果也不会因为电脑不同而变
-  const played = await withGame(files, entry, { hasTouch: true }, game => tryGame(game, cover));
+  const played = await withGame(files, entry, { hasTouch: true, deviceScaleFactor }, game => tryGame(game, cover));
   // 声音可能还没放出来，读过声音文件也算有
   if (played.traits && played.used.some(name => getMimeType(name)?.startsWith('audio/'))) played.traits.audio = true;
   return played;
 }
 
 // cover 为 true 时多玩几秒，截一张封面
-export async function playGame(files, entry, { cover = false } = {}) {
-  const played = await playOnce(files, entry, cover);
+export async function playGame(files, entry, { cover = false, deviceScaleFactor = 1 } = {}) {
+  const played = await playOnce(files, entry, cover, deviceScaleFactor);
   // 页面从头到尾没有反应，或者一直截不下画面，可能是游戏卡死，也可能是浏览器自己卡住了；这个程序停住过，没看全也不能怪游戏。
   // 换个新的再试一次，还这样就是游戏的问题
   const isDead = !played.picture && played.texts[0] === null;
   const isCutShort = played.stalled > longStall && (!played.traits || played.texts.includes(null));
-  return isDead || played.unclear || isCutShort ? playOnce(files, entry, cover) : played;
+  return isDead || played.unclear || isCutShort ? playOnce(files, entry, cover, deviceScaleFactor) : played;
 }

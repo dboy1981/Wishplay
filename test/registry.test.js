@@ -557,7 +557,8 @@ test('单文件 HTML：核对锁定版本的声明和后来补齐的许可证，
   const hub = fakeGitHub(t);
   const github = createGitHub(hub);
   const game = hub.repo('dev/drive', { 'package.json': '{"license":"ISC"}', 'index.html': '/*BUNDLE*/' });
-  game.release('v1', { 'drive.html': singlePage });
+  const html = Buffer.from(singlePage + '<script>if (devicePixelRatio !== 0.5 || innerWidth !== 1280) throw Error("unexpected screen")</script>');
+  game.release('v1', { 'drive.html': html });
   const draft = indexed(game.name);
   assert.match((await buildEntry(draft, github)).problems.join(), /没有认出许可证/);
   game.commit({ LICENSE: goodFiles.LICENSE });
@@ -569,8 +570,8 @@ test('单文件 HTML：核对锁定版本的声明和后来补齐的许可证，
   assert.equal(entry.release.commit, game.sha('v1'));
   assert.equal(entry.release.asset, 'drive.html');
   assert.equal(entry.release.entry, 'index.html');
-  assert.equal(entry.release.sha256, sha256(singlePage));
-  assert.equal(entry.measured.unpackedBytes, singlePage.length);
+  assert.equal(entry.release.sha256, sha256(html));
+  assert.equal(entry.measured.unpackedBytes, html.length);
   assert.equal(entry.web, undefined);
   assert.ok((await buildEntry(entry, github)).entry);
   const dir = tempDir(t);
