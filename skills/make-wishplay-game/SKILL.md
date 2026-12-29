@@ -79,6 +79,17 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 
 没有做到或没有检查的，如实告诉用户，不要说成已经通过。
 
+## 按需查阅专项手册
+
+不必一次全读，遇到对应场景或玩家反馈时，按需打开同目录的参考手册：
+
+| 什么时候读 | 手册 | 里面有什么 |
+| --- | --- | --- |
+| 动作/跳跃/追逐玩法，或反馈“跳着别扭、没打击感、镜头晃” | [feel-and-camera.md](references/feel-and-camera.md) | 物理步长、起跳容错与阻尼起步值、打击感三拍、镜头防晃与排查表 |
+| 多关卡/多波次/成长数值，或做玩法反证与防卡死 | [level-and-balance.md](references/level-and-balance.md) | 角色尺度与余量、无字教学节奏、防死局、离线批量模拟范式 |
+| 定视觉方向、做像素/3D 素材，或改几轮后画风散掉 | [art-consistency.md](references/art-consistency.md) | 六项视觉规范、三层主次对比、素材工具闭环与无字/封面核对 |
+| 设计 HUD/面板、接键盘和触屏，或 `checkLayout` 报出界重叠 | [ui-and-controls.md](references/ui-and-controls.md) | 双端输入合并、防浏览器抢手势、安全区与 320px 窄屏适配 |
+
 ## 8. 发布
 
 用户明确说要发布才做，照 `publish-to-wishplay` 技能的步骤走。建仓库、推送、发版和登记都是公开的动作，先给用户看封面、会公开的内容和要运行的命令，同意以后才运行。

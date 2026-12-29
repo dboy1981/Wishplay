@@ -116,6 +116,7 @@ function buildCindy(dir, { tools, instructions }) {
   fs.writeFileSync(path.join(dir, 'ghost.json'), `${JSON.stringify(ghost, null, 2)}\n`);
   const manual = path.join(dir, 'manual/making-games/MANUAL.md');
   fs.writeFileSync(manual, fs.readFileSync(manual, 'utf8').replace('{{instructions}}', () => instructions));
+  copy('skills/make-wishplay-game/references', path.join(dir, 'manual/making-games/references'));
   const files = Object.fromEntries([...publicFiles(dir)].map(([name, file]) => [name, fs.readFileSync(file)]));
   fs.writeFileSync(path.join(out, `wishplay-${pkg.version}.cindy`), zipSync(files));
 }

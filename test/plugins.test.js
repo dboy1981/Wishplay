@@ -183,7 +183,10 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
     if (parameters.properties?.dir) assert.match(parameters.properties.dir.description, /从任务的工作目录算起$/);
   }
   for (const { description, whenToUse } of [ghost, en]) assert.ok(description.length <= 300 && whenToUse.length <= 300);
-  assert.match(read('manual/making-games/MANUAL.md'), /\n1\. [^\n]*project_create [^]*\n## 在 Cindy 里要注意\n/);
+  const manualText = read('manual/making-games/MANUAL.md');
+  assert.match(manualText, /\n1\. [^\n]*project_create [^]*\n## 在 Cindy 里要注意\n/);
+  const cindyRefs = [...manualText.matchAll(/references\/([a-z0-9-]+\.md)/g)].map(([, file]) => file).sort();
+  assert.deepEqual(cindyRefs, ['art-consistency.md', 'feel-and-camera.md', 'level-and-balance.md', 'ui-and-controls.md']);
 
   const files = [...publicFiles(cindyDir).keys()].sort();
   for (const file of [
@@ -198,6 +201,7 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
     'workbench/theme.css',
     'workbench/style.css',
     'workbench/favicon.svg',
+    ...cindyRefs.map(file => `manual/making-games/references/${file}`),
     ...Object.values(ghost.readme),
     ...Object.values(ghost.locales)
   ]) assert.ok(files.includes(file), file);
@@ -414,6 +418,17 @@ test('Claude Code 和 Codex 插件：照两家的清单都能启动，技能和�
     assert.equal(title, name);
     assert.ok(description.length <= 1024, name);
     for (const [, tool] of text.matchAll(/`([a-z]+_[a-z]+)`/g)) assert.ok(toolNames.includes(tool), `${name} 写了没有的工具 ${tool}`);
+    const refLinks = [...text.matchAll(/\(references\/([a-z0-9-]+\.md)\)/g)].map(([, file]) => file).sort();
+    if (name === 'make-wishplay-game') {
+      assert.deepEqual(refLinks, ['art-consistency.md', 'feel-and-camera.md', 'level-and-balance.md', 'ui-and-controls.md']);
+      const refDir = path.join(skills, name, 'references');
+      assert.deepEqual(fs.readdirSync(refDir).sort(), refLinks);
+      for (const file of refLinks) {
+        const refText = fs.readFileSync(path.join(refDir, file), 'utf8');
+        assert.equal(refText, fs.readFileSync(path.join(cindyDir, 'manual/making-games/references', file), 'utf8'), file);
+        for (const [, tool] of refText.matchAll(/`([a-z]+_[a-z]+)`/g)) assert.ok(toolNames.includes(tool), `${file} 写了没有的工具 ${tool}`);
+      }
+    }
   }
 
   const list = dir => [...publicFiles(dir)].map(([name, file]) => [name, fs.statSync(file).size]).sort();
