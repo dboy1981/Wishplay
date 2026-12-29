@@ -136,22 +136,23 @@ export async function inspectPage(context, page) {
   }
 
   async function findInputs() {
-    const heard = [];
-    for (const expression of ['window', 'document']) {
+    const groups = await Promise.all(['window', 'document'].map(async expression => {
       const { result } = await devtools.send('Runtime.evaluate', { expression });
       const { listeners } = await devtools.send('DOMDebugger.getEventListeners', { objectId: result.objectId, depth: -1, pierce: true });
-      heard.push(...listeners.map(({ type }) => type));
-    }
+      return listeners.map(({ type }) => type);
+    }));
+    const heard = groups.flat();
     return Object.keys(inputs).filter(name => heard.some(type => inputs[name].test(type)));
   }
 
   // 玩过以后调用。canvas 是游戏画面在页面里排第几的画布，没有画布时是 -1
   async function measure(canvas) {
-    const notes = await evaluate(`window[${JSON.stringify(notesKey)}]`);
+    // 软件渲染一帧可能要几秒；独立的读取一起发给浏览器，仍要等每一项都返回。
+    const [notes, engine, render, input] = await Promise.all([
+      evaluate(`window[${JSON.stringify(notesKey)}]`), findEngine(), look(renderOf, canvas), findInputs()
+    ]);
     return {
-      engine: await findEngine(),
-      render: await look(renderOf, canvas),
-      input: await findInputs(),
+      engine, render, input,
       audio: Boolean(notes.audio || synthesized),
       saves: Boolean(notes.saves || await look(hasSaves))
     };
@@ -160,8 +161,11 @@ export async function inspectPage(context, page) {
   // 玩家能看到的字：写在页面上的（影子 DOM、内嵌页面和还没显示出来的都算）、画在画布上的，还有弹窗里的
   async function read() {
     const words = async session => {
-      const { result } = await session.send('Runtime.evaluate', { expression: `window[${JSON.stringify(notesKey)}]?.drawn`, returnByValue: true });
-      return [...wordsIn(await session.send('DOMSnapshot.captureSnapshot', { computedStyles: [] })), (result.value ?? []).join(' ')];
+      const [{ result }, snapshot] = await Promise.all([
+        session.send('Runtime.evaluate', { expression: `window[${JSON.stringify(notesKey)}]?.drawn`, returnByValue: true }),
+        session.send('DOMSnapshot.captureSnapshot', { computedStyles: [] })
+      ]);
+      return [...wordsIn(snapshot), (result.value ?? []).join(' ')];
     };
     // 只有单独进程的内嵌页面能接通，其他的在主页面里一起读到了
     const inner = page.frames().filter(frame => frame !== page.mainFrame()).map(frame => context.newCDPSession(frame).then(words).catch(() => []));

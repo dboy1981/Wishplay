@@ -219,12 +219,12 @@ async function readTraits({ look, measure }, stage, waited) {
 }
 
 // 封面：隔几秒截一张，留内容最丰富的，也就是压缩后最大的。按方向键可能让页面滚下去了，先滚回顶部
-async function takeCover({ page, look }, timeout) {
+async function takeCover({ page, look }, slow) {
   let best = null;
-  for (const wait of [0, 3_000, 3_000]) {
+  for (const wait of slow ? [0] : [0, 3_000, 3_000]) {
     await sleep(wait);
     await look(() => scrollTo({ top: 0, behavior: 'instant' }));
-    const shot = await page.screenshot({ type: 'webp', quality: 80, timeout }).catch(() => null);
+    const shot = await page.screenshot({ type: 'webp', quality: 80, timeout: slow ? 90_000 : 5_000 }).catch(() => null);
     if (shot && shot.length > (best?.length ?? 0)) best = shot;
   }
   return best;
@@ -287,10 +287,18 @@ async function tryGame(game, { cover: wantCover, slowGraphics }) {
   let cover = null;
   if (stage) {
     const stop = await tryControls(game, stage, slow ? 45_000 : 15_000).catch(() => '浏览器操作出错');
-    if (stop) game.errors.add(`操作没有完成：${stop}`);
-    else traits = await atMost(slow ? 90_000 : 45_000, readTraits(game, stage, waited).catch(() => null));
-    texts.push(stop ? null : await read());
-    if (wantCover && !stop) cover = await atMost(slow ? 90_000 : 30_000, takeCover(game, slow ? 20_000 : 5_000).catch(() => null));
+    if (stop) {
+      game.errors.add(`操作没有完成：${stop}`);
+      texts.push(null);
+    } else {
+      const [measured, after] = await Promise.all([
+        atMost(slow ? 300_000 : 45_000, readTraits(game, stage, waited).catch(() => null)),
+        read()
+      ]);
+      traits = measured;
+      texts.push(after);
+      if (wantCover) cover = await atMost(slow ? 180_000 : 30_000, takeCover(game, slow).catch(() => null));
+    }
   }
   return { picture: Boolean(stage), traits, texts, cover };
 }
