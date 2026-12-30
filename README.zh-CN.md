@@ -17,7 +17,7 @@
 
 如意由两部分组成：跑在创作者电脑上的本机工具与服务（通过插件、MCP 或命令行使用），和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供模板、预览、自动试玩、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
 
-> **目前处于早期开发阶段。** 智能体已经能通过九个 MCP 工具（以及 Cindy、DeepSeek Harness、Claude Code 和 Codex 插件），从模板新建或从资源库搜索/准备 Fork 游戏，离线生成音效和像素精灵图，一边改一边自动试玩（支持布局自检与多图拼图），通过九项本机检查，再备好发布到 GitHub 要用的一切（同时支持免构建和带构建产物 `--dist` 的项目）。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。如意聚焦智能体工具链与开源游戏资源库，不做独立的重型可视化编辑器。
+> **目前处于早期开发阶段。** 智能体已经能通过十一个 MCP 工具（以及 Cindy、DeepSeek Harness、Claude Code 和 Codex 插件），从模板新建或从资源库搜索/准备 Fork 游戏，离线生成音效和像素精灵图，一边改一边自动试玩（支持布局自检与多图拼图），通过九项本机检查，再备好发布到 GitHub 要用的一切（同时支持免构建和带构建产物 `--dist` 的项目）。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。如意聚焦智能体工具链与开源游戏资源库，不做独立的重型可视化编辑器。
 
 ## 从源码运行
 
@@ -121,8 +121,8 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 
 可以在 **Cindy**、**DeepSeek Harness**、**Claude Code** 或 **Codex** 里装插件使用如意，也可以通过 MCP（stdio）接入其他智能体。
 
-- **Cindy 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/wishplay-0.2.0.cindy`（或从 GitHub Release 下载），在 Cindy 里导入即可。插件自带如意和几个游戏模板，智能体打开的预览在右侧栏，控制台里点「试玩」就在当前页面玩，电脑上要有 Chrome 或 Edge。
-- **DeepSeek Harness 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/dsh-plugin-wishplay-0.2.0.tgz`（或用 GitHub Release 里的 `.tgz` 下载链接），在「插件」里填入本地路径或链接安装，然后启用。
+- **Cindy 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/wishplay-0.3.0.cindy`（或从 GitHub Release 下载），在 Cindy 里导入即可。插件自带如意和几个游戏模板，智能体打开的预览在右侧栏，控制台里点「试玩」就在当前页面玩，电脑上要有 Chrome 或 Edge。
+- **DeepSeek Harness 插件**：运行 `npm run build:plugins` 生成 `dist/plugins/dsh-plugin-wishplay-0.3.0.tgz`（或用 GitHub Release 里的 `.tgz` 下载链接），在「插件」里填入本地路径或链接安装，然后启用。
 - **Claude Code 插件**：运行下面两条命令，再开一个新会话。
 
   ```sh

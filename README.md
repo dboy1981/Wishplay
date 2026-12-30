@@ -17,7 +17,7 @@
 
 Wishplay has two parts: local tools and services that run on the creator's computer (via plugins, MCP or the command line), and an open-source game library on GitHub. Agents make the games, and Wishplay provides the templates, preview, playtesting, checks and publishing. The library stores only each game's GitHub address, its locked version and generated metadata. Game files always stay in their authors' own repositories.
 
-> **Early development.** With nine MCP tools (and plugins for Cindy, DeepSeek Harness, Claude Code and Codex), an agent can already create a game from a template or search and prepare forks from the library, generate deterministic sound effects and pixel sprite sheets offline, playtest while editing (with layout checks and contact sheets), pass nine local checks and prepare everything needed to publish on GitHub (for both no-build games and bundled `--dist` projects). Nothing goes public until the author agrees. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). Wishplay focuses on agent tooling and the open-source game library rather than a standalone heavy visual IDE.
+> **Early development.** With eleven MCP tools (and plugins for Cindy, DeepSeek Harness, Claude Code and Codex), an agent can already create a game from a template or search and prepare forks from the library, generate deterministic sound effects and pixel sprite sheets offline, playtest while editing (with layout checks and contact sheets), pass nine local checks and prepare everything needed to publish on GitHub (for both no-build games and bundled `--dist` projects). Nothing goes public until the author agrees. The library lives in [wishplay-registry](https://github.com/dboy1981/wishplay-registry), where a program builds and verifies every entry. Search and play its games on the [library's website](https://dboy1981.github.io/wishplay-registry/). Wishplay focuses on agent tooling and the open-source game library rather than a standalone heavy visual IDE.
 
 ## Run from source
 
@@ -123,8 +123,8 @@ Run the same command again to check what is on GitHub and prepare the pull reque
 
 You can use Wishplay as a plugin in **Cindy**, **DeepSeek Harness**, **Claude Code** or **Codex**, or connect it to any MCP client.
 
-- **Cindy plugin:** Run `npm run build:plugins` to build `dist/plugins/wishplay-0.2.0.cindy` (or download it from a GitHub Release), then import it in Cindy. It bundles Wishplay and the templates, opens agent previews in the right sidebar, plays games inside the console page itself, and needs Chrome or Edge.
-- **DeepSeek Harness plugin:** Run `npm run build:plugins` to build `dist/plugins/dsh-plugin-wishplay-0.2.0.tgz` (or use a `.tgz` release download URL), add its path or URL in Plugins, and enable it.
+- **Cindy plugin:** Run `npm run build:plugins` to build `dist/plugins/wishplay-0.3.0.cindy` (or download it from a GitHub Release), then import it in Cindy. It bundles Wishplay and the templates, opens agent previews in the right sidebar, plays games inside the console page itself, and needs Chrome or Edge.
+- **DeepSeek Harness plugin:** Run `npm run build:plugins` to build `dist/plugins/dsh-plugin-wishplay-0.3.0.tgz` (or use a `.tgz` release download URL), add its path or URL in Plugins, and enable it.
 - **Claude Code plugin:** Run these two commands, then start a new session.
 
   ```sh
