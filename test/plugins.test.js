@@ -33,7 +33,7 @@ const toolNames = [
 const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-test-')), 'plugins');
 const cindyDir = path.join(out, 'cindy');
 before(() => execFileSync(process.execPath, [path.join(root, 'distribution', 'build-plugins.mjs'), out], { stdio: ['ignore', 'ignore', 'inherit'] }));
-after(() => fs.rmSync(path.dirname(out), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+after(() => fs.promises.rm(path.dirname(out), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
 async function connect(t, transport) {
   const client = new Client({ name: 'wishplay-test', version: '1.0.0' });

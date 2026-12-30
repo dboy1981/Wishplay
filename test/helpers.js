@@ -35,9 +35,10 @@ export function change(value, edit) {
 }
 
 // 测试跑完就删。后台程序不要从这里启动：收尾是先登记的先做，程序还没关就来删，Windows 不让删，后面的收尾也不做了
+// 要用异步的删除：Windows 上 git 退出后，目录还会被占用一小会儿。Node 22 的 rmSync 删子目录时遇到 EBUSY 直接报错，不管 maxRetries
 export function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-test-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  t.after(() => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return dir;
 }
 
