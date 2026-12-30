@@ -114,15 +114,15 @@ jobs:
     name: Test (macos-15, Node 22.13.0, ${{ matrix.part.name }})
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        # The time limit covers a whole test file. Playing every template game in one go takes longer than that here.
+        # The time limit applies to each test file, and one machine cannot play every template game within it.
         part:
           - { name: platform, files: '"test/!(templates).test.js"' }
-          - { name: template games 1 of 2, files: --test-name-pattern="^(2D|3D|PUZZLE)" test/templates.test.js }
-          - { name: template games 2 of 2, files: --test-skip-pattern="^(2D|3D|PUZZLE)" test/templates.test.js }
+          - { name: templates 1 of 2, files: --test-name-pattern="^(2D|3D|PUZZLE)" test/templates.test.js }
+          - { name: templates 2 of 2, files: --test-skip-pattern="^(2D|3D|PUZZLE)" test/templates.test.js }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
