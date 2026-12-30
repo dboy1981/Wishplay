@@ -51,7 +51,7 @@
 
 ## 本地构建与测试
 
-需要 Node.js 22.13+、git，以及 Chrome 或 Edge。部分测试会用浏览器打开样本游戏，全程不联网。
+需要 Node.js 22.13+、git，以及 Chrome 或 Edge。部分测试会用浏览器打开样本游戏，全程不联网。在 Mac 上先运行一次 `npx playwright-core install webkit`，才会测 Safari 内核那几项，没装就跳过。
 
 ```sh
 npm ci --ignore-scripts

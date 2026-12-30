@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { getMimeType } from 'hono/utils/mime';
 import { inspectPage } from './inspect.js';
+import { inspectWebkit, launchWebkit, webkitHeaders } from './webkit.js';
 
 // 没能检查，既不是通过，也不是游戏有问题
 export class NotChecked extends Error {}
@@ -16,7 +17,8 @@ export class NotChecked extends Error {}
 const frameLimit = 10_000; // 出画面的时限，毫秒
 
 // 既是游戏的网站，也是浏览器的代理。游戏放在两层随机目录下面，用绝对路径或跑到目录外面的地址都会露馅。
-async function serveGame(files) {
+// headers 是每个文件都带上的响应头
+async function serveGame(files, headers = {}) {
   const root = `/${randomBytes(8).toString('hex')}/`;
   const home = `${root}game/`;
   const used = new Set();
@@ -51,7 +53,7 @@ async function serveGame(files) {
       return refuse(404);
     }
     used.add(name.normalize('NFC'));
-    response.writeHead(200, { 'content-type': getMimeType(name) ?? 'application/octet-stream' });
+    response.writeHead(200, { 'content-type': getMimeType(name) ?? 'application/octet-stream', ...headers });
     pipeline(fs.createReadStream(file), response, () => {}); // 任何一边中断，两边都会关掉
   });
   // https 和 WebSocket 会先请代理接通对方，一律拒绝
@@ -66,6 +68,7 @@ async function serveGame(files) {
   return {
     origin,
     home: origin + home,
+    refused: host => external.add(host),
     seen: () => Object.fromEntries(Object.entries({ used, missing, outside, external }).map(([key, set]) => [key, [...set].sort()])),
     close() {
       server.close();
@@ -99,11 +102,11 @@ function watchStalls() {
 export const longStall = 2; // 停住这么多秒，就可能误了事
 
 // page 用来打开游戏，只能通过代理联网。judge 是另一个空白页面，用来看截图
-async function openPages(browser, proxy, screen) {
+async function openPages(browser, { origin, refused }, screen, safari) {
   const judge = await browser.newPage();
-  const context = await browser.newContext({ ...screen, proxy: { server: proxy }, acceptDownloads: false });
+  const context = await browser.newContext({ ...screen, proxy: { server: origin }, acceptDownloads: false });
   const page = await context.newPage();
-  return { browser, judge, context, page, ...await inspectPage(context, page) };
+  return { browser, judge, context, page, ...await (safari ? inspectWebkit(context, page, refused) : inspectPage(context, page)) };
 }
 
 export const offline = '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1'; // 浏览器自己也不联网
@@ -241,13 +244,25 @@ function whereIn(stack, home) {
   }
 }
 
+// 用 Safari 内核打开。它偶尔也会启动后没有反应，换个新的再试一次
+async function openSafari(open) {
+  for (let left = 1; ; left -= 1) {
+    const browser = await launchWebkit();
+    const opened = await atMost(15_000, open(browser)).catch(() => null);
+    if (opened) return opened;
+    browser.close().catch(() => {});
+    if (!left) throw new NotChecked('Safari 内核启动后没有反应，再试一次');
+  }
+}
+
 // 准备好断网的浏览器，交给 play 去玩，玩完全部关掉。play 里先用 open 打开游戏，拿到画面的位置和等了多久，10 秒没出画面时位置是 null。
-// 除了 play 的结果，还带回报错、请求、这个程序最久停住了几秒，和到了时限是不是还没看清有没有画面（unclear）。screen 是 Playwright 的屏幕设置
-export async function withGame(files, entry, screen, play) {
-  const site = await serveGame(files);
+// 除了 play 的结果，还带回报错、请求、这个程序最久停住了几秒，和到了时限是不是还没看清有没有画面（unclear）。screen 是 Playwright 的屏幕设置。
+// safari 为 true 时改用 Safari 的内核，play 里只有 evaluate、look、run 和 touch 能用
+export async function withGame(files, entry, screen, play, { safari = false } = {}) {
+  const site = await serveGame(files, safari ? webkitHeaders : {});
   const stalls = watchStalls();
   try {
-    const { browser, ...pages } = await openBrowser(browser => openPages(browser, site.origin, screen));
+    const { browser, ...pages } = await (safari ? openSafari : openBrowser)(browser => openPages(browser, site, screen, safari));
     try {
       const { context, page } = pages;
       const errors = new Set();

@@ -86,6 +86,8 @@ npm start -- playtest ../my-game
 
 它照游戏目录里的 `tests/playtest.json`，用键盘和触屏各玩一段，留下截图、报错和游戏状态。改了玩法，步骤也要跟着改。想照另一份步骤玩，例如从头玩到尾的，就加上 `--steps 步骤.json`。步骤里还能运行一段代码，例如载入一个会自己玩的脚本，让它从头玩到尾。写法见 [playtest.schema.json](packages/formats/playtest.schema.json)。
 
+在 Mac 上加 `--safari`，就改用 Safari 的内核 WebKit 玩，能看出断句这类 iPhone 上才有的问题。它要另外下载，约 80 MB，没装时命令会告诉你怎么装。点按、拖动和双指缩放在这里是模拟的，不能代替真的手机。Windows 和 Linux 上它没有沙箱，所以不能用。发布前检查始终用 Chrome 或 Edge。
+
 想从空白开始，并让创意跟着游戏走，就写 `--template blank --idea "你的创意"`。创意写在 `design.md` 里，会跟着游戏一起公开。
 
 | 模板 | 样本游戏 | 引擎 |
@@ -153,7 +155,7 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 
 - `project_create`：在新目录里建一个游戏，从空白或者某个模板开始，创意的原话写进 `design.md`。目录里已经有东西时不会动它。
 - `preview`：给出一个链接，在这台电脑的浏览器里打开就能玩，改了代码页面会自己刷新。
-- `playtest`：在断网、开着沙箱的浏览器里，照步骤用键盘、鼠标（含滚轮 `wheel`）或触屏（含双指缩放 `pinch`）玩一遍，带回截图、报错和游戏状态；支持步骤级 `burst` 连拍看清动作和特效、`checkLayout` 布局自检、`checkFps` 帧率与卡顿统计、`collectPerf` WebGL DrawCall/三角面采集以及 `contactSheet` 多图拼图。
+- `playtest`：在断网、开着沙箱的浏览器里，照步骤用键盘、鼠标（含滚轮 `wheel`）或触屏（含双指缩放 `pinch`）玩一遍，带回截图、报错和游戏状态；支持步骤级 `burst` 连拍看清动作和特效、`checkLayout` 布局自检、`checkFps` 帧率与卡顿统计、`collectPerf` WebGL DrawCall/三角面采集`contactSheet` 多图拼图，以及在 Mac 上用 Safari 内核玩的 `safari`。
 - `sound_make`：基于 jsfxr 离线生成可复现的 16-bit WAV 音效，有 `credits.json` 时自动登记来源。
 - `sprite_inspect`：给精灵图/图块表按格子放大标号，返回编号索引图与非空图块列表；传 `animations` 时顺带逐帧测量脚底、高度、左右偏移和半透明像素，并生成带共同脚底参考线的连续帧预览图（不改原图，仅作提示）。
 - `sprite_make`：用调色板和像素字符矩阵离线生成单帧或多帧 RGBA PNG 精灵表，并可选自动登记来源。

@@ -51,7 +51,7 @@ Changes reach `main` through pull requests that a maintainer approves. Maintaine
 
 ## Local setup, build and test
 
-You need Node.js 22.13+, git, and Chrome or Edge. Some tests open sample games in the browser, always offline.
+You need Node.js 22.13+, git, and Chrome or Edge. Some tests open sample games in the browser, always offline. On a Mac, run `npx playwright-core install webkit` once to include the tests for Safari's engine; without it they are skipped.
 
 ```sh
 npm ci --ignore-scripts

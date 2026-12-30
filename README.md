@@ -88,6 +88,8 @@ npm start -- playtest ../my-game
 
 It follows `tests/playtest.json` in the game folder, once with a keyboard and once by touch, and saves screenshots, errors and the game's state. When you change how the game plays, change the steps too. To follow another file, for example one that plays the whole game, add `--steps steps.json`. A step can also run code, for example to load a script that plays the game from start to finish. [playtest.schema.json](packages/formats/playtest.schema.json) explains how to write them.
 
+On a Mac, add `--safari` to play in WebKit, Safari's engine. It shows problems that only appear on an iPhone, such as odd line breaks. It is a separate download of about 80 MB; if it is missing, the command tells you how to install it. Taps, drags and pinches are simulated there, so it does not replace trying the game on a real phone. It is not available on Windows or Linux, where WebKit has no sandbox. Release checks always use Chrome or Edge.
+
 To start from nothing and keep your idea with the game, use `--template blank --idea "your idea"`. The idea goes into `design.md`, which is published with the game.
 
 | Template | Sample game | Engine |
@@ -155,7 +157,7 @@ There are eleven tools so far:
 
 - `project_create` creates a game in a new folder, blank or from a template, and keeps the user's own words in `design.md`. It never touches a folder that already has files in it.
 - `preview` returns a link that opens the game in a browser on this computer. The page reloads by itself when the code changes.
-- `playtest` plays the game by written steps with keys, a mouse (including scroll `wheel`) or touch (including two-finger `pinch` zoom), in a sandboxed browser with no network access. It returns screenshots, errors and the game's state, and supports step-level `burst` sequence capture for inspecting animations and effects, `checkLayout` UI overlap/clipping checks, `checkFps` frame-rate/stutter telemetry, `collectPerf` WebGL draw-call/triangle metrics, and `contactSheet` combined screenshot grids.
+- `playtest` plays the game by written steps with keys, a mouse (including scroll `wheel`) or touch (including two-finger `pinch` zoom), in a sandboxed browser with no network access. It returns screenshots, errors and the game's state, and supports step-level `burst` sequence capture for inspecting animations and effects, `checkLayout` UI overlap/clipping checks, `checkFps` frame-rate/stutter telemetry, `collectPerf` WebGL draw-call/triangle metrics, `contactSheet` combined screenshot grids, and `safari` to play in Safari's engine on a Mac.
 - `sound_make` generates deterministic 16-bit WAV sound effects offline using jsfxr presets and parameters, updating `credits.json` when present.
 - `sprite_inspect` renders an enlarged, numbered index image for a sprite sheet or tileset and reports non-empty tile IDs; when given `animations`, it also measures per-frame foot baseline, height, horizontal offset, semi-transparent pixels and blank frames and outputs a side-by-side strip preview with a shared baseline (read-only hints, never modifies the source image).
 - `sprite_make` generates single-frame or multi-frame RGBA PNG sprite sheets offline from a palette and character grid, optionally updating `credits.json`.

@@ -18,6 +18,7 @@ wishplay playtest <游戏目录> [--json] 照 tests/playtest.json 里的步骤�
     [--out 截图目录]                 默认放在临时目录
     [--steps 步骤.json]              照另一个步骤文件玩，例如从头玩到尾的，写法一样
     [--layout] [--sheet] [--fps] [--perf] [--no-text] 顺带检查布局越界重叠 / 拼图 / 帧率统计 / WebGL 性能 / 无字可读性截图
+    [--safari]                       改用 Safari 的内核玩，看 iPhone 上才有的问题。只在 Mac 上能用，没装会说怎么装
 wishplay sound <游戏目录> <相对路径.wav> 生成可复现的 16-bit WAV 音效，有 credits.json 自动登记
     [--preset pickup|laser|explosion|powerup|hit|jump|blip|click|synth] [--seed 1]
 wishplay sprite make <游戏目录> <相对路径.png> 按 JSON 规格绘制像素精灵图，有 credits.json 自动登记
@@ -81,12 +82,12 @@ const commands = {
     const { url } = await previewGame(dir, { port: portNumber(port) });
     console.log(`在这台电脑的浏览器里打开：\n${url}\n改了代码，页面会自己刷新。按 Ctrl+C 停止。`);
   },
-  async playtest({ out, json, steps, layout, sheet, fps, perf, 'no-text': noText }, dir) {
+  async playtest({ out, json, steps, layout, sheet, fps, perf, safari, 'no-text': noText }, dir) {
     if (!dir) throw Error(usage);
     const { describePlaytest, playtest } = await import('../packages/projects/playtest.js');
     // 进度写到标准错误，标准输出里还是只有结果
     const tell = line => console.error(line.replace(/\p{C}+/gu, ' '));
-    const report = await playtest(dir, { out, planFile: steps, checkLayout: Boolean(layout), checkFps: Boolean(fps), collectPerf: Boolean(perf), contactSheet: Boolean(sheet), noText: Boolean(noText), tell });
+    const report = await playtest(dir, { out, planFile: steps, checkLayout: Boolean(layout), checkFps: Boolean(fps), collectPerf: Boolean(perf), contactSheet: Boolean(sheet), noText: Boolean(noText), safari: Boolean(safari), tell });
     console.log(json ? JSON.stringify(report, null, 2) : describePlaytest(report));
     if (!report.ok) process.exitCode = 1;
   },
@@ -285,6 +286,7 @@ try {
       since: { type: 'string' },
       steps: { type: 'string' },
       layout: { type: 'boolean' },
+      safari: { type: 'boolean' },
       sheet: { type: 'boolean' },
       fps: { type: 'boolean' },
       perf: { type: 'boolean' },

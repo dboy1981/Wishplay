@@ -23,10 +23,11 @@ const screens = {
   'phone-small': { label: '小屏手机', device: 'Pixel 7', viewport: { width: 320, height: 568 }, turned: { width: 568, height: 320 } }
 };
 
-async function browserScreen({ viewport, device }) {
+async function browserScreen({ viewport, device }, safari) {
   if (!device) return { viewport };
   const { devices } = await import('playwright-core');
-  return { ...devices[device], viewport, deviceScaleFactor: 2 }; // 一个点画成 2×2 个像素，忘了换算的游戏在这里就会露馅
+  const { defaultBrowserType, ...phone } = devices[safari ? device.replace('Pixel 7', 'iPhone 15') : device];
+  return { ...phone, viewport, deviceScaleFactor: 2 }; // 一个点画成 2×2 个像素，忘了换算的游戏在这里就会露馅
 }
 
 // 游戏告诉外面进行到哪一步，约定见模板里的 AGENTS.md
@@ -35,14 +36,15 @@ const firstLine = error => error.message.split('\n')[0];
 const stuck = '页面卡住了，没有反应';
 
 // 玩家的手：按着的键，和按在屏幕上的手指（电脑上是鼠标）。松开还是接着按，由下一步决定
-async function createHands({ context, page, evaluate, look, run }, { viewport, turned }) {
+async function createHands({ context, page, evaluate, look, run, touch: touchPage }, { viewport, turned }) {
   const isPhone = Boolean(turned);
   const keys = new Set();
   let drag = null; // 正在拖的那根手指：从哪里按下的，现在在哪里
   let lastPress = 0;
 
-  const devtools = await context.newCDPSession(page);
-  const touch = (type, touchPoints) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints });
+  // Safari 内核有自己的一套手指，见 ../checks/webkit.js
+  const devtools = touchPage ? null : await context.newCDPSession(page);
+  const touch = touchPage ?? ((type, touchPoints) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints }));
   const finger = type => (id, [x, y]) => touch(type, [{ id, x, y }]);
   const pointer = isPhone
     ? { down: finger('touchStart'), move: finger('touchMove'), up: finger('touchEnd') }
@@ -439,18 +441,22 @@ function summarizeFps(deltas) {
 
 // 在隔离环境里记录 requestAnimationFrame 的帧间隔（沉淀自演练脚本 fps.mjs）。
 // 游戏改写全局对象也影响不到，截图和量布局时会暂停计时，避免把截图编码耗时算成游戏卡顿
-async function createFpsMeter(context, page) {
-  const devtools = await context.newCDPSession(page);
-  const { frameTree } = await devtools.send('Page.getFrameTree');
-  const { executionContextId: contextId } = await devtools.send('Page.createIsolatedWorld', {
-    frameId: frameTree.frame.id,
-    worldName: 'wishplay-fps'
-  });
-  const call = async expression => {
-    const { result, exceptionDetails } = await devtools.send('Runtime.evaluate', { expression, contextId, returnByValue: true });
-    if (exceptionDetails) return null;
-    return result?.value ?? null;
-  };
+async function createFpsMeter(context, page, safari) {
+  let devtools = null;
+  let call = expression => page.evaluate(expression); // Safari 内核没有隔离环境
+  if (!safari) {
+    devtools = await context.newCDPSession(page);
+    const { frameTree } = await devtools.send('Page.getFrameTree');
+    const { executionContextId: contextId } = await devtools.send('Page.createIsolatedWorld', {
+      frameId: frameTree.frame.id,
+      worldName: 'wishplay-fps'
+    });
+    call = async expression => {
+      const { result, exceptionDetails } = await devtools.send('Runtime.evaluate', { expression, contextId, returnByValue: true });
+      if (exceptionDetails) return null;
+      return result?.value ?? null;
+    };
+  }
   await call(`(() => {
     const meter = { deltas: [], paused: false, last: 0, id: 0 };
     function tick(now) {
@@ -477,7 +483,7 @@ async function createFpsMeter(context, page) {
         delete globalThis.__wishplayFps;
         return m.deltas;
       })()`)).catch(() => null);
-      await devtools.detach().catch(() => {});
+      await devtools?.detach().catch(() => {});
       return summarizeFps(deltas);
     }
   };
@@ -528,8 +534,8 @@ function createNoTextInitScript(always) {
 }
 
 // 玩一段。clock.left() 是还能玩多少毫秒，对方不等了，clock.stopped 就会有结果
-async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false, checkFps = false, collectPerf = false, noText = false, tell = () => {} } = {}) {
-  const options = await browserScreen(screens[screen]);
+async function playRun({ files, entry }, { name, screen = 'computer', steps }, clock, shoot, { checkLayout = false, checkFps = false, collectPerf = false, noText = false, safari = false, tell = () => {} } = {}) {
+  const options = await browserScreen(screens[screen], safari);
   const wantPerf = collectPerf || steps.some(step => step.perf);
   const wantNoText = Boolean(noText) || steps.some(step => step.noText);
   const playOnce = () => withGame(files, entry, options, async game => {
@@ -557,7 +563,7 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
     const layoutIssues = [];
     const perfSnapshots = [];
     let noTextShots = 0;
-    const fpsMeter = checkFps && !problem ? await createFpsMeter(context, page).catch(() => null) : null;
+    const fpsMeter = checkFps && !problem ? await createFpsMeter(context, page, safari).catch(() => null) : null;
     const waitFrames = (frames, limitMs) => atMost(limitMs, look(count => new Promise(resolve => {
       let left = count;
       const step = () => {
@@ -701,7 +707,7 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
       : 0;
     const noTextInfo = noTextShots > 0 ? { mode: noText ? 'run' : 'step', shots: noTextShots, canvasTextHidden } : null;
     return { opened: Boolean(stage), done, problem, printed, earlier, returned, state: answer?.state ?? null, shots, layoutIssues, fps, perf, perfSnapshots, noTextInfo };
-  });
+  }, { safari });
   let played = await playOnce();
   let { stalled } = played;
   // 一打开就没有反应，或者一直截不下画面，可能是浏览器自己卡住了；这个程序停住过，没做到的也不能怪游戏。换个新的浏览器再玩一遍
@@ -718,6 +724,7 @@ async function playRun({ files, entry }, { name, screen = 'computer', steps }, c
   return {
     name,
     screen,
+    ...(safari && { safari }),
     steps: steps.length,
     done,
     ok: !problems.length,
@@ -754,8 +761,8 @@ function readPlan(files, planFile = defaultPlan) {
 
 // 写了 steps 就照着玩，没写就照步骤文件 planFile 玩，默认是游戏目录里的 tests/playtest.json。
 // 截图存到 out，不写就放进新的临时目录。seconds 是一共最多玩多久，signal 用来中途停下。
-// 长的要玩好几分钟，tell 会一路收到玩到哪里了
-export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, checkFps = false, collectPerf = false, contactSheet = false, noText = false, signal, tell = () => {} } = {}) {
+// safari 是改用 Safari 的内核玩，只在 Mac 上能用，要另外装。长的要玩好几分钟，tell 会一路收到玩到哪里了
+export async function playtest(directory, { screen, steps, planFile, out, seconds = 600, checkLayout = false, checkFps = false, collectPerf = false, contactSheet = false, noText = false, safari = false, signal, tell = () => {} } = {}) {
   const { dir, ...game } = findGame(directory);
   const runs = steps ? [{ name: '试玩', screen, steps }] : readPlan(game.files, planFile);
   const shotsDir = out ? path.resolve(out) : fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-playtest-'));
@@ -783,7 +790,7 @@ export async function playtest(directory, { screen, steps, planFile, out, second
   const results = [];
   for (const [i, run] of runs.entries()) {
     tell(`正在玩第 ${i + 1} 段，一共 ${runs.length} 段：${run.name}（${screens[run.screen ?? 'computer'].label}）`);
-    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout, checkFps, collectPerf, noText: Boolean(noText), tell })
+    results.push(clock.left() > 0 ? await playRun(game, run, clock, shoot, { checkLayout, checkFps, collectPerf, noText: Boolean(noText), safari: Boolean(safari), tell })
       : { name: run.name, screen: run.screen ?? 'computer', steps: run.steps.length, done: 0, ok: false, problems: [`没有玩到：${clock.over}`], layout: [], external: [], returned: [], console: [], state: null, shots: [] });
   }
   const allShots = results.flatMap(({ shots }) => shots);
@@ -808,8 +815,8 @@ function formatPerf(perf) {
 export function describePlaytest({ ok, shotsDir, sheet, runs }) {
   const shots = runs.flatMap(({ shots }) => shots);
   return [
-    ...runs.flatMap(({ name, screen, steps, done, ok, problems, stalled, layout = [], fps, perf, perfSnapshots = [], noText, external, returned, console, state }) => [
-      `${ok ? '✓' : '✗'} ${name}（${screens[screen].label}）：${!steps ? '没有写步骤，只打开看了一眼' : done === steps ? `${steps} 步都做完了` : `做完 ${done} 步，一共 ${steps} 步`}`,
+    ...runs.flatMap(({ name, screen, safari, steps, done, ok, problems, stalled, layout = [], fps, perf, perfSnapshots = [], noText, external, returned, console, state }) => [
+      `${ok ? '✓' : '✗'} ${name}（${screens[screen].label}${safari ? '，Safari 内核' : ''}）：${!steps ? '没有写步骤，只打开看了一眼' : done === steps ? `${steps} 步都做完了` : `做完 ${done} 步，一共 ${steps} 步`}`,
       ...problems.map(problem => `    ${problem}`),
       ...stalled ? [`    这台电脑中途停住了 ${stalled} 秒，可能不是游戏的问题`] : [],
       ...layout.map(issue => `    布局提醒 ${issue}`),

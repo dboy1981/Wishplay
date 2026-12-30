@@ -73,6 +73,7 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 - 做过对照试玩与核心机制反证，确认不是挂机或乱按也能赢，且核心机制确实影响胜负或成绩。
 - 偏画面交互的游戏用 `playtest` 的 `noText: true` 看过无字截图，不看文字也能辨认主角、目标、危险与反馈；文字冒险等不适用的类型如实说明。
 - 手机竖着、横着，以及 `phone-small`（320 像素宽）都看过截图，文字和按钮不重叠、不出界。
+- 适合手机玩、又在 Mac 上做的，用 `playtest` 的 `safari: true` 再玩一遍触屏那段，看 iPhone 上的断句和排版。没有装 Safari 内核时，把安装命令告诉用户，由用户决定；没试就如实说。
 - 做过一轮画面和手感打磨：关键操作有明确的视觉和声音反馈，主次清楚，连拍能看清特效且帧率平稳。
 - `game.json`、`README.md`、`design.md` 和页面上的名字、数字、操作说明都和游戏一致。
 - `publish_check` 全部通过。传 `cover` 可以先看看发布时会用的封面，不好看就改开局那一屏。
@@ -101,7 +102,7 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 | 工具 | 命令 |
 | --- | --- |
 | `project_create` | `npm start -- new <新目录> --template blank --title "名字" --idea "用户的原话"` |
-| `playtest` | `npm start -- playtest <游戏目录> --layout --sheet --fps --perf --no-text` |
+| `playtest` | `npm start -- playtest <游戏目录> --layout --sheet --fps --perf --no-text --safari` |
 | `preview` | `npm start -- preview <游戏目录>` |
 | `sound_make` | `npm start -- sound <游戏目录> assets/sounds/jump.wav --preset jump` |
 | `model_inspect` | `npm start -- model inspect <游戏目录> assets/models/hero.glb` |

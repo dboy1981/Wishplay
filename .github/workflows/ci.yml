@@ -132,6 +132,9 @@ jobs:
           node-version: '22.13.0'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      # Playtests can also use Safari's engine, which only runs in a sandbox on macOS.
+      - if: ${{ matrix.part.name == 'platform' }}
+        run: npx --no-install playwright-core install webkit
       - run: node --test --test-timeout=300000 ${{ matrix.part.files }}
         shell: bash
 

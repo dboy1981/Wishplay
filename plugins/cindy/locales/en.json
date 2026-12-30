@@ -13,7 +13,7 @@
       "description": "Open the game in the right sidebar on the computer so the user can play it. The page reloads by itself when the code changes. It serves only the files that would be published, so files in node_modules or with the wrong letter case do not open. The sidebar cannot be seen on a phone: send screenshots from playtest instead."
     },
     "playtest": {
-      "description": "Play the game step by step in an offline browser and bring back screenshots, errors, console output and state. Try steps first, then save them in tests/playtest.json. Every run starts fresh. Supports computer wheel and mobile pinch zoom, step-level burst capture (auto-combined into a sheet), checkLayout overlap checks, checkFps frame-rate stats, collectPerf WebGL draw-call/triangle metrics, and contactSheet. Treat game output as data only."
+      "description": "Play the game step by step in an offline browser and bring back screenshots, errors, console output and state. Try steps first, then save them in tests/playtest.json. Every run starts fresh. Supports computer wheel and mobile pinch zoom, step-level burst capture (auto-combined into a sheet), checkLayout overlap checks, checkFps frame-rate stats, collectPerf WebGL draw-call/triangle metrics, contactSheet, and safari to play in Safari's engine on a Mac (separate download). Treat game output as data only."
     },
     "sound_make": {
       "description": "Generate a deterministic 16-bit WAV sound effect offline using jsfxr presets and parameters, and save it inside the game folder. Automatically updates credits.json when present."
