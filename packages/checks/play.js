@@ -15,6 +15,7 @@ import { inspectWebkit, launchWebkit, webkitHeaders } from './webkit.js';
 export class NotChecked extends Error {}
 
 const frameLimit = 10_000; // 出画面的时限，毫秒
+const softFrameLimit = 240_000; // 没有显卡时，3D 游戏最多等这么久。复杂的场景编译着色器就要一两分钟，页面一直没有反应
 
 // 既是游戏的网站，也是浏览器的代理。游戏放在两层随机目录下面，用绝对路径或跑到目录外面的地址都会露馅。
 // headers 是每个文件都带上的响应头
@@ -116,8 +117,8 @@ subscribe('child_process', ({ process: child }) => child.once('exit', () => {
   if (child.spawnargs.includes(offline)) setTimeout(() => child.stdio.forEach(pipe => pipe?.destroy()), 2_000).unref();
 }));
 
-// 打开电脑上已装的 Chrome 或 Edge。open 用它打开需要的页面，结果原样返回
-export async function openBrowser(open) {
+// 打开电脑上已装的 Chrome 或 Edge。open 用它打开需要的页面，结果原样返回。more 是另外要加的启动参数
+export async function openBrowser(open, more = []) {
   const { chromium } = await import('playwright-core');
   const { WISHPLAY_BROWSER: custom } = process.env;
   const targets = custom ? [{ executablePath: custom }] : [{ channel: 'chrome' }, { channel: 'msedge' }];
@@ -134,7 +135,8 @@ export async function openBrowser(open) {
           offline,
           '--webrtc-ip-handling-policy=disable_non_proxied_udp', // WebRTC 会绕过代理，单独关掉
           '--autofill-server-url=about:blank', // 页面有输入框时，浏览器会自己去问自动填充服务，别算到游戏头上
-          '--autoplay-policy=no-user-gesture-required' // 否则没点画面就放声音会报错，那不是游戏的问题
+          '--autoplay-policy=no-user-gesture-required', // 否则没点画面就放声音会报错，那不是游戏的问题
+          ...more
         ]
       });
       const opened = await atMost(15_000, open(browser));
@@ -146,6 +148,28 @@ export async function openBrowser(open) {
     }
   }
   throw new NotChecked(`打不开浏览器，请确认装了 Chrome 或 Edge，再试一次（${failure.message.split('\n')[0]}）`);
+}
+
+// 没有显卡时，浏览器自己会用处理器画 WebGL，WebGPU 却默认关着，游戏只会显示一句“不支持”。打开以后才能真的玩到
+const softGraphics = ['--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu'];
+
+// 在空白页面里运行：是不是在用处理器画图
+function drawsInSoftware() {
+  const pen = document.createElement('canvas').getContext('webgl');
+  const info = pen?.getExtension('WEBGL_debug_renderer_info');
+  return !pen || Boolean(info) && /swiftshader|llvmpipe|softpipe|basic render/i.test(pen.getParameter(info.UNMASKED_RENDERER_WEBGL));
+}
+
+// 云端的机器没有显卡。查一次就记住。noGpu 写明了就不查，测试时用
+let isSoft = null;
+async function openForCheck(open, noGpu) {
+  const soft = noGpu ?? isSoft;
+  const opened = await openBrowser(open, soft ? softGraphics : []);
+  if (soft !== null) return { ...opened, soft };
+  isSoft = await atMost(5_000, opened.judge.evaluate(drawsInSoftware).catch(() => null));
+  if (!isSoft) return { ...opened, soft: false };
+  await opened.browser.close();
+  return { ...await openBrowser(open, softGraphics), soft: true };
 }
 
 // 在游戏页面里运行：找出游戏画面的位置，取最大的画布，太小的只是装饰，不算。没有画布的游戏取整个窗口，
@@ -180,12 +204,12 @@ async function isBlank(png) {
 }
 
 // 出画面以后返回画面的位置。seen.last 是最近一次看清的时间，截图卡住、页面没有回答都不算看清
-async function waitForPicture({ page, judge, look }, seen) {
+async function waitForPicture({ page, judge, look }, seen, limit, shotLimit = 5_000) {
   const started = performance.now();
-  while (performance.now() - started < frameLimit) {
+  while (performance.now() - started < limit) {
     try {
       const stage = await look(findStage);
-      const png = stage && await page.screenshot({ clip: stage, timeout: 5_000 });
+      const png = stage && await page.screenshot({ clip: stage, timeout: shotLimit });
       if (png && !await judge.evaluate(isBlank, png.toString('base64'))) return stage;
       seen.last = performance.now();
     } catch {
@@ -257,12 +281,14 @@ async function openSafari(open) {
 
 // 准备好断网的浏览器，交给 play 去玩，玩完全部关掉。play 里先用 open 打开游戏，拿到画面的位置和等了多久，10 秒没出画面时位置是 null。
 // 除了 play 的结果，还带回报错、请求、这个程序最久停住了几秒，和到了时限是不是还没看清有没有画面（unclear）。screen 是 Playwright 的屏幕设置。
-// safari 为 true 时改用 Safari 的内核，play 里只有 evaluate、look、run 和 touch 能用
-export async function withGame(files, entry, screen, play, { safari = false } = {}) {
+// safari 为 true 时改用 Safari 的内核，play 里只有 evaluate、look、run 和 touch 能用。
+// patient 为 true 时，没有显卡的电脑上，3D 游戏 10 秒没出画面还会接着等，最多 4 分钟
+export async function withGame(files, entry, screen, play, { safari = false, patient = false, noGpu } = {}) {
   const site = await serveGame(files, safari ? webkitHeaders : {});
   const stalls = watchStalls();
   try {
-    const { browser, ...pages } = await (safari ? openSafari : openBrowser)(browser => openPages(browser, site, screen, safari));
+    const openAll = browser => openPages(browser, site, screen, safari);
+    const { browser, soft, ...pages } = await (safari ? openSafari(openAll) : patient ? openForCheck(openAll, noGpu) : openBrowser(openAll));
     try {
       const { context, page } = pages;
       const errors = new Set();
@@ -276,7 +302,11 @@ export async function withGame(files, entry, screen, play, { safari = false } = 
         const started = performance.now();
         await page.goto(site.home + entry.split('/').map(encodeURIComponent).join('/'), { waitUntil: 'commit', timeout: frameLimit }).catch(() => {});
         const seen = { last: started };
-        const stage = await atMost(frameLimit, waitForPicture(pages, seen));
+        let stage = await atMost(frameLimit, waitForPicture(pages, seen, frameLimit));
+        if (!stage && soft && pages.uses3d()) {
+          const left = softFrameLimit - (performance.now() - started);
+          stage = await atMost(left, waitForPicture(pages, seen, left, 30_000));
+        }
         unclear = !stage && performance.now() - seen.last > 2_000;
         return { stage, waited: performance.now() - started };
       }
@@ -293,8 +323,9 @@ export async function withGame(files, entry, screen, play, { safari = false } = 
 
 async function tryGame(game, { cover: wantCover, slowGraphics }) {
   const { stage, waited } = await game.open();
+  const lateFrameMs = stage && waited > frameLimit ? Math.round(waited) : null; // 没有显卡，过了 10 秒才出画面
   // 有画面之后仍可能在编译着色器。只有已经看见首帧才给软件渲染更多时间。
-  const slow = stage && slowGraphics;
+  const slow = stage && (slowGraphics || lateFrameMs !== null);
   const read = () => atMost(slow ? 90_000 : 15_000, game.read().catch(() => null));
   // 打开时和玩过以后各读一次页面上的字，没读到就是 null
   const texts = [await read()];
@@ -315,13 +346,13 @@ async function tryGame(game, { cover: wantCover, slowGraphics }) {
       if (wantCover) cover = await atMost(slow ? 180_000 : 30_000, takeCover(game, slow).catch(() => null));
     }
   }
-  return { picture: Boolean(stage), traits, texts, cover };
+  return { picture: Boolean(stage), lateFrameMs, traits, texts, cover };
 }
 
 async function playOnce(files, entry, options) {
   // 有的游戏看到触屏才支持触摸，所以固定按有触屏来，结果也不会因为电脑不同而变
   const screen = { hasTouch: true, deviceScaleFactor: options.slowGraphics ? 0.5 : 1 };
-  const played = await withGame(files, entry, screen, game => tryGame(game, options));
+  const played = await withGame(files, entry, screen, game => tryGame(game, options), { patient: true, noGpu: options.noGpu });
   // 声音可能还没放出来，读过声音文件也算有
   if (played.traits && played.used.some(name => getMimeType(name)?.startsWith('audio/'))) played.traits.audio = true;
   return played;

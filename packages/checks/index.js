@@ -75,7 +75,8 @@ const play = context => context.play ??= playGame(context.files, context.game.en
 const portable = async context => wrongPaths(await play(context));
 
 async function firstFrame(context) {
-  const { picture } = await play(context);
+  const { picture, lateFrameMs } = await play(context);
+  if (lateFrameMs) throw new NotChecked(`这台电脑没有显卡，等了 ${Math.round(lateFrameMs / 1_000)} 秒才出画面，看不出有显卡时能不能在 10 秒内出来`);
   return picture ? [] : ['10 秒内没有出画面，或者画面一直只有一种颜色'];
 }
 

@@ -2,7 +2,7 @@
 // 后者只相信“核对通过了”这一件事，改动范围、格式和提交人都自己重新查，不下载游戏，也不运行 PR 里的代码。
 import { describeReport } from '../checks/index.js';
 import { entryProblems } from '../formats/index.js';
-import { buildEntry, findCommit, formatEntry } from './entry.js';
+import { buildEntry, findCommit, formatEntry, missedFrame } from './entry.js';
 import { encodePath } from './github.js';
 
 const checkWorkflow = '.github/workflows/check.yml';
@@ -73,7 +73,7 @@ async function findBlocked(github, registry, base, repoId) {
   return matched;
 }
 
-async function checkEntry(github, registry, base, { filename, text }, login, log) {
+async function checkEntry(github, registry, base, { filename, text }, login, log, options) {
   const claimed = parse(text);
   const problems = claimed ? entryProblems(claimed, filename) : ['不是正确的 JSON'];
   if (problems.length) return problems;
@@ -85,9 +85,11 @@ async function checkEntry(github, registry, base, { filename, text }, login, log
   const blocked = await findBlocked(github, registry, base, claimed.repo.repositoryId);
   if (blocked) return [blocked];
 
-  const { entry, report, problems: found } = await buildEntry(claimed, github);
+  // 作者登记的条目核对通过就会自动合并，所以每一项都要查到。平台收录的由维护者合并，可以留一项给维护者看
+  const { entry, report, problems: found } = await buildEntry(claimed, github, { ...options, allowLateFrame: claimed.status === 'indexed' });
   log(describeReport(report));
   if (!entry) return found;
+  if (missedFrame(report)) log(`“10 秒内出画面”没有检查。提交的人在自己电脑上测到 ${claimed.measured.firstFrameMs / 1_000} 秒，请维护者合并前确认。`);
   // 防止提交的 repositoryId 伪造，用从 GitHub 重新查到的编号再核一次
   const realBlocked = entry.repo.repositoryId !== claimed.repo.repositoryId
     ? await findBlocked(github, registry, base, entry.repo.repositoryId) : null;
@@ -107,8 +109,8 @@ async function checkEntry(github, registry, base, { filename, text }, login, log
   return problems;
 }
 
-// 核对 PR 里的每个条目，全部通过才返回 true
-export async function checkPull({ pull_request: pull, repository }, github, log) {
+// 核对 PR 里的每个条目，全部通过才返回 true。options 交给试玩程序
+export async function checkPull({ pull_request: pull, repository }, github, log, options) {
   const registry = repository.full_name;
   const { files } = await readChanges(github, registry, pull.base.ref, pull.head.sha);
   if (files.length >= 300) {
@@ -126,7 +128,7 @@ export async function checkPull({ pull_request: pull, repository }, github, log)
       continue;
     }
     const file = await readFile(github, registry, filename, pull.head.sha);
-    const problems = file ? await checkEntry(github, registry, pull.base.ref, { filename, text: file.text }, pull.user.login, log).catch(error => [error.message]) : ['不是普通文件'];
+    const problems = file ? await checkEntry(github, registry, pull.base.ref, { filename, text: file.text }, pull.user.login, log, options).catch(error => [error.message]) : ['不是普通文件'];
     if (problems.length) passed = false;
     log(problems.length ? ['没有通过：', ...problems.map(problem => `- ${problem}`)].join('\n') : '核对通过。');
   }

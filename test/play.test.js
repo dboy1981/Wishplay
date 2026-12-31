@@ -82,6 +82,67 @@ describe('要运行游戏的检查', { concurrency: 3 }, () => {
     assert.match(commands.problems.join(), /PowerShell/);
   });
 
+  // 12 秒以后才画出第一帧
+  const lateGame = (t, kind) => {
+    const dir = copyGame(t);
+    fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><canvas width="640" height="360"></canvas><script>
+      const pen = document.querySelector('canvas').getContext('${kind}');
+      setTimeout(() => {
+        if (pen.fillRect) return pen.fillRect(0, 0, 320, 360);
+        pen.enable(pen.SCISSOR_TEST);
+        pen.scissor(0, 0, 320, 360);
+        pen.clearColor(1, 0.8, 0.3, 1);
+        pen.clear(pen.COLOR_BUFFER_BIT);
+      }, 12_000);
+    </script>`);
+    return dir;
+  };
+
+  test('没有显卡：3D 游戏超过 10 秒才出画面，标成没有检查，别的照样查完', async t => {
+    const { report, measured } = await checkPackage(lateGame(t, 'webgl'), undefined, { noGpu: true });
+    assert.equal(report.ok, false);
+    const [late, ...others] = report.results.toSorted((a, b) => (b.id === 'first-frame') - (a.id === 'first-frame'));
+    assert.equal(late.status, 'skipped');
+    assert.match(late.problems[0], /^这台电脑没有显卡，等了 1\d 秒才出画面/);
+    assert.deepEqual(others.map(({ status }) => status), Array(8).fill('passed'));
+    assert.equal(measured.render, 'webgl');
+  });
+
+  test('10 秒的时限没有放宽：有显卡的 3D 游戏、没有显卡的 2D 游戏，超过了都不通过', async t => {
+    const reports = await Promise.all([['webgl', false], ['2d', true]].map(([kind, noGpu]) => checkPackage(lateGame(t, kind), undefined, { noGpu })));
+    for (const { report } of reports) assert.equal(report.results.find(({ id }) => id === 'first-frame').status, 'failed');
+  });
+
+  test('没有显卡也能真的运行 WebGPU 游戏，不会只看到一句不支持', async t => {
+    const dir = copyGame(t);
+    fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><canvas width="640" height="360"></canvas><script type="module">
+      const adapter = await navigator.gpu?.requestAdapter();
+      if (!adapter) document.body.textContent = 'WebGPU is required';
+      const device = await adapter.requestDevice();
+      const pen = document.querySelector('canvas').getContext('webgpu');
+      const format = navigator.gpu.getPreferredCanvasFormat();
+      pen.configure({ device, format });
+      const module = device.createShaderModule({ code: \`
+        @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+          return vec4f(array(vec2f(-1, -1), vec2f(1, -1), vec2f(0, 1))[i], 0, 1);
+        }
+        @fragment fn fs() -> @location(0) vec4f { return vec4f(1, 0.8, 0.3, 1); }\` });
+      const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format }] } });
+      (function draw() {
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginRenderPass({ colorAttachments: [{ view: pen.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }] });
+        pass.setPipeline(pipeline);
+        pass.draw(3);
+        pass.end();
+        device.queue.submit([encoder.finish()]);
+        requestAnimationFrame(draw);
+      })();
+    </script>`);
+    const { report, measured } = await checkPackage(dir, undefined, { noGpu: true });
+    assert.equal(report.ok, true, JSON.stringify(report.results));
+    assert.equal(measured.render, 'webgpu');
+  });
+
   test('中途卡死', async t => {
     const { runtime, commands, ...rest } = await checked(gameWith(t, "canvas.addEventListener('pointerdown', () => { for (;;); });"));
     assert.equal(runtime.status, 'failed');

@@ -191,9 +191,9 @@ test('解压时拦下越界路径、符号链接、重名和谎报大小的包',
 });
 
 describe('核对登记库的 PR', { concurrency: 3 }, () => {
-  const check = async (event, github) => {
+  const check = async (event, github, options) => {
     const lines = [];
-    const passed = await checkPull(event, github, line => lines.push(line));
+    const passed = await checkPull(event, github, line => lines.push(line), options);
     return { passed, text: lines.join('\n') };
   };
 
@@ -211,6 +211,31 @@ describe('核对登记库的 PR', { concurrency: 3 }, () => {
     assert.match(bad.text, /- measured\.unpackedBytes：写的是 \d+，查到的是 \d+/);
     assert.match(bad.text, /- 提交人 mallory 不在这个版本的 game\.json 的 publishers 里/);
     assert.match(bad.text, /按这次查到的，应该是：\n\{\n {2}"schema": 1/);
+  });
+
+  test('没有显卡、10 秒后才出画面：平台收录的能通过，但写明没有检查；作者登记的会自动合并，不通过', async t => {
+    const files = { ...lampFiles, 'index.html': Buffer.from(`<!doctype html><canvas width="640" height="360"></canvas><script>
+      const pen = document.querySelector('canvas').getContext('webgl');
+      setTimeout(() => {
+        pen.enable(pen.SCISSOR_TEST);
+        pen.scissor(0, 0, 320, 360);
+        pen.clearColor(1, 0.8, 0.3, 1);
+        pen.clear(pen.COLOR_BUFFER_BIT);
+      }, 12_000);
+    </script>`) };
+    const context = setup(t, { files });
+    const claim = status => formatEntry(lampEntry(context, entry => {
+      entry.status = status;
+      Object.assign(entry.measured, { render: 'webgl', input: [], unpackedBytes: sizeOf(files), firstFrameMs: 9_000 });
+      if (status === 'indexed') entry.authored = { title: { zh: '点灯' }, summary: { zh: '点一下画面' }, tags: [], confirmedByAuthor: false };
+    }));
+    const indexed = await check(submit(context, { [lampFile]: claim('indexed') }, { branch: 'indexed' }), context.github, { noGpu: true });
+    assert.equal(indexed.passed, true, indexed.text);
+    assert.match(indexed.text, /- 10 秒内出画面（没有检查）/);
+    assert.match(indexed.text, /“10 秒内出画面”没有检查。提交的人在自己电脑上测到 9 秒，请维护者合并前确认/);
+    const listed = await check(submit(context, { [lampFile]: claim('listed') }, { branch: 'listed' }), context.github, { noGpu: true });
+    assert.equal(listed.passed, false);
+    assert.match(listed.text, /没有通过：\n- 10 秒内出画面：这台电脑没有显卡/);
   });
 
   test('排版、日期、位置不对，或者不是普通文件，都不通过', async t => {

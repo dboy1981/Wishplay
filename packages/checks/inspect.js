@@ -41,6 +41,12 @@ function takeNotes(key) {
     if (this.buffer?.length > 1) notes.audio = true; // 引擎会放一段只有一个采样点的空声音来解锁，不算
     return start.apply(this, when);
   };
+  const { getContext } = HTMLCanvasElement.prototype;
+  HTMLCanvasElement.prototype.getContext = function (kind) {
+    const pen = getContext.apply(this, arguments);
+    if (pen && /webgl|webgpu/.test(kind)) window[`${key}.3d`]?.('');
+    return pen;
+  };
   const seen = new Set();
   for (const name of ['fillText', 'strokeText']) {
     const draw = CanvasRenderingContext2D.prototype[name];
@@ -92,7 +98,11 @@ export async function inspectPage(context, page) {
   devtools.on('WebAudio.audioNodeCreated', ({ node }) => { synthesized ||= synthesizers.test(node.nodeType); });
   devtools.on('Media.playersCreated', () => { synthesized = true; });
   devtools.on('Page.javascriptDialogOpening', ({ message }) => { if (popups.length < 100) popups.push(message); });
-  await Promise.all(['WebAudio', 'Media', 'Page'].map(domain => devtools.send(`${domain}.enable`)));
+  // 游戏一用 3D 就通知过来。3D 画面准备好以前页面可能一直没有反应，到时候再问就晚了
+  let has3d = false;
+  devtools.on('Runtime.bindingCalled', ({ name }) => { has3d ||= name === `${notesKey}.3d`; });
+  await Promise.all(['WebAudio', 'Media', 'Page', 'Runtime'].map(domain => devtools.send(`${domain}.enable`)));
+  await devtools.send('Runtime.addBinding', { name: `${notesKey}.3d` });
 
   async function ask(method, options) {
     const { result, exceptionDetails: failure } = await devtools.send(`Runtime.${method}`, { awaitPromise: true, ...options });
@@ -172,5 +182,5 @@ export async function inspectPage(context, page) {
     return [...popups, ...(await Promise.all([words(devtools), ...inner])).flat()];
   }
 
-  return { evaluate, look, measure, read, run };
+  return { evaluate, look, measure, read, run, uses3d: () => has3d };
 }

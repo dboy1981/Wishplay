@@ -60,7 +60,7 @@ export async function takeCovers(entries, dir, github, log) {
   fs.mkdirSync(dir, { recursive: true });
   for (const entry of entries) {
     if (fs.existsSync(coverFile(dir, entry))) continue;
-    const { cover, problems } = await buildEntry(entry, github, { cover: true }).catch(error => ({ problems: [error.message] }));
+    const { cover, problems } = await buildEntry(entry, github, { cover: true, allowLateFrame: true }).catch(error => ({ problems: [error.message] }));
     if (cover) fs.writeFileSync(coverFile(dir, entry), cover);
     log(cover ? `${entry.id}：截好封面了` : `${entry.id}：没有截到封面。${problems.join('；')}`);
   }

@@ -140,7 +140,11 @@ const family = license => license?.replace(/-(only|or-later)$/, '');
 const introduce = ({ title, summary, tags = [], devices, assetsLicense }, confirmedByAuthor) =>
   ({ title, summary, tags, ...devices && { devices }, ...assetsLicense && { assetsLicense }, confirmedByAuthor });
 
-// 不能登记时 entry 是 null，原因在 problems 里。options 写 { cover: true }，会顺便截一张封面
+// 没有显卡的电脑等了 10 秒以上才出画面，这一项就没法检查
+export const missedFrame = report => report.results.some(({ id, status }) => id === 'first-frame' && status === 'skipped');
+
+// 不能登记时 entry 是 null，原因在 problems 里。options 写 { cover: true }，会顺便截一张封面。
+// 写 { allowLateFrame: true }，没有显卡、查不了“10 秒内出画面”时也接着往下做，由调用的地方说明这一项没有检查
 export async function buildEntry(draft, github, options) {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wishplay-'));
   try {
@@ -204,7 +208,8 @@ async function build(draft, github, workDir, options) {
   const { report, game, used, measured, cover } = await checkPackage(path.join(root, folder), fixed, screen);
 
   // 有没声明的外部请求也能登记，只是不能在网页上直接玩
-  const problems = listProblems(report.results.filter(({ id }) => id !== 'network'));
+  const problems = listProblems(report.results.filter(({ id, status }) => id !== 'network'
+    && !(options?.allowLateFrame && id === 'first-frame' && status === 'skipped')));
   const licenseFile = await github.get(`/repos/${repo.full_name}/license?ref=${release.commit}`);
   let detected = licenseFile?.license?.spdx_id;
   // 早期标签有时只在 package.json 声明许可证，后来才补全文。只接受同一仓库两处完全相同的 SPDX 编号。
