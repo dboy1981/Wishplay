@@ -150,8 +150,12 @@ export async function openBrowser(open, more = []) {
   throw new NotChecked(`打不开浏览器，请确认装了 Chrome 或 Edge，再试一次（${failure.message.split('\n')[0]}）`);
 }
 
-// 没有显卡时，浏览器自己会用处理器画 WebGL，WebGPU 却默认关着，游戏只会显示一句“不支持”。打开以后才能真的玩到
-const softGraphics = ['--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu'];
+// 没有显卡时，浏览器自己会用处理器画 WebGL，WebGPU 却默认关着，游戏只会显示一句“不支持”。
+// 只在需要软件 WebGPU 时才加这些参数，平时不改浏览器默认渲染器（Windows 用系统自带的软件 D3D11 比 SwiftShader 稳且快）。
+// Linux 无头 Chrome 下 Dawn WebGPU 需要经 Vulkan SwiftShader 共享给合成器，否则画面会一直空白。
+const softGraphics = process.platform === 'linux'
+  ? ['--enable-features=Vulkan', '--use-angle=vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu', '--enable-unsafe-swiftshader']
+  : ['--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'];
 
 // 在空白页面里运行：是不是在用处理器画图
 function drawsInSoftware() {
@@ -160,16 +164,16 @@ function drawsInSoftware() {
   return !pen || Boolean(info) && /swiftshader|llvmpipe|softpipe|basic render/i.test(pen.getParameter(info.UNMASKED_RENDERER_WEBGL));
 }
 
-// 云端的机器没有显卡。查一次就记住。noGpu 写明了就不查，测试时用
+// 云端的机器没有显卡。查一次就记住，不再反复关掉重开浏览器。noGpu 写明了就不查，测试时用
 let isSoft = null;
-async function openForCheck(open, noGpu) {
-  const soft = noGpu ?? isSoft;
-  const opened = await openBrowser(open, soft ? softGraphics : []);
-  if (soft !== null) return { ...opened, soft };
-  isSoft = await atMost(5_000, opened.judge.evaluate(drawsInSoftware).catch(() => null));
-  if (!isSoft) return { ...opened, soft: false };
-  await opened.browser.close();
-  return { ...await openBrowser(open, softGraphics), soft: true };
+async function openForCheck(open, noGpu, webgpu = false) {
+  const opened = await openBrowser(open, webgpu || noGpu === true ? softGraphics : []);
+  let soft = noGpu ?? isSoft;
+  if (soft === null) {
+    soft = await atMost(5_000, opened.judge.evaluate(drawsInSoftware).catch(() => null)) ?? false;
+    isSoft = soft;
+  }
+  return { ...opened, soft };
 }
 
 // 在游戏页面里运行：找出游戏画面的位置，取最大的画布，太小的只是装饰，不算。没有画布的游戏取整个窗口，
@@ -283,12 +287,12 @@ async function openSafari(open) {
 // 除了 play 的结果，还带回报错、请求、这个程序最久停住了几秒，和到了时限是不是还没看清有没有画面（unclear）。screen 是 Playwright 的屏幕设置。
 // safari 为 true 时改用 Safari 的内核，play 里只有 evaluate、look、run 和 touch 能用。
 // patient 为 true 时，没有显卡的电脑上，3D 游戏 10 秒没出画面还会接着等，最多 4 分钟
-export async function withGame(files, entry, screen, play, { safari = false, patient = false, noGpu } = {}) {
+export async function withGame(files, entry, screen, play, { safari = false, patient = false, noGpu, webgpu = false } = {}) {
   const site = await serveGame(files, safari ? webkitHeaders : {});
   const stalls = watchStalls();
   try {
     const openAll = browser => openPages(browser, site, screen, safari);
-    const { browser, soft, ...pages } = await (safari ? openSafari(openAll) : patient ? openForCheck(openAll, noGpu) : openBrowser(openAll));
+    const { browser, soft, ...pages } = await (safari ? openSafari(openAll) : patient ? openForCheck(openAll, noGpu, webgpu) : openBrowser(openAll));
     try {
       const { context, page } = pages;
       const errors = new Set();
@@ -311,7 +315,7 @@ export async function withGame(files, entry, screen, play, { safari = false, pat
         return { stage, waited: performance.now() - started };
       }
       const played = await play({ ...pages, open, errors });
-      return { ...played, unclear, errors: [...errors], stalled: stalls.longest(), ...site.seen() };
+      return { ...played, soft: Boolean(soft), missedWebGpu: Boolean(pages.missedWebGpu?.()), unclear, errors: [...errors], stalled: stalls.longest(), ...site.seen() };
     } finally {
       await browser.close();
     }
@@ -349,10 +353,14 @@ async function tryGame(game, { cover: wantCover, slowGraphics }) {
   return { picture: Boolean(stage), lateFrameMs, traits, texts, cover };
 }
 
-async function playOnce(files, entry, options) {
+async function playOnce(files, entry, options, webgpu = false) {
   // 有的游戏看到触屏才支持触摸，所以固定按有触屏来，结果也不会因为电脑不同而变
   const screen = { hasTouch: true, deviceScaleFactor: options.slowGraphics ? 0.5 : 1 };
-  const played = await withGame(files, entry, screen, game => tryGame(game, options), { patient: true, noGpu: options.noGpu });
+  const played = await withGame(files, entry, screen, game => tryGame(game, options), { patient: true, noGpu: options.noGpu, webgpu });
+  // 没有显卡时，浏览器默认不给 WebGPU 适配器。游戏真的要用了且没正常回退到 WebGL，才带软件 WebGPU 参数重跑一次
+  const needsSoftWebGpu = !webgpu && options.noGpu !== true && played.soft && played.missedWebGpu
+    && (!played.picture || played.errors.length > 0 || (played.traits?.render !== 'webgpu' && played.traits?.render !== 'webgl'));
+  if (needsSoftWebGpu) return playOnce(files, entry, options, true);
   // 声音可能还没放出来，读过声音文件也算有
   if (played.traits && played.used.some(name => getMimeType(name)?.startsWith('audio/'))) played.traits.audio = true;
   return played;

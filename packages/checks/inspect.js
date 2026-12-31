@@ -45,8 +45,18 @@ function takeNotes(key) {
   HTMLCanvasElement.prototype.getContext = function (kind) {
     const pen = getContext.apply(this, arguments);
     if (pen && /webgl|webgpu/.test(kind)) window[`${key}.3d`]?.('');
+    if (!pen && kind === 'webgpu') window[`${key}.webgpu`]?.('');
     return pen;
   };
+  if (navigator.gpu?.requestAdapter) {
+    const { requestAdapter } = navigator.gpu;
+    navigator.gpu.requestAdapter = function () {
+      return Promise.resolve(requestAdapter.apply(this, arguments)).then(adapter => {
+        if (!adapter) window[`${key}.webgpu`]?.('');
+        return adapter;
+      });
+    };
+  }
   const seen = new Set();
   for (const name of ['fillText', 'strokeText']) {
     const draw = CanvasRenderingContext2D.prototype[name];
@@ -100,9 +110,13 @@ export async function inspectPage(context, page) {
   devtools.on('Page.javascriptDialogOpening', ({ message }) => { if (popups.length < 100) popups.push(message); });
   // 游戏一用 3D 就通知过来。3D 画面准备好以前页面可能一直没有反应，到时候再问就晚了
   let has3d = false;
-  devtools.on('Runtime.bindingCalled', ({ name }) => { has3d ||= name === `${notesKey}.3d`; });
+  let missedWebGpu = false;
+  devtools.on('Runtime.bindingCalled', ({ name }) => {
+    has3d ||= name === `${notesKey}.3d`;
+    missedWebGpu ||= name === `${notesKey}.webgpu`;
+  });
   await Promise.all(['WebAudio', 'Media', 'Page', 'Runtime'].map(domain => devtools.send(`${domain}.enable`)));
-  await devtools.send('Runtime.addBinding', { name: `${notesKey}.3d` });
+  await Promise.all(['3d', 'webgpu'].map(suffix => devtools.send('Runtime.addBinding', { name: `${notesKey}.${suffix}` })));
 
   async function ask(method, options) {
     const { result, exceptionDetails: failure } = await devtools.send(`Runtime.${method}`, { awaitPromise: true, ...options });
@@ -182,5 +196,5 @@ export async function inspectPage(context, page) {
     return [...popups, ...(await Promise.all([words(devtools), ...inner])).flat()];
   }
 
-  return { evaluate, look, measure, read, run, uses3d: () => has3d };
+  return { evaluate, look, measure, read, run, uses3d: () => has3d, missedWebGpu: () => missedWebGpu };
 }
