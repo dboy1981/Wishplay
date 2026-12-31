@@ -64,6 +64,16 @@ const CHECK_LABELS = { passed: '通过', failed: '没通过', skipped: '没检�
 export function mountConsole(bridge) {
   if (bridge.host === 'cindy') document.body.classList.add('host-cindy');
 
+  // Cindy 主视图的 WebView 沙箱直接拒绝 target="_blank"（setWindowOpenHandler 返回 deny），
+  // 只有普通同帧导航（will-navigate）才会被宿主拦截、确认并用系统浏览器打开，且页面留在原地；
+  // 普通浏览器壳保留 target="_blank" 在新标签页打开。
+  function externalLink(href, label, className = '') {
+    const props = { href, rel: 'noopener noreferrer' };
+    if (bridge.host !== 'cindy') props.target = '_blank';
+    if (className) props.className = className;
+    return el('a', props, label);
+  }
+
   const state = {
     tab: 'projects',
     projectFilter: 'all',
@@ -442,12 +452,7 @@ export function mountConsole(bridge) {
       footer.append(btnDetail);
 
       if (item.online && item.webUrl) {
-        footer.append(el('a', {
-          href: item.webUrl,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-          className: 'link-pill'
-        }, '直玩'));
+        footer.append(externalLink(item.webUrl, '直玩', 'link-pill'));
       }
       if (item.myProjectIds?.length) {
         const jump = el('button', { type: 'button', className: 'small ghost' }, '本地版');
@@ -603,8 +608,8 @@ export function mountConsole(bridge) {
         jumpLib.addEventListener('click', () => selectLibrary(project.online.id));
         const linkRow = el('div', { className: 'row my-sm' },
           jumpLib,
-          project.online.webUrl && el('a', { href: project.online.webUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill accent' }, '线上网页版'),
-          el('a', { href: project.online.pageUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill' }, '展示站')
+          project.online.webUrl && externalLink(project.online.webUrl, '线上网页版', 'link-pill accent'),
+          externalLink(project.online.pageUrl, '展示站', 'link-pill')
         );
         relBlock.append(
           el('p', {}, `条目 ${project.online.id}${project.online.tag ? ` (${project.online.tag})` : ''} · 复查于 ${formatTime(project.online.checkedAt)}`),
@@ -895,9 +900,9 @@ export function mountConsole(bridge) {
     });
 
     const links = el('div', { className: 'drawer-actions' },
-      item.online && item.webUrl && el('a', { href: item.webUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill accent' }, '打开网页直玩'),
-      el('a', { href: item.pageUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill' }, '展示站详情'),
-      el('a', { href: item.repoUrl, target: '_blank', rel: 'noopener noreferrer', className: 'link-pill' }, 'GitHub 仓库')
+      item.online && item.webUrl && externalLink(item.webUrl, '打开网页直玩', 'link-pill accent'),
+      externalLink(item.pageUrl, '展示站详情', 'link-pill'),
+      externalLink(item.repoUrl, 'GitHub 仓库', 'link-pill')
     );
 
     const relatedIds = [...new Set([...(item.myProjectIds ?? []), ...(item.forkedProjectIds ?? [])])];
@@ -1038,7 +1043,7 @@ export function mountConsole(bridge) {
   function renderUpstreams() {
     $('tools').replaceChildren(...state.upstreams.map(({ name, use, repo, license, version }) => el('li', {},
       el('div', {},
-        el('a', { href: `https://github.com/${repo}`, target: '_blank', rel: 'noopener noreferrer' }, name),
+        externalLink(`https://github.com/${repo}`, name),
         el('small', {}, use)
       ),
       el('small', { className: 'text-right' }, version, el('br'), license)

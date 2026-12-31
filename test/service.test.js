@@ -397,3 +397,70 @@ test('新建游戏：先写创意，不用选模板；交给智能体的指令�
   assert.equal(made.dir, path.join(home, 'games', '便利店'));
   assert.deepEqual(errors, []);
 });
+
+test('外链行为：浏览器壳保留 _blank，Cindy 主视图改用同帧链接触发宿主外链确认', { timeout: 60_000 }, async t => {
+  const { url, link, headers } = await start(t);
+  const added = await (await fetch(`${url}/api/projects/add`, { method: 'POST', headers, body: JSON.stringify({ dir: goodGame, scan: false }) })).json();
+  await fetch(`${url}/api/projects/bind-repo`, { method: 'POST', headers, body: JSON.stringify({ id: added.projects[0].id, repo: 'lamp/demo-online' }) });
+  const bootstrap = await (await fetch(`${url}/api/console/bootstrap`, { headers })).json();
+
+  const { browser, context } = await openBrowser(async b => ({ browser: b, context: await b.newContext() }));
+  t.after(() => browser.close().catch(() => {}));
+
+  const collectLinks = async page => {
+    await page.click('#projects-container .game-card button:has-text("详情")');
+    await page.waitForSelector('#drawer a.link-pill');
+    const projectTargets = await page.$$eval('#drawer a[href^="https://"]', nodes => nodes.map(a => [a.textContent.trim(), a.getAttribute('target')]));
+    await page.click('#tab-library');
+    await page.waitForSelector('#library-container a.link-pill');
+    const cardTargets = await page.$$eval('#library-container a[href^="https://"]', nodes => nodes.map(a => [a.textContent.trim(), a.getAttribute('target')]));
+    await page.click('#library-container .game-card button:has-text("查看 / 改版")');
+    await page.waitForSelector('#drawer a.link-pill');
+    const libraryTargets = await page.$$eval('#drawer a[href^="https://"]', nodes => nodes.map(a => [a.textContent.trim(), a.getAttribute('target')]));
+    const upstreamTargets = await page.$$eval('#tools a[href^="https://"]', nodes => nodes.map(a => a.getAttribute('target')));
+    return { projectTargets, cardTargets, libraryTargets, upstreamTargets };
+  };
+
+  // 浏览器壳：所有外链保持 target="_blank"
+  const browserPage = await context.newPage();
+  await browserPage.goto(link, { waitUntil: 'networkidle' });
+  const browserLinks = await collectLinks(browserPage);
+  assert.deepEqual(browserLinks.cardTargets, [['直玩', '_blank']]);
+  assert.deepEqual(browserLinks.projectTargets, [['线上网页版', '_blank'], ['展示站', '_blank']]);
+  assert.deepEqual(browserLinks.libraryTargets, [['打开网页直玩', '_blank'], ['展示站详情', '_blank'], ['GitHub 仓库', '_blank']]);
+  assert.ok(browserLinks.upstreamTargets.length > 0 && browserLinks.upstreamTargets.every(target => target === '_blank'));
+
+  // Cindy 主视图：所有外链不设 target，点「直玩」走同帧导航（由 Cindy 的 will-navigate 拦截并交给系统浏览器）
+  const cindyPage = await context.newPage();
+  const navigated = [];
+  let openedPopup = false;
+  cindyPage.on('popup', () => { openedPopup = true; });
+  await cindyPage.route('**/*', route => {
+    const reqUrl = route.request().url();
+    if (reqUrl === `${url}/bridge-http.js`) return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
+    if (reqUrl.startsWith(url)) return route.continue();
+    navigated.push([route.request().isNavigationRequest(), reqUrl]);
+    return route.abort();
+  });
+  await cindyPage.addInitScript(data => {
+    window.__WISHPLAY_BRIDGE__ = {
+      host: 'cindy',
+      capabilities: { pickDirectory: true, openInAgent: true, openExternalUrl: true },
+      previewElsewhereLabel: '放到右侧栏',
+      getBootstrap: async () => data,
+      listProjects: async () => ({ projects: data.projects }),
+      getMediaBlobUrl: async () => null,
+      getCoverBlobUrl: async () => null
+    };
+  }, bootstrap);
+  await cindyPage.goto(url, { waitUntil: 'networkidle' });
+  const cindyLinks = await collectLinks(cindyPage);
+  assert.deepEqual(cindyLinks.cardTargets, [['直玩', null]]);
+  assert.deepEqual(cindyLinks.projectTargets, [['线上网页版', null], ['展示站', null]]);
+  assert.deepEqual(cindyLinks.libraryTargets, [['打开网页直玩', null], ['展示站详情', null], ['GitHub 仓库', null]]);
+  assert.ok(cindyLinks.upstreamTargets.length > 0 && cindyLinks.upstreamTargets.every(target => target === null));
+
+  await cindyPage.click('#library-container a.link-pill:has-text("直玩")').catch(() => {});
+  assert.equal(openedPopup, false);
+  assert.deepEqual(navigated, [[true, 'https://lamp.github.io/demo-online/']]);
+});
