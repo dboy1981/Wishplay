@@ -152,9 +152,9 @@ export async function openBrowser(open, more = []) {
 
 // 没有显卡时，浏览器自己会用处理器画 WebGL，WebGPU 却默认关着，游戏只会显示一句“不支持”。
 // 只在需要软件 WebGPU 时才加这些参数，平时不改浏览器默认渲染器（Windows 用系统自带的软件 D3D11 比 SwiftShader 稳且快）。
-// Linux 无头 Chrome 下 Dawn WebGPU 需要经 Vulkan SwiftShader 共享给合成器，否则画面会一直空白。
+// Linux 无头 Chrome 下 Dawn WebGPU 需要经 Vulkan SwiftShader，ANGLE 继续走 SwiftShader，不禁用 Vulkan surface。
 const softGraphics = process.platform === 'linux'
-  ? ['--ignore-gpu-blocklist', '--enable-features=Vulkan', '--use-gl=angle', '--use-angle=vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu', '--enable-unsafe-swiftshader']
+  ? ['--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu', '--enable-unsafe-swiftshader']
   : ['--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-webgpu', '--enable-unsafe-swiftshader'];
 
 // 在空白页面里运行：是不是在用处理器画图
