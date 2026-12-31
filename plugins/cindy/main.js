@@ -1,7 +1,7 @@
 // 把智能体的调用和控制台主视图的请求交给如意的后台（node/worker.cjs），再把结果带回来。这里读不到文件，也不能联网。
 
 const isFullPath = dir => /^([\\/]|[a-z]:[\\/])/i.test(dir);
-const writeTools = new Set(['project_create', 'sound_make', 'sprite_make', 'model_optimize']);
+const writeTools = new Set(['project_create', 'sound_make', 'sprite_make', 'sprite_clean', 'model_optimize']);
 
 async function handle({ tool, args, callId }) {
   const { session_context: task, ...input } = args;

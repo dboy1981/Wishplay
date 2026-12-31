@@ -22,6 +22,7 @@ const toolNames = [
   'sound_make',
   'sprite_inspect',
   'sprite_make',
+  'sprite_clean',
   'model_inspect',
   'model_optimize',
   'publish_check',
@@ -122,6 +123,11 @@ test('Cindy 插件：五个工具都能用，文字和画面都交回去', { tim
   assert.equal(painted.ok, true, painted.message);
   assert.equal(painted.images.length, 1);
 
+  const cleanedSprite = await call('sprite_clean', { dir: 'game', file: 'assets/dot.png', out: 'assets/dot.clean.png', keyColor: 'none', padding: 1 }, { workdir });
+  assert.equal(cleanedSprite.ok, true, cleanedSprite.message);
+  assert.match(cleanedSprite.result.text, /已清理精灵图：assets\/dot\.png/);
+  assert.equal(cleanedSprite.images.length, 1);
+
   fs.mkdirSync(path.join(workdir, 'game', 'assets', 'models'), { recursive: true });
   fs.copyFileSync(path.join(root, 'templates/3d/assets/models/character.glb'), path.join(workdir, 'game/assets/models/character.glb'));
   const optModel = await call('model_optimize', { dir: 'game', file: 'assets/models/character.glb', out: 'assets/models/character.opt.glb', compress: true }, { workdir });
@@ -138,6 +144,7 @@ test('Cindy 插件：五个工具都能用，文字和画面都交回去', { tim
     ['publish_check', { dir: 'game' }, { workdir, workdir_is_local: false }, /文件在另一台电脑上/],
     ['project_create', { dir: 'game2', template: '2d', title: '新' }, { workdir, workdir_is_read_only: true }, /不能改文件/],
     ['sound_make', { dir: 'game', file: 'assets/sounds/ro.wav' }, { workdir, workdir_is_read_only: true }, /不能改文件/],
+    ['sprite_clean', { dir: 'game', file: 'assets/dot.png' }, { workdir, workdir_is_read_only: true }, /不能改文件/],
     ['model_optimize', { dir: 'game', file: 'assets/models/character.glb' }, { workdir, workdir_is_read_only: true }, /不能改文件/],
     ['model_inspect', { dir: 'game', file: 'assets/models/character.glb', card: 'assets/cards/ro.png' }, { workdir, workdir_is_read_only: true }, /不能改文件/]
   ]) {

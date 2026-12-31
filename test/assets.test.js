@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { describeModelInspect, describeModelOptimize, inspectModel, optimizeModel } from '../packages/assets/model.js';
 import { makeSound, presetNames } from '../packages/assets/sound.js';
-import { describeSpriteInspect, inspectSprite, makeSprite } from '../packages/assets/sprite.js';
+import { cleanSprite, describeSpriteClean, describeSpriteInspect, inspectSprite, makeSprite } from '../packages/assets/sprite.js';
 import { entryPath } from '../packages/formats/index.js';
 import { describeFork, describeSearch, loadLibrary, prepareFork, searchLibrary } from '../packages/registry/library.js';
 import { change, readJson, root, runNode, tempDir } from './helpers.js';
@@ -194,12 +194,190 @@ test('sprite_inspect 动作帧检查：对齐组无提示、错开 2 像素准�
   const summary = describeSpriteInspect(res);
   assert.match(summary, /动作连续帧预览在 .*仅作提示不算失败/);
   assert.match(summary, /动作 walk_ok[\s\S]*没有发现对齐或半透明异常/);
+  assert.match(summary, /以上仅为像素边界数值测量/);
+  assert.deepEqual(res.spills, []);
+
+  // 跨格边界溢出检测：相邻两格交界处都有不透明像素紧贴时，精确报出接触像素数
+  makeSprite({
+    dir,
+    file: 'assets/spill.png',
+    palette: { '.': 'transparent', R: '#e63946' },
+    frames: [
+      ['....', '..RR', '..RR', '....'],
+      ['....', 'RR..', 'RR..', '....']
+    ],
+    scale: 1
+  });
+  const spillRes = await inspectSprite({ dir, file: 'assets/spill.png', tileWidth: 4, tileHeight: 4, out: path.join(tempDir(t), 'spill.png') });
+  assert.deepEqual(spillRes.spills, [{ between: [0, 1], edge: 'right-left', pixels: 2 }]);
+  assert.match(describeSpriteInspect(spillRes), /跨格边界接触提示：#0↔#1（左右相邻边接触 2 像素）/);
 
   // 帧编号越界时报错
   await assert.rejects(
     inspectSprite({ dir, file: 'assets/char.png', tileWidth: 8, animations: [{ name: 'bad', frames: [99] }] }),
     /动作 bad 里的帧 99 超出范围/
   );
+});
+
+test('sprite_clean：离线纯色抠图去溢色、封闭镂空清理、1× 像素格还原、网格/连通域切帧与脚底统一打包', { timeout: 90_000 }, async t => {
+  const dir = tempDir(t);
+  fs.writeFileSync(path.join(dir, 'credits.json'), '[]\n');
+
+  // 1. 绿幕底 + 人物内部封闭绿洞 + 边缘绿色溢色 + 右下角远离主体的 1px 孤立噪点
+  const greenRaw = makeSprite({
+    dir,
+    file: 'assets/raw-green.png',
+    palette: {
+      G: '#00ff00',
+      E: '#4ca64c',
+      R: '#d9483b',
+      B: '#222831'
+    },
+    frames: [[
+      'GGGGGGGGGGGGGG',
+      'GGBBBBBBBBGGGG',
+      'GGBRRRRRREGGGG',
+      'GGBRGGRRREGGGG',
+      'GGBRGGRRREGGGG',
+      'GGBRRRRRREGGGG',
+      'GGBBBBBBBBGGGG',
+      'GGGGGGGGGGGGGG',
+      'GGGGGGGGGGGGGG',
+      'GGGGGGGGGGGGGG',
+      'GGGGGGGGGGGGRG',
+      'GGGGGGGGGGGGGG'
+    ]],
+    scale: 1
+  });
+  const rawBytes = fs.readFileSync(greenRaw.file);
+
+  const cleaned = await cleanSprite({
+    dir,
+    file: 'assets/raw-green.png',
+    out: 'assets/hero-clean.png',
+    keyColor: 'auto',
+    hardAlpha: true,
+    padding: 1
+  });
+  // 原图逐字节不变
+  assert.deepEqual(fs.readFileSync(greenRaw.file), rawBytes);
+  assert.equal(cleaned.keyed.applied, true);
+  assert.equal(cleaned.keyed.keyColor, '#00ff00');
+  assert.ok(cleaned.keyed.removedPixels > 50);
+  assert.equal(cleaned.keyed.holePixels, 4, '应清透人物内部 2×2 封闭绿洞');
+  assert.ok(cleaned.keyed.despilledPixels >= 4, '应修复边缘绿色溢色');
+  assert.equal(cleaned.keyed.speckPixels, 1, '应清除远离主体的 1px 孤立噪点');
+  assert.equal(cleaned.width, 10, '8px 主体 + 左右各 1px 留白');
+  assert.equal(cleaned.height, 8, '6px 主体 + 上下各 1px 留白');
+  assert.equal(cleaned.creditUpdated, true);
+  const credits = JSON.parse(fs.readFileSync(path.join(dir, 'credits.json'), 'utf8'));
+  assert.ok(credits.some(c => c.files?.includes('assets/hero-clean.png')));
+  assert.match(describeSpriteClean(cleaned), /已抠除背景 #00ff00.*封闭镂空 4 像素/);
+
+  // 2. 4× 放大伪像素画自动识别周期并还原为真实 1×，同时按 3 列网格切帧并统一脚底对齐
+  const frameLow = [
+    'GGGGGGGG',
+    'GGGGGGGG',
+    'GGBBBBGG',
+    'GBRRRRBG',
+    'GBRRRRBG',
+    'GGBBBBGG',
+    'GGGGGGGG',
+    'GGGGGGGG'
+  ];
+  const frameHigh = [
+    'GGBBBBGG',
+    'GBRRRRBG',
+    'GBRRRRBG',
+    'GGBBBBGG',
+    'GGGGGGGG',
+    'GGGGGGGG',
+    'GGGGGGGG',
+    'GGGGGGGG'
+  ];
+  const frameTall = [
+    'GGGGGGGG',
+    'GGBBBBGG',
+    'GBRRRRBG',
+    'GBRRRRBG',
+    'GBRRRRBG',
+    'GGBBBBGG',
+    'GGGGGGGG',
+    'GGGGGGGG'
+  ];
+  makeSprite({
+    dir,
+    file: 'assets/pixel-upscaled.png',
+    palette: { G: '#ff00ff', B: '#1d1e2c', R: '#f4a261' },
+    frames: [frameLow, frameHigh, frameTall],
+    scale: 4
+  });
+  const snapped = await cleanSprite({
+    dir,
+    file: 'assets/pixel-upscaled.png',
+    out: 'assets/pixel-1x.png',
+    pixelGrid: true,
+    cols: 3,
+    rows: 1,
+    align: 'bottom-center',
+    padding: 1
+  });
+  assert.equal(snapped.pixelGrid.applied, true);
+  assert.equal(snapped.pixelGrid.periodX, 4);
+  assert.equal(snapped.pixelGrid.periodY, 4);
+  assert.equal(snapped.frames.length, 3);
+  assert.equal(snapped.frameWidth, 8, '最大主体宽 6 + 左右 1px 留白');
+  assert.equal(snapped.frameHeight, 7, '最大主体高 5 + 上下 1px 留白');
+
+  // 立即用 sprite_inspect 复检打包成品：所有帧脚底对齐且无跨格溢出
+  const verified = await inspectSprite({
+    dir,
+    file: 'assets/pixel-1x.png',
+    tileWidth: snapped.frameWidth,
+    tileHeight: snapped.frameHeight,
+    out: path.join(tempDir(t), 'verified.png'),
+    animations: [{ name: 'walk', frames: [0, 1, 2] }]
+  });
+  assert.deepEqual(verified.spills, []);
+  const bottoms = verified.animations[0].frames.map(f => f.bottom);
+  assert.deepEqual(bottoms, [6, 6, 6], '三帧脚底应完全落在同一基线');
+
+  // 3. 连通域自动切帧（非等距排布）+ CLI sprite clean 验收
+  makeSprite({
+    dir,
+    file: 'assets/scattered.png',
+    palette: { '.': 'transparent', A: '#2a9d8f', B: '#e9c46a' },
+    frames: [[
+      '....................',
+      '.AA......BBB........',
+      '.AA......BBB...AA...',
+      '.........BBB...AA...',
+      '....................'
+    ]],
+    scale: 1
+  });
+  const cliClean = await runNode([
+    'bin/wishplay.js', 'sprite', 'clean', dir, 'assets/scattered.png',
+    '--out', 'assets/scattered-sheet.png',
+    '--slice', 'components',
+    '--align', 'bottom-center',
+    '--padding', '1',
+    '--json'
+  ]);
+  assert.equal(cliClean.status, 0, cliClean.stderr);
+  const cliRes = JSON.parse(cliClean.stdout);
+  assert.equal(cliRes.frames.length, 3);
+  assert.equal(cliRes.keyed.applied, false);
+  assert.equal(cliRes.keyed.reason, 'already-transparent');
+  assert.equal(cliRes.frameWidth, 5);
+  assert.equal(cliRes.frameHeight, 5);
+  assert.deepEqual(cliRes.frames.map(f => f.bottom), [4, 4, 4]);
+
+  // 4. 越界路径与非法参数全部拒绝
+  await assert.rejects(cleanSprite({ dir, file: '../bad.png' }), /路径必须是游戏目录里的相对路径/);
+  await assert.rejects(cleanSprite({ dir, file: 'assets/scattered.png', out: '../escape.png' }), /路径必须是游戏目录里的相对路径/);
+  await assert.rejects(cleanSprite({ dir, file: 'assets/scattered.png', out: 'assets/a.jpg' }), /必须以 \.png 结尾/);
+  await assert.rejects(cleanSprite({ dir, file: 'assets/scattered.png', keyColor: 'rainbow' }), /不支持的 keyColor/);
 });
 
 test('library_search 与 prepareFork：按关键词与设备检索，安全生成锁定提交的 Fork 命令，拦截已下架', async t => {

@@ -1,6 +1,7 @@
 // 2D 像素素材与截图拼图无头工具：
 // - makeSprite：纯 JS（借助 fflate）把像素字符矩阵写为标准 RGBA PNG，零外部依赖
-// - inspectSprite：复用无头浏览器离屏画布，给精灵图/图块表放大标号，替代临时 Python/Pillow 脚本
+// - inspectSprite：复用无头浏览器离屏画布，给精灵图/图块表放大标号、检测跨格溢出与动作帧对齐
+// - cleanSprite：离线清理 AI/外部 2D 精灵图（纯色底抠图去溢色、1× 像素格对齐、切帧与脚底统一打包）
 // - makeContactSheet：把多张试玩截图拼成一张带标题的网格图，减少看图次数
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +9,12 @@ import path from 'node:path';
 import { zlibSync } from 'fflate';
 import { openBrowser } from '../checks/play.js';
 import { assetAuthor, resolveInside, upsertCredit } from './path.js';
+import { cleanSprite as cleanSpriteCore, describeSpriteClean } from './sprite-clean.js';
+
+export { describeSpriteClean };
+export function cleanSprite(options) {
+  return cleanSpriteCore(encodePng, options);
+}
 
 // 标准 PNG CRC32 表
 const crcTable = new Uint32Array(256);
@@ -58,7 +65,7 @@ function parseColor(value) {
   if (typeof value !== 'string') throw Error(`颜色格式不对：${value}`);
   const hex = value.trim().replace(/^#/, '');
   if (/^[0-9a-f]{3,4}$/i.test(hex)) {
-    const [r, g, b, a = 'f'] = hex.split('').map(ch => parseInt(ch + ch, 16));
+    const [r, g, b, a = 255] = hex.split('').map(ch => parseInt(ch + ch, 16));
     return [r, g, b, a];
   }
   if (/^[0-9a-f]{6}$/i.test(hex)) {
@@ -268,6 +275,7 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
 
       const nonEmpty = [];
       const metrics = [];
+      const borders = [];
       const halfW = (tileWidth - 1) / 2;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -275,6 +283,10 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
           const pixels = pctx.getImageData(c * tileWidth, r * tileHeight, tileWidth, tileHeight).data;
           let minX = tileWidth, maxX = -1, minY = tileHeight, maxY = -1;
           let semiTransparent = 0;
+          const topEdge = new Uint8Array(tileWidth);
+          const bottomEdge = new Uint8Array(tileWidth);
+          const leftEdge = new Uint8Array(tileHeight);
+          const rightEdge = new Uint8Array(tileHeight);
           for (let y = 0; y < tileHeight; y++) {
             for (let x = 0; x < tileWidth; x++) {
               const alpha = pixels[(y * tileWidth + x) * 4 + 3];
@@ -284,9 +296,14 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
                 if (y < minY) minY = y;
                 if (y > maxY) maxY = y;
                 if (alpha < 255) semiTransparent += 1;
+                if (y === 0) topEdge[x] = 1;
+                if (y === tileHeight - 1) bottomEdge[x] = 1;
+                if (x === 0) leftEdge[y] = 1;
+                if (x === tileWidth - 1) rightEdge[y] = 1;
               }
             }
           }
+          borders.push({ id, topEdge, bottomEdge, leftEdge, rightEdge });
           const visible = maxX >= 0;
           if (visible) nonEmpty.push(id);
           metrics.push(visible ? {
@@ -317,6 +334,25 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
           ctx.fillText(String(id), x + 2, y + 2);
         }
       }
+      // 跨格边界接触检测：相邻两格交界线上同一坐标均有不透明像素，提示可能存在肢体或特效越界
+      const spills = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cur = borders[r * cols + c];
+          if (c + 1 < cols) {
+            const right = borders[r * cols + c + 1];
+            let touch = 0;
+            for (let y = 0; y < tileHeight; y++) if (cur.rightEdge[y] && right.leftEdge[y]) touch += 1;
+            if (touch > 0) spills.push({ between: [cur.id, right.id], edge: 'right-left', pixels: touch });
+          }
+          if (r + 1 < rows) {
+            const below = borders[(r + 1) * cols + c];
+            let touch = 0;
+            for (let x = 0; x < tileWidth; x++) if (cur.bottomEdge[x] && below.topEdge[x]) touch += 1;
+            if (touch > 0) spills.push({ between: [cur.id, below.id], edge: 'bottom-top', pixels: touch });
+          }
+        }
+      }
       return {
         width: img.naturalWidth,
         height: img.naturalHeight,
@@ -324,6 +360,7 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
         rows,
         total: cols * rows,
         nonEmpty,
+        spills,
         metrics,
         png: canvas.toDataURL('image/png').split(',')[1]
       };
@@ -438,6 +475,7 @@ export async function inspectSprite({ dir, file, tileWidth = 16, tileHeight = ti
     rows: raw.rows,
     total: raw.total,
     nonEmpty: raw.nonEmpty,
+    spills: raw.spills,
     outFile,
     ...(raw.analyzed && { animations: raw.analyzed, previewFile })
   };
@@ -448,6 +486,11 @@ export function describeSpriteInspect(res) {
     `图块表 ${res.file}（${res.width}×${res.height}）：按 ${res.tileWidth}×${res.tileHeight} 切成 ${res.cols}×${res.rows} 共 ${res.total} 格，其中 ${res.nonEmpty.length} 格有画面。`,
     `索引图在 ${res.outFile}`
   ];
+  if (res.spills?.length) {
+    const shown = res.spills.slice(0, 8).map(s => `#${s.between[0]}↔#${s.between[1]}（${s.edge === 'right-left' ? '左右' : '上下'}相邻边接触 ${s.pixels} 像素）`).join('、');
+    const extra = res.spills.length > 8 ? ` 等共 ${res.spills.length} 处` : '';
+    lines.push(`跨格边界接触提示：${shown}${extra}。如为精灵动作表可能存在跨格溢出（无缝平铺地砖可忽略）。`);
+  }
   if (res.animations?.length) {
     lines.push(`动作连续帧预览在 ${res.previewFile}（按格子原位排列，红线为参考脚底，仅作提示不算失败）`);
     for (const anim of res.animations) {
@@ -463,6 +506,7 @@ export function describeSpriteInspect(res) {
         lines.push('    没有发现对齐或半透明异常。');
       }
     }
+    lines.push('说明：以上仅为像素边界数值测量，无法替代看图确认造型结构、色彩与动作顺滑度。');
   }
   return lines.join('\n');
 }

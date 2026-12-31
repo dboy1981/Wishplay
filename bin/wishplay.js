@@ -23,8 +23,11 @@ wishplay sound <游戏目录> <相对路径.wav> 生成可复现的 16-bit WAV �
     [--preset pickup|laser|explosion|powerup|hit|jump|blip|click|synth] [--seed 1]
 wishplay sprite make <游戏目录> <相对路径.png> 按 JSON 规格绘制像素精灵图，有 credits.json 自动登记
     [--spec 规格.json] [--scale 1]   不写 --spec 时从标准输入读取 JSON（含 palette、frames）
-wishplay sprite inspect <游戏目录> <图块相对路径> 给图块表放大标号，输出索引图；加 --anim 顺带做动作帧检查
+wishplay sprite inspect <游戏目录> <图块相对路径> 给图块表放大标号，检查跨格溢出；加 --anim 顺带做动作帧检查
     [--tile 16 或 16x32] [--scale 4] [--start 0] [--anim walk:0,1,2,3;jump:4,5] [--out 输出.png] [--json]
+wishplay sprite clean <游戏目录> <图片相对路径> 离线清理 AI/外部 2D 精灵图：抠纯色底去溢色、1× 像素格对齐、切帧与脚底对齐打包
+    [--out 输出.png] [--key auto|none|green|magenta|#RRGGBB] [--tolerance 42] [--pixel-grid] [--pixel-size 4]
+    [--slice single|grid|components] [--cols 4] [--rows 1] [--tile 32 或 32x48] [--align bottom-center|center|none] [--padding 2] [--json]
 wishplay model inspect <游戏目录> <模型相对路径> 体检 3D GLB/GLTF：查面数/原点/动作并生成多角度拼图
     [--size 320] [--angles front,back,iso,closeup] [--card assets/cards/hero.png] [--no-render] [--out 拼图.png] [--json]
 wishplay model optimize <游戏目录> <模型相对路径> 优化 3D 模型：合并网格、减面、Meshopt 压缩并生成多档 LOD
@@ -97,7 +100,8 @@ const commands = {
     const res = makeSound({ dir, file, ...(preset && { preset }), ...(seed !== undefined && { seed: Number(seed) }) });
     console.log(`已生成 ${res.file}（${res.preset}，seed=${res.seed}，${res.durationMs} ms，${res.bytes} 字节）${res.creditUpdated ? '，已登记到 credits.json' : ''}`);
   },
-  async sprite({ tile, scale, start, anim, spec, out, json }, action, dir, file) {
+  async sprite(opts, action, dir, file) {
+    const { tile, scale, start, anim, spec, out, json } = opts;
     if (!dir || !file) throw Error(usage);
     if (action === 'make') {
       const { makeSprite } = await import('../packages/assets/sprite.js');
@@ -110,6 +114,35 @@ const commands = {
         ...(scale !== undefined && { scale: Number(scale) })
       });
       console.log(json ? JSON.stringify(res, null, 2) : `已绘制 ${res.rel}（${res.width}×${res.height}，${res.frames} 帧，${res.bytes} 字节）${res.creditUpdated ? '，已登记到 credits.json' : ''}`);
+      return;
+    }
+    if (action === 'clean') {
+      const { cleanSprite, describeSpriteClean } = await import('../packages/assets/sprite.js');
+      const [fw, fh] = tile ? tile.split('x').map(Number) : [];
+      const pixelGrid = opts['pixel-size'] !== undefined
+        ? Number(opts['pixel-size'])
+        : Boolean(opts['pixel-grid']);
+      const hardAlpha = opts['hard-alpha'] ? true : opts['soft-alpha'] ? false : undefined;
+      const res = await cleanSprite({
+        dir,
+        file,
+        ...(out && { out }),
+        ...(opts.key !== undefined && { keyColor: opts.key }),
+        ...(opts.tolerance !== undefined && { tolerance: Number(opts.tolerance) }),
+        ...(opts['no-holes'] && { clearHoles: false }),
+        ...(opts['no-despill'] && { despill: false }),
+        ...(hardAlpha !== undefined && { hardAlpha }),
+        pixelGrid,
+        ...(opts.slice && { slice: opts.slice }),
+        ...(opts.cols !== undefined && { cols: Number(opts.cols) }),
+        ...(opts.rows !== undefined && { rows: Number(opts.rows) }),
+        ...(opts.columns !== undefined && { columns: Number(opts.columns) }),
+        ...(opts['drop-empty'] && { dropEmpty: true }),
+        ...(fw !== undefined && { frameWidth: fw, frameHeight: fh || fw }),
+        ...(opts.align && { align: opts.align }),
+        ...(opts.padding !== undefined && { padding: Number(opts.padding) })
+      });
+      console.log(json ? JSON.stringify(res, null, 2) : describeSpriteClean(res));
       return;
     }
     if (action !== 'inspect') throw Error(usage);
@@ -299,6 +332,21 @@ try {
       start: { type: 'string' },
       anim: { type: 'string' },
       spec: { type: 'string' },
+      key: { type: 'string' },
+      tolerance: { type: 'string' },
+      'pixel-grid': { type: 'boolean' },
+      'pixel-size': { type: 'string' },
+      slice: { type: 'string' },
+      cols: { type: 'string' },
+      rows: { type: 'string' },
+      columns: { type: 'string' },
+      'drop-empty': { type: 'boolean' },
+      align: { type: 'string' },
+      padding: { type: 'string' },
+      'hard-alpha': { type: 'boolean' },
+      'soft-alpha': { type: 'boolean' },
+      'no-despill': { type: 'boolean' },
+      'no-holes': { type: 'boolean' },
       size: { type: 'string' },
       angles: { type: 'string' },
       card: { type: 'string' },

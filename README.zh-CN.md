@@ -17,7 +17,7 @@
 
 如意由两部分组成：跑在创作者电脑上的本机工具与服务（通过插件、MCP 或命令行使用），和建在 GitHub 上的开源游戏资源库。游戏由智能体制作，如意提供模板、预览、自动试玩、检查和发布。资源库只保存每个游戏的 GitHub 地址、锁定的版本和自动生成的介绍数据，游戏文件始终留在作者自己的仓库里。
 
-> **目前处于早期开发阶段。** 智能体已经能通过十一个 MCP 工具（以及 Cindy、DeepSeek Harness、Claude Code 和 Codex 插件），从模板新建或从资源库搜索/准备 Fork 游戏，离线生成音效和像素精灵图，一边改一边自动试玩（支持布局自检与多图拼图），通过九项本机检查，再备好发布到 GitHub 要用的一切（同时支持免构建和带构建产物 `--dist` 的项目）。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。如意聚焦智能体工具链与开源游戏资源库，不做独立的重型可视化编辑器。
+> **目前处于早期开发阶段。** 智能体已经能通过十二个 MCP 工具（以及 Cindy、DeepSeek Harness、Claude Code 和 Codex 插件），从模板新建或从资源库搜索/准备 Fork 游戏，离线生成音效和像素精灵图（并离线清理、对齐和打包外部或 AI 生成的 2D 精灵图），一边改一边自动试玩（支持布局自检与多图拼图），通过九项本机检查，再备好发布到 GitHub 要用的一切（同时支持免构建和带构建产物 `--dist` 的项目）。真正公开之前，都要作者自己同意。资源库在 [wishplay-registry](https://github.com/dboy1981/wishplay-registry)，条目由程序生成和核对，收录的游戏可以到[展示站](https://dboy1981.github.io/wishplay-registry/)搜索和试玩。如意聚焦智能体工具链与开源游戏资源库，不做独立的重型可视化编辑器。
 
 ## 从源码运行
 
@@ -40,7 +40,8 @@ npm start
 | `npm start -- playtest ../my-game --layout --sheet --fps --no-text` | 照写好的步骤自动玩一遍，检查布局、合成截图拼图、统计帧率卡顿，并可拍无字截图检查画面可读性 |
 | `npm start -- sound ../my-game assets/sounds/jump.wav --preset jump` | 离线生成可复现的 16-bit WAV 音效并同步写入 `credits.json` |
 | `npm start -- sprite make ../my-game assets/hero.png --spec hero.json` | 按像素矩阵 JSON 绘制精灵图并自动登记 `credits.json` |
-| `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | 给图块表放大标号，支持 `16x32` 与 `--anim` 动作帧检查 |
+| `npm start -- sprite inspect ../my-game assets/town.png --tile 16` | 给图块表放大标号并检查跨格溢出，支持 `16x32` 与 `--anim` 动作帧检查 |
+| `npm start -- sprite clean ../my-game assets/raw-hero.png --cols 4 --pixel-grid` | 离线清理外部/AI 2D 精灵图：纯色底抠图去溢色、1× 像素格对齐、切帧与脚底对齐打包 |
 | `npm start -- check test/fixtures/game-ok` | 检查一个游戏目录，这里用的是自带样本（加 `--cover 封面.webp` 可先看看封面） |
 | `npm start -- prepare ../my-game --repo 作者/仓库 --tag v1.0.0` | 准备发布到 GitHub（带构建步骤的项目可加 `--dist dist`） |
 | `npm start -- entry 作者/仓库` | 下载 GitHub 上已经公开的游戏，检查后生成登记条目（支持 `--branch` 和 `docs/`） |
@@ -151,14 +152,15 @@ npm start -- prepare ../my-game --repo 你的GitHub用户名/my-game --tag v1.0.
 }
 ```
 
-目前有十一个工具：
+目前有十二个工具：
 
 - `project_create`：在新目录里建一个游戏，从空白或者某个模板开始，创意的原话写进 `design.md`。目录里已经有东西时不会动它。
 - `preview`：给出一个链接，在这台电脑的浏览器里打开就能玩，改了代码页面会自己刷新。
 - `playtest`：在断网、开着沙箱的浏览器里，照步骤用键盘、鼠标（含滚轮 `wheel`）或触屏（含双指缩放 `pinch`）玩一遍，带回截图、报错和游戏状态；支持步骤级 `burst` 连拍看清动作和特效、`checkLayout` 布局自检、`checkFps` 帧率与卡顿统计、`collectPerf` WebGL DrawCall/三角面采集`contactSheet` 多图拼图，以及在 Mac 上用 Safari 内核玩的 `safari`。
 - `sound_make`：基于 jsfxr 离线生成可复现的 16-bit WAV 音效，有 `credits.json` 时自动登记来源。
-- `sprite_inspect`：给精灵图/图块表按格子放大标号，返回编号索引图与非空图块列表；传 `animations` 时顺带逐帧测量脚底、高度、左右偏移和半透明像素，并生成带共同脚底参考线的连续帧预览图（不改原图，仅作提示）。
+- `sprite_inspect`：给精灵图/图块表按格子放大标号，返回编号索引图、非空图块列表与跨格边界溢出提示；传 `animations` 时顺带逐帧测量脚底、高度、左右偏移和半透明像素，并生成带共同脚底参考线的连续帧预览图（不改原图，仅作提示）。
 - `sprite_make`：用调色板和像素字符矩阵离线生成单帧或多帧 RGBA PNG 精灵表，并可选自动登记来源。
+- `sprite_clean`：离线清理外部或 AI 生成的 2D 精灵图：自动或按指定色抠除纯色底（含封闭镂空清理与边缘去溢色）、可选把放大的伪像素画对齐还原到真实 1× 像素网格、按单图/网格/连通域切帧并按统一脚底基线或中心锚点打包成标准 RGBA PNG 精灵表（同步登记 `credits.json`）。
 - `model_inspect`：离线体检 GLB/GLTF 3D 模型（统计三角面、图元、材质、贴图尺寸、骨骼、动作、具名节点、脚底原点和外部引用），在断网 Three.js 浏览器里生成多角度与动作帧拼图，并支持一键拍出透明背景 2D 卡面定妆照（自动登记 `credits.json`）。
 - `model_optimize`：离线优化 GLB/GLTF 3D 模型，支持去重清理、静态网格安全合并、超尺寸贴图缩放、减面、Meshopt 压缩与一键产出多档 LOD 文件。
 - `publish_check`：检查一个游戏目录。它在断网、开着沙箱的浏览器里打开游戏，点一下、按几个键，然后报告有没有黑屏、报错、缺失的文件、绝对路径和外部请求，页面有没有让人复制命令去运行，还会找出夹带的密钥。传 `cover` 可先看看发布时会用的封面。

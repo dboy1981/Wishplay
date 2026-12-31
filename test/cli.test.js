@@ -130,6 +130,7 @@ test('智能体通过 MCP 新建游戏、打开预览、自动试玩、检查、
     ['sound_make', false],
     ['sprite_inspect', true],
     ['sprite_make', false],
+    ['sprite_clean', false],
     ['model_inspect', false],
     ['model_optimize', false],
     ['publish_check', true],
@@ -219,4 +220,23 @@ test('智能体通过 MCP 新建游戏、打开预览、自动试玩、检查、
   const optimized3d = await client.callTool({ name: 'model_optimize', arguments: { dir: dir3d, file: 'assets/models/character.glb', lods: [0.5] } });
   assert.equal(optimized3d.isError, undefined);
   assert.match(optimized3d.content[0].text, /LOD1（目标 50%）/);
+
+  // 2D 精灵清理工具通过 MCP 协议正常工作并返回成品 PNG
+  await client.callTool({
+    name: 'sprite_make',
+    arguments: {
+      dir,
+      file: 'assets/raw-slime.png',
+      palette: { G: '#00ff00', B: '#1f2937', A: '#38bdf8' },
+      frames: [['GGGGGG', 'GBBBBG', 'GBAAAB', 'GBBBBG', 'GGGGGG']]
+    }
+  });
+  const cleaned2d = await client.callTool({
+    name: 'sprite_clean',
+    arguments: { dir, file: 'assets/raw-slime.png', out: 'assets/slime.png', padding: 1 }
+  });
+  assert.equal(cleaned2d.isError, undefined);
+  assert.match(cleaned2d.content[0].text, /已清理精灵图：assets\/raw-slime\.png.*→ assets\/slime\.png/);
+  assert.equal(cleaned2d.content[1].type, 'image');
+  assert.equal(cleaned2d.content[1].mimeType, 'image/png');
 });

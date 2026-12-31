@@ -7,7 +7,7 @@ import { z } from 'zod';
 import pkg from '../../package.json' with { type: 'json' };
 import { describeModelInspect, describeModelOptimize, inspectModel, optimizeModel } from '../../packages/assets/model.js';
 import { makeSound, presetNames } from '../../packages/assets/sound.js';
-import { describeSpriteInspect, inspectSprite, makeSprite } from '../../packages/assets/sprite.js';
+import { cleanSprite, describeSpriteClean, describeSpriteInspect, inspectSprite, makeSprite } from '../../packages/assets/sprite.js';
 import { checkGame, describeReport } from '../../packages/checks/index.js';
 import { createConsoleController } from '../../packages/console/index.js';
 import { defaultProjectsRoot, resolveNewProjectDir, safeTouchProject } from '../../packages/console/store.js';
@@ -24,7 +24,7 @@ z.config(z.locales.zhCN()); // 参数写错时，用中文说明
 // 几个工具按什么顺序用。每个工具自己怎么用，写在各自的说明里
 const instructions = `用户想做 HTML 小游戏、改做好的游戏，或者把游戏发布到 GitHub 时，用如意的工具，顺序是：
 1. 先照用户的创意定玩法，再用 project_create 新建：有玩法和操作都接近的模板就从它改起，没有就用空白起点 blank，不要为了套模板改掉创意。用户的原话传给 idea。建好后读里面的 AGENTS.md 和 design.md 再动手；也可以先用 library_search 从资源库找现成开源游戏来参考或 fork。
-2. 需要音效、2D 像素或 3D 模型素材时，用 sound_make 生成可复现的 wav 音效，用 sprite_inspect 看图块编号和动作帧对齐，用 sprite_make 按像素矩阵生成 png 精灵表，用 model_inspect 做 3D 模型体检/多角度拼图/透明 2D 卡面定妆照，用 model_optimize 做 3D 网格合并、减面、Meshopt 压缩与多档 LOD。
+2. 需要音效、2D 像素或 3D 模型素材时，用 sound_make 生成可复现的 wav 音效，用 sprite_inspect 看图块编号、跨格溢出和动作帧对齐，用 sprite_make 按像素矩阵生成 png 精灵表，用 sprite_clean 离线清理外部或 AI 生成的 2D 图（纯色底抠图去溢色、1× 像素格对齐、切帧与脚底统一打包），用 model_inspect 做 3D 模型体检/多角度拼图/透明 2D 卡面定妆照，用 model_optimize 做 3D 网格合并、减面、Meshopt 压缩与多档 LOD。
 3. 每改好一处就 playtest（支持 wheel/pinch 缩放手势、checkLayout 布局自检、noText 无字可读性截图、collectPerf WebGL DrawCall 采集），看截图、布局提醒、报错和状态；玩法跑通后先做对照试玩与核心机制反证，再专门做一轮视觉与手感打磨，用步骤里的 burst 连拍看清动作和特效过程，用 checkFps 确认手机和电脑都不掉帧，再把试玩步骤存进 tests/playtest.json。
 4. 第一次能玩通时就用 preview 打开，把链接写在回复里给用户玩。用户不在这台电脑前，就把 playtest 的截图或拼图发给他们。
 5. 用户想发布时，publish_check 通过以后再 publish_prepare（带构建步骤的项目传 dist），把会公开的内容和封面给用户看。用户明确同意了，才运行它列出的命令。`;
@@ -163,7 +163,7 @@ function createServer(pictures) {
 
   server.registerTool('sprite_inspect', {
     title: '查看图块编号表与动作帧',
-    description: '把游戏目录里的精灵表或图块表按格子放大并标上编号，返回带编号的索引图和非空图块列表。传 animations 时还会逐帧测量每个动作的脚底位置、高度、左右偏移、半透明像素和空白帧，输出带共同脚底参考线的连续帧预览图（不改原图、不自动对齐，结果只作提示不算失败）。',
+    description: '把游戏目录里的精灵表或图块表按格子放大并标上编号，返回带编号的索引图、非空图块列表与跨格边界溢出提示。传 animations 时还会逐帧测量每个动作的脚底位置、高度、左右偏移、半透明像素和空白帧，输出带共同脚底参考线的连续帧预览图（不改原图、不自动对齐，结果只作提示不算失败）。',
     inputSchema: z.object({
       dir: gameDir,
       file: z.string().describe('精灵图在游戏目录里的相对路径，例如 assets/town.png'),
@@ -210,6 +210,42 @@ function createServer(pictures) {
           text: `已绘制像素图：${res.rel}（${res.width}×${res.height}，${res.frames} 帧，单帧 ${res.frameWidth}×${res.frameHeight}，${res.bytes} 字节）${res.creditUpdated ? '，已同步登记到 credits.json' : ''}`
         },
         { type: 'image', data: fs.readFileSync(res.file, 'base64'), mimeType: 'image/png' }
+      ]
+    };
+  });
+
+  server.registerTool('sprite_clean', {
+    title: '清理并打包 2D 精灵图',
+    description: '离线清理外部或 AI 生成的 2D 精灵图：自动检测或按指定色抠除纯色背景（含封闭镂空清理与边缘去溢色）、可选把放大的伪像素画对齐还原到真实 1× 像素网格、按单图/粗切网格/连通域切帧，并按统一脚底基线或中心锚点规范打包成标准 RGBA PNG 精灵表（同步登记 credits.json，不修改原图）。',
+    inputSchema: z.object({
+      dir: gameDir,
+      file: z.string().describe('源图在游戏目录里的相对路径（PNG/JPG/WebP），例如 assets/raw-hero.png'),
+      out: z.string().optional().describe('输出 .png 的相对路径，不写则默认在源文件名后加 .clean.png'),
+      keyColor: z.string().default('auto').describe('要抠除的背景色：auto 自动检测纯色边框（原图已透明则跳过）、none 不抠图，或 green、magenta、blue、white、black、#RRGGBB'),
+      tolerance: z.number().min(0).max(180).default(42).describe('背景色容差（0 到 180），默认 42'),
+      clearHoles: z.boolean().default(true).describe('是否同时清理人物腿间/臂间等内部封闭背景孔洞，默认 true'),
+      despill: z.boolean().default(true).describe('是否对边缘做背景去溢色（消除绿边/品红边），默认 true'),
+      hardAlpha: z.boolean().optional().describe('是否硬边二值透明（像素画默认 true，高清画默认 false）'),
+      removeSpecks: z.boolean().default(true).describe('抠图后是否清除孤立的 1–2 像素残渣噪点，默认 true'),
+      pixelGrid: z.union([z.boolean(), z.number().int().min(2).max(32)]).default(false).describe('是否还原为真实 1× 像素画：true 自动探测放大周期，或直接填整数像素块边长（2 到 32）'),
+      slice: z.enum(['single', 'grid', 'components']).optional().describe('切帧方式：single 单图、grid 按行列网格切分（传 cols/rows 时自动启用）、components 按连通域自动切帧'),
+      cols: z.number().int().min(1).max(64).optional().describe('网格切分时的列数'),
+      rows: z.number().int().min(1).max(64).optional().describe('网格切分时的行数'),
+      dropEmpty: z.boolean().default(false).describe('网格切分时是否跳过全透明空帧，默认 false'),
+      frameWidth: z.number().int().min(1).max(2048).optional().describe('输出单格像素宽；不写则按所有帧最大内容宽度加留白自动决定'),
+      frameHeight: z.number().int().min(1).max(2048).optional().describe('输出单格像素高；不写则按所有帧最大内容高度加留白自动决定'),
+      align: z.enum(['bottom-center', 'center', 'none']).default('bottom-center').describe('帧内对齐方式：bottom-center 脚底对齐且水平居中（默认）、center 居中、none 保持原位置'),
+      padding: z.number().int().min(0).max(128).optional().describe('每格四周留白像素（防止跨格溢出），像素模式默认 1，其余默认 2'),
+      columns: z.number().int().min(1).max(64).optional().describe('输出精灵表的每行列数；不写时默认单行横排（网格模式默认保持原列数）'),
+      credit: z.union([z.boolean(), z.string()]).optional().describe('是否自动登记到 credits.json（默认 true）；写文字则作为说明记下来')
+    }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  }, async ({ dir, ...options }, context) => {
+    const res = await reportWhile(context, () => cleanSprite({ dir, ...options }));
+    return {
+      content: [
+        { type: 'text', text: describeSpriteClean(res) },
+        { type: 'image', data: fs.readFileSync(res.fullOut, 'base64'), mimeType: 'image/png' }
       ]
     };
   });
