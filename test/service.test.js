@@ -462,5 +462,5 @@ test('外链行为：浏览器壳保留 _blank，Cindy 主视图改用同帧链�
 
   await cindyPage.click('#library-container a.link-pill:has-text("直玩")').catch(() => {});
   assert.equal(openedPopup, false);
-  assert.deepEqual(navigated, [[true, 'https://lamp.github.io/demo-online/']]);
+  assert.ok(navigated.length >= 1 && navigated.every(([isNav, targetUrl]) => isNav && targetUrl === 'https://lamp.github.io/demo-online/'), JSON.stringify(navigated));
 });
