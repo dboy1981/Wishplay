@@ -10,6 +10,7 @@ const local = address => fileURLToPath(import.meta.resolve(address));
 const shared = {
   'favicon.svg': local('../workbench/favicon.svg'),
   'theme.css': local('../workbench/theme.css'),
+  'library-filters.js': local('../workbench/library-filters.js'),
   'fuse.js': local('fuse.js/min')
 };
 

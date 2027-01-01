@@ -205,6 +205,7 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
     'bridge-cindy.js',
     'workbench/app.js',
     'workbench/console-ui.js',
+    'workbench/library-filters.js',
     'workbench/theme.css',
     'workbench/style.css',
     'workbench/favicon.svg',

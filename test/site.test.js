@@ -231,6 +231,52 @@ describe('在浏览器里使用', () => {
     assert.deepEqual(troubles, []);
   });
 
+  test('类型叠加设备和搜索条件，按星标数值倒序，分享和返回保留选择', async t => {
+    const context = library(t);
+    const add = (id, title, stars, tags, date, devices = ['phone']) => context.add(id, (entry, repo) => {
+      repo.stars = stars;
+      entry.authored = { title: { zh: title }, summary: { zh: '闯关' }, tags, devices, confirmedByAuthor: true };
+      entry.measured.checkedAt = date;
+    });
+    add('a/old', '方块迷宫', 100, ['益智', '解谜', '动作'], '2026-12-10');
+    add('a/new', '方块接龙', 9, ['益智'], '2026-12-20');
+    add('a/keys', '方块推箱子', 110, ['推箱子'], '2026-12-21', ['computer']);
+    add('a/jump', '跳跳', 33, ['跳跃', '模拟', '音乐', '策略', '体育', '射击', '卡牌', '休闲'], '2026-12-20');
+    const { page, cards, troubles } = await visit(t, await build(t, context), {
+      viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, colorScheme: 'dark'
+    });
+    await page.goto(address);
+    assert.deepEqual(await cards(), ['方块迷宫', '跳跳', '方块接龙']);
+    await page.getByRole('radio', { name: /益智解谜.*2/ }).tap();
+    assert.deepEqual(await cards(), ['方块迷宫', '方块接龙']);
+    assert.equal(await page.locator('.card:visible strong').first().textContent(), '★ 100');
+    await page.getByRole('searchbox').fill('方块');
+    await page.getByRole('combobox').selectOption('default');
+    const saved = page.url();
+    assert.equal(new URL(saved).searchParams.get('genre'), '益智解谜');
+    await page.reload();
+    assert.equal(await page.getByRole('combobox').inputValue(), 'default');
+    await page.getByRole('searchbox').fill('');
+    assert.deepEqual(await cards(), ['方块接龙', '方块迷宫']);
+    await page.getByRole('link', { name: '方块接龙' }).tap();
+    await page.waitForURL(address + 'games/a/new/');
+    await page.goBack();
+    assert.deepEqual(await cards(), ['方块接龙', '方块迷宫']);
+    await page.getByRole('combobox').selectOption('stars');
+    await page.getByRole('radio', { name: /点开就玩/ }).locator('..').tap();
+    assert.deepEqual(await cards(), ['方块推箱子', '方块迷宫', '方块接龙']);
+    await page.goto(address + '?genre=休闲街机');
+    const last = page.getByRole('radio', { name: /休闲街机/ });
+    assert.ok(await last.isChecked());
+    const box = await last.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= 320);
+    assert.deepEqual(await cards(), ['跳跳']);
+    await page.goto(address + '?genre=unknown&sort=unknown&show=download');
+    assert.deepEqual(await cards(), ['方块迷宫', '跳跳', '方块接龙']);
+    assert.equal(page.url(), address);
+    assert.deepEqual(troubles, []);
+  });
+
   test('马上玩：打开前核对作者的网页，变了就不打开，连不上可以再试', async t => {
     const { page, authors, troubles } = await visit(t, await prepare(t), { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const game = 'https://a.github.io/phone/';
@@ -267,10 +313,14 @@ describe('在浏览器里使用', () => {
     assert.deepEqual(await cards(), ['弹幕射击', '因数游戏']);
     await page.getByRole('searchbox').focus();
     await page.keyboard.press('Tab');
+    assert.ok(await page.getByRole('combobox', { name: '游戏排序' }).evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Tab');
     await page.keyboard.press('ArrowRight');
     assert.deepEqual(await cards(), ['因数游戏']);
     await page.keyboard.press('ArrowRight');
     assert.deepEqual(await cards(), ['塔防大战']);
+    await page.keyboard.press('Tab');
+    assert.equal(await focused(), 'genre');
     await page.keyboard.press('Tab');
     assert.equal(await focused(), '塔防大战');
     await page.keyboard.press('Enter');

@@ -52,6 +52,10 @@
         <section id="view-library" role="tabpanel" aria-labelledby="tab-library" hidden>
           <div class="toolbar">
             <input id="library-search" class="search-box" type="search" aria-label="搜索开源游戏资源库" placeholder="搜中英文名、玩法、引擎或作者…">
+            <select id="library-sort" aria-label="游戏排序">
+              <option value="stars">Star 从高到低</option>
+              <option value="index">原有顺序</option>
+            </select>
             <div class="pills" role="group" aria-label="资源库筛选">
               <button class="pill" type="button" data-library-filter="all" aria-pressed="true">全部</button>
               <button class="pill" type="button" data-library-filter="mine" aria-pressed="false">我的作品</button>
@@ -60,6 +64,7 @@
             </div>
             <button id="btn-refresh-library" class="small secondary" type="button">刷新索引</button>
           </div>
+          <div class="genre-tabs" role="radiogroup" aria-label="游戏类型"></div>
           <div id="library-meta" class="meta-bar"></div>
           <div id="library-container"></div>
         </section>

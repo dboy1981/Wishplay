@@ -104,7 +104,7 @@ async function askTools(dir) {
 function buildCindy(dir, { tools, instructions }) {
   copy('plugins/cindy', dir);
   copy('plugins/icon.png', path.join(dir, 'icon.png'));
-  for (const file of ['theme.css', 'style.css', 'favicon.svg', 'console-ui.js', 'app.js']) {
+  for (const file of ['theme.css', 'style.css', 'favicon.svg', 'console-ui.js', 'library-filters.js', 'app.js']) {
     copy(`apps/workbench/${file}`, path.join(dir, 'workbench', file));
   }
   const ghost = JSON.parse(fs.readFileSync(path.join(dir, 'ghost.json'), 'utf8'));

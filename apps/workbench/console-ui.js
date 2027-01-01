@@ -1,5 +1,7 @@
 // 共享控制台前端逻辑：纯 DOM 渲染（禁拼 HTML）、零外部请求，完全通过 bridge 驱动，浏览器壳与 Cindy mainView 共用。
 
+import { genreTabs } from './library-filters.js';
+
 const $ = id => document.getElementById(id);
 
 function el(tag, props = {}, ...children) {
@@ -223,10 +225,13 @@ export function mountConsole(bridge) {
     });
   }
 
+  const genreBar = document.querySelector('.genre-tabs');
+  let genres = genreTabs(genreBar, [], '', renderLibrary);
+
   function filteredLibrary() {
     const q = state.libraryQuery.trim().toLowerCase();
     const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
-    return state.library.filter(item => {
+    const matches = state.library.filter(item => {
       if (state.libraryFilter === 'mine' && !item.myProjectIds?.length && !item.forkedProjectIds?.length) return false;
       if (state.libraryFilter === 'phone' && !item.phone) return false;
       if (state.libraryFilter === 'online' && !item.online) return false;
@@ -241,6 +246,7 @@ export function mountConsole(bridge) {
       ].filter(Boolean).join(' ').toLowerCase();
       return tokens.every(tok => hay.includes(tok));
     });
+    return genres.filter(matches, $('library-sort').value);
   }
 
   function updateTabCounts() {
@@ -1078,6 +1084,7 @@ export function mountConsole(bridge) {
       state.projects = data.projects ?? [];
       state.library = data.library?.items ?? [];
       state.libraryMeta = data.library?.meta ?? null;
+      genres = genreTabs(genreBar, state.library, genres.value, renderLibrary);
 
       renderStarts();
       renderUpstreams();
@@ -1267,6 +1274,7 @@ export function mountConsole(bridge) {
   }
   $('btn-refresh-projects').addEventListener('click', () => refreshAll(false));
 
+  $('library-sort').addEventListener('change', renderLibrary);
   $('library-search').addEventListener('input', e => {
     state.libraryQuery = e.target.value;
     renderLibrary();

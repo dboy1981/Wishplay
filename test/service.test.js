@@ -205,6 +205,43 @@ test('审阅接口：试玩截图与发布预览只读返回并通过受口令�
   assert.ok(hub.calls.every(({ method }) => method === 'GET'));
 });
 
+test('控制台资源库：类型可用方向键切换，星标倒序兼容缺失值，刷新后清除已消失的类型', async t => {
+  const librarySource = makeLibraryFixture(t);
+  const [first] = JSON.parse(fs.readFileSync(librarySource));
+  const game = (title, tags, stars) => ({
+    ...first, id: 'lamp/' + title, stars,
+    authored: { ...first.authored, title: { en: title }, tags }
+  });
+  const games = [
+    game('unknown', [], null), game('zero', ['3D'], 0),
+    game('slow', ['射击'], 9), game('fast', ['Shooter', '街机'], 100)
+  ];
+  fs.writeFileSync(librarySource, JSON.stringify(games));
+  const { link } = await start(t, { librarySource });
+  const page = await openBrowser(browser => browser.newPage({ viewport: { width: 320, height: 640 }, colorScheme: 'dark' }));
+  t.after(() => page.context().browser().close());
+  await page.goto(link);
+  await page.click('#tab-library');
+  await page.waitForSelector('#library-container .game-card');
+  const titles = () => page.locator('#library-container h3').allTextContents();
+  assert.deepEqual(await titles(), ['fast', 'slow', 'zero', 'unknown']);
+  await page.getByRole('radio', { name: /全部类型/ }).press('ArrowRight');
+  assert.ok(await page.getByRole('radio', { name: /射击/ }).isChecked());
+  assert.deepEqual(await titles(), ['fast', 'slow']);
+  await page.selectOption('#library-sort', 'index');
+  assert.deepEqual(await titles(), ['slow', 'fast']);
+  await page.fill('#library-search', 'fast');
+  assert.deepEqual(await titles(), ['fast']);
+  await page.fill('#library-search', '');
+  await page.getByRole('radio', { name: /其他/ }).click();
+  assert.deepEqual(await titles(), ['unknown', 'zero']);
+  fs.writeFileSync(librarySource, JSON.stringify(games.slice(2)));
+  await page.click('#btn-refresh-library');
+  await page.getByRole('radio', { name: /其他/ }).waitFor({ state: 'detached' });
+  assert.deepEqual(await titles(), ['slow', 'fast']);
+  assert.ok(await page.getByRole('radio', { name: /全部类型/ }).isChecked());
+});
+
 test('控制台页面：320px 宽、深色模式、键盘操作与双视图关联可用，无横向溢出与外链请求', { timeout: 90_000 }, async t => {
   const { url, link } = await start(t);
   const { browser, page } = await openBrowser(async b => {

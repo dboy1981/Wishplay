@@ -32,6 +32,8 @@ npm start
 
 Open the link printed in the terminal in a browser on the same computer. The link stops working when you stop the service.
 
+In the local console’s library and on the [library website](https://dboy1981.github.io/wishplay-registry/), games appear in descending order of GitHub stars by default. Filter by genre, keyword and device together. Genres come from game tags. On a phone, swipe the genre bar to see more options.
+
 | Command | What it does |
 | --- | --- |
 | `npm start` | Starts the local console (`wishplay console`): manages your local games, browses the open-source library with two-way status/fork links, runs checks, playtest review and read-only publish preview |

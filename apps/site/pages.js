@@ -54,11 +54,11 @@ function card(game) {
   const { id, authored: { title, summary, tags }, measured, offline } = game;
   const words = [...Object.values(title), id, ...tags, ...Object.values(summary), measured.engine?.name].join(' ');
   return html`
-      <li class="card" data-play="${offline ? 'download' : 'web'}" ${playsOnPhone(game) && 'data-phone'} data-words="${words}" ${offline && 'hidden'}>
+      <li class="card" data-stars="${game.stars ?? ''}" data-play="${offline ? 'download' : 'web'}" ${playsOnPhone(game) && 'data-phone'} data-words="${words}" ${offline && 'hidden'}>
         ${cover(game, './', 'loading=lazy')}
         <h2><a href="./${gameFolder(id)}">${say(title)}</a></h2>
         <p>${say(summary)}</p>
-        <small><b>${where(game)}</b>${tags.map(tag => html`<span>${tag}</span>`)}</small>
+        <small><b>${where(game)}</b>${game.stars != null && html`<strong title="GitHub Star">★ ${game.stars}</strong>`}${tags.map(tag => html`<span>${tag}</span>`)}</small>
       </li>`;
 }
 
@@ -80,12 +80,17 @@ export function homePage(games, url) {
     <p class="lead">代码都公开在 GitHub 上，喜欢就拿去改。</p>
     <form id="find" role="search">
       <input type="search" name="q" aria-label="搜索游戏" placeholder="搜游戏名、玩法或作者" autocomplete="off" enterkeyhint="search">
+      <select name="sort" aria-label="游戏排序">
+        <option value="stars">Star 从高到低</option>
+        <option value="default">最近检查</option>
+      </select>
       <fieldset>
         <legend>显示哪些游戏</legend>
         ${filters.map(([value, label, number]) => (number || value !== 'download') && html`
         <label><input type="radio" name="show" value="${value}" ${value === 'web' && 'checked'}>${label}<span>${number}</span></label>`)}
       </fieldset>
     </form>
+    <div class="genre-tabs" role="radiogroup" aria-label="游戏类型"></div>
     <p id="result" role="status"></p>
     <ul id="games">${games.map(card)}
     </ul>`

@@ -1018,6 +1018,7 @@ dialog .more .field { margin-top: 10px; }
   .shell { padding: 12px 12px 40px; }
   .top-actions { margin-left: 0; width: 100%; }
   .toolbar .search-box { max-width: none; width: 100%; flex-basis: 100%; }
+  #library-search { flex-basis: 130px; width: auto; }
   .drawer { padding: 0 13px 13px; }
   .drawer-head { margin: 0 -13px 12px; padding: 10px 13px; }
   .play-dialog {

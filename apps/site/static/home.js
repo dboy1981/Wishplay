@@ -1,12 +1,19 @@
 import Fuse from './fuse.js';
+import { genreTabs } from './library-filters.js';
 
 const form = document.getElementById('find');
 const list = document.getElementById('games');
 const result = document.getElementById('result');
-const cards = [...list.children];
+const games = [...list.children].map(card => ({
+  card,
+  title: card.querySelector('h2').textContent,
+  words: card.dataset.words,
+  tags: [...card.querySelectorAll('small span')].map(tag => tag.textContent),
+  stars: card.dataset.stars ? Number(card.dataset.stars) : null
+}));
 
 const fuse = new Fuse(
-  cards.map(card => ({ card, title: card.querySelector('h2').textContent, words: card.dataset.words })),
+  games,
   // 几个词都要符合，允许打错一点
   { keys: [{ name: 'title', weight: 3 }, 'words'], useTokenSearch: true, tokenMatch: 'all', threshold: 0.3, ignoreLocation: true }
 );
@@ -23,10 +30,13 @@ const usual = matchMedia('(pointer: coarse)').matches ? 'phone' : 'web';
 function update() {
   const query = form.q.value.trim();
   const show = form.show.value;
-  const found = query ? fuse.search(query).map(({ item }) => item.card) : cards;
-  const shown = found.filter(card => fits[show](card.dataset));
-  for (const card of cards) card.hidden = !shown.includes(card);
-  list.append(...shown); // 最符合的排前面
+  const sort = form.sort.value;
+  form.sort.options[1].textContent = query ? '搜索相关度' : '最近检查';
+  const found = query ? fuse.search(query).map(({ item }) => item) : games;
+  const shown = genres.filter(found.filter(({ card }) => fits[show](card.dataset)), sort);
+  const visible = new Set(shown);
+  for (const game of games) game.card.hidden = !visible.has(game);
+  list.append(...shown.map(game => game.card));
 
   const others = found.length - shown.length;
   const words = [];
@@ -36,13 +46,19 @@ function update() {
   result.textContent = words.join('，');
 
   // 搜索条件写进网址，返回和分享时都还在
-  const address = new URLSearchParams({ ...query && { q: query }, ...show !== usual && { show } });
+  const address = new URLSearchParams({
+    ...query && { q: query }, ...show !== usual && { show },
+    ...genres.value && { genre: genres.value }, ...sort !== 'stars' && { sort }
+  });
   history.replaceState(null, '', address.size ? `?${address}` : location.pathname);
 }
 
 const wanted = new URLSearchParams(location.search);
+const genres = genreTabs(document.querySelector('.genre-tabs'), games, wanted.get('genre'), update);
 form.q.value = wanted.get('q') ?? '';
-form.show.value = Object.hasOwn(fits, wanted.get('show')) ? wanted.get('show') : usual;
+const show = wanted.get('show');
+form.show.value = Object.hasOwn(fits, show) && form.querySelector(`[name="show"][value="${show}"]`) ? show : usual;
+form.sort.value = wanted.get('sort') === 'default' ? 'default' : 'stars';
 form.addEventListener('input', update);
 form.addEventListener('submit', event => {
   event.preventDefault();
