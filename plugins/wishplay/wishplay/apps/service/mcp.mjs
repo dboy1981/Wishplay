@@ -331,52 +331,52 @@ var require_ndarray = __commonJS({
 var require_uniq = __commonJS({
   "node_modules/uniq/uniq.js"(exports, module) {
     "use strict";
-    function unique_pred(list, compare) {
-      var ptr = 1, len2 = list.length, a = list[0], b = list[0];
+    function unique_pred(list2, compare) {
+      var ptr = 1, len2 = list2.length, a = list2[0], b = list2[0];
       for (var i2 = 1; i2 < len2; ++i2) {
         b = a;
-        a = list[i2];
+        a = list2[i2];
         if (compare(a, b)) {
           if (i2 === ptr) {
             ptr++;
             continue;
           }
-          list[ptr++] = a;
+          list2[ptr++] = a;
         }
       }
-      list.length = ptr;
-      return list;
+      list2.length = ptr;
+      return list2;
     }
-    function unique_eq(list) {
-      var ptr = 1, len2 = list.length, a = list[0], b = list[0];
+    function unique_eq(list2) {
+      var ptr = 1, len2 = list2.length, a = list2[0], b = list2[0];
       for (var i2 = 1; i2 < len2; ++i2, b = a) {
         b = a;
-        a = list[i2];
+        a = list2[i2];
         if (a !== b) {
           if (i2 === ptr) {
             ptr++;
             continue;
           }
-          list[ptr++] = a;
+          list2[ptr++] = a;
         }
       }
-      list.length = ptr;
-      return list;
+      list2.length = ptr;
+      return list2;
     }
-    function unique(list, compare, sorted) {
-      if (list.length === 0) {
-        return list;
+    function unique(list2, compare, sorted) {
+      if (list2.length === 0) {
+        return list2;
       }
       if (compare) {
         if (!sorted) {
-          list.sort(compare);
+          list2.sort(compare);
         }
-        return unique_pred(list, compare);
+        return unique_pred(list2, compare);
       }
       if (!sorted) {
-        list.sort();
+        list2.sort();
       }
-      return unique_eq(list);
+      return unique_eq(list2);
     }
     module.exports = unique;
   }
@@ -4569,8 +4569,8 @@ var require_utils2 = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path20) {
-      let input2 = path20;
+    function removeDotSegments(path21) {
+      let input2 = path21;
       const output2 = [];
       let nextSlash = -1;
       let len2 = 0;
@@ -4644,11 +4644,11 @@ var require_utils2 = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path20) {
-      if (path20 === "" || path20[0] === "/") {
-        return removeDotSegments(path20);
+    function removeDotSegmentsRelative(path21) {
+      if (path21 === "" || path21[0] === "/") {
+        return removeDotSegments(path21);
       }
-      const segments = path20.split("/");
+      const segments = path21.split("/");
       const last = segments.length - 1;
       const output2 = [];
       let trailingDirectory = false;
@@ -5011,8 +5011,8 @@ var require_schemes2 = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path20 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path20 && path20 !== "/" ? path20 : void 0;
+        const path21 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path21 && path21 !== "/" ? path21 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -13026,8 +13026,8 @@ var require_utils3 = __commonJS({
       }
       return output2;
     };
-    exports.basename = (path20, { windows } = {}) => {
-      const segs = path20.split(windows ? /[\\/]/ : "/");
+    exports.basename = (path21, { windows } = {}) => {
+      const segs = path21.split(windows ? /[\\/]/ : "/");
       const last = segs[segs.length - 1];
       if (last === "") {
         return segs[segs.length - 2];
@@ -14605,7 +14605,7 @@ var require_pend = __commonJS({
 // node_modules/yauzl/fd-slicer.js
 var require_fd_slicer = __commonJS({
   "node_modules/yauzl/fd-slicer.js"(exports) {
-    var fs24 = __require("fs");
+    var fs25 = __require("fs");
     var util = __require("util");
     var stream = __require("stream");
     var Readable3 = stream.Readable;
@@ -14625,7 +14625,7 @@ var require_fd_slicer = __commonJS({
     FdSlicer.prototype.read = function(buffer, offset, length3, position, callback) {
       var self2 = this;
       self2.pend.go(function(cb) {
-        fs24.read(self2.fd, buffer, offset, length3, position, function(err2, bytesRead, buffer2) {
+        fs25.read(self2.fd, buffer, offset, length3, position, function(err2, bytesRead, buffer2) {
           cb();
           callback(err2, bytesRead, buffer2);
         });
@@ -14642,7 +14642,7 @@ var require_fd_slicer = __commonJS({
       self2.refCount -= 1;
       if (self2.refCount < 0) throw new Error("invalid unref");
       if (self2.refCount > 0) return;
-      fs24.close(self2.fd, onCloseDone);
+      fs25.close(self2.fd, onCloseDone);
       function onCloseDone(err2) {
         if (err2) {
           self2.emit("error", err2);
@@ -14674,7 +14674,7 @@ var require_fd_slicer = __commonJS({
       }
       self2.context.pend.go(function(cb) {
         var buffer = Buffer.allocUnsafe(toRead);
-        fs24.read(self2.context.fd, buffer, 0, toRead, self2.pos, function(err2, bytesRead) {
+        fs25.read(self2.context.fd, buffer, 0, toRead, self2.pos, function(err2, bytesRead) {
           if (err2) {
             self2.destroy(err2);
           } else if (bytesRead === 0) {
@@ -15034,7 +15034,7 @@ var require_crc32 = __commonJS({
 // node_modules/yauzl/index.js
 var require_yauzl = __commonJS({
   "node_modules/yauzl/index.js"(exports) {
-    var fs24 = __require("fs");
+    var fs25 = __require("fs");
     var zlib = __require("zlib");
     var fd_slicer = require_fd_slicer();
     var util = __require("util");
@@ -15059,9 +15059,9 @@ var require_yauzl = __commonJS({
     exports.Entry = Entry;
     exports.LocalFileHeader = LocalFileHeader;
     exports.RandomAccessReader = RandomAccessReader;
-    function openPromise(path20, options2) {
+    function openPromise(path21, options2) {
       return new Promise((resolve, reject) => {
-        open2(path20, { ...options2, lazyEntries: true }, function(err2, zipfile) {
+        open2(path21, { ...options2, lazyEntries: true }, function(err2, zipfile) {
           if (err2) return reject(err2);
           resolve(zipfile);
         });
@@ -15091,7 +15091,7 @@ var require_yauzl = __commonJS({
         });
       });
     }
-    function open2(path20, options2, callback) {
+    function open2(path21, options2, callback) {
       if (typeof options2 === "function") {
         callback = options2;
         options2 = null;
@@ -15103,10 +15103,10 @@ var require_yauzl = __commonJS({
       if (options2.validateEntrySizes == null) options2.validateEntrySizes = true;
       if (options2.strictFileNames == null) options2.strictFileNames = false;
       if (callback == null) callback = defaultCallback;
-      fs24.open(path20, "r", function(err2, fd2) {
+      fs25.open(path21, "r", function(err2, fd2) {
         if (err2) return callback(err2);
         fromFd(fd2, options2, function(err3, zipfile) {
-          if (err3) fs24.close(fd2, defaultCallback);
+          if (err3) fs25.close(fd2, defaultCallback);
           callback(err3, zipfile);
         });
       });
@@ -15123,7 +15123,7 @@ var require_yauzl = __commonJS({
       if (options2.validateEntrySizes == null) options2.validateEntrySizes = true;
       if (options2.strictFileNames == null) options2.strictFileNames = false;
       if (callback == null) callback = defaultCallback;
-      fs24.fstat(fd2, function(err2, stats) {
+      fs25.fstat(fd2, function(err2, stats) {
         if (err2) return callback(err2);
         var reader = new fd_slicer.FdSlicer(fd2);
         fromRandomAccessReader(reader, stats.size, options2, callback);
@@ -15967,17 +15967,17 @@ var require_visit = __commonJS({
     visit2.BREAK = BREAK;
     visit2.SKIP = SKIP;
     visit2.REMOVE = REMOVE;
-    function visit_(key, node2, visitor, path20) {
-      const ctrl = callVisitor(key, node2, visitor, path20);
+    function visit_(key, node2, visitor, path21) {
+      const ctrl = callVisitor(key, node2, visitor, path21);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path20, ctrl);
-        return visit_(key, ctrl, visitor, path20);
+        replaceNode(key, path21, ctrl);
+        return visit_(key, ctrl, visitor, path21);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node2)) {
-          path20 = Object.freeze(path20.concat(node2));
+          path21 = Object.freeze(path21.concat(node2));
           for (let i2 = 0; i2 < node2.items.length; ++i2) {
-            const ci = visit_(i2, node2.items[i2], visitor, path20);
+            const ci = visit_(i2, node2.items[i2], visitor, path21);
             if (typeof ci === "number")
               i2 = ci - 1;
             else if (ci === BREAK)
@@ -15988,13 +15988,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path20 = Object.freeze(path20.concat(node2));
-          const ck = visit_("key", node2.key, visitor, path20);
+          path21 = Object.freeze(path21.concat(node2));
+          const ck = visit_("key", node2.key, visitor, path21);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node2.key = null;
-          const cv = visit_("value", node2.value, visitor, path20);
+          const cv = visit_("value", node2.value, visitor, path21);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -16015,17 +16015,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node2, visitor, path20) {
-      const ctrl = await callVisitor(key, node2, visitor, path20);
+    async function visitAsync_(key, node2, visitor, path21) {
+      const ctrl = await callVisitor(key, node2, visitor, path21);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path20, ctrl);
-        return visitAsync_(key, ctrl, visitor, path20);
+        replaceNode(key, path21, ctrl);
+        return visitAsync_(key, ctrl, visitor, path21);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node2)) {
-          path20 = Object.freeze(path20.concat(node2));
+          path21 = Object.freeze(path21.concat(node2));
           for (let i2 = 0; i2 < node2.items.length; ++i2) {
-            const ci = await visitAsync_(i2, node2.items[i2], visitor, path20);
+            const ci = await visitAsync_(i2, node2.items[i2], visitor, path21);
             if (typeof ci === "number")
               i2 = ci - 1;
             else if (ci === BREAK)
@@ -16036,13 +16036,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node2)) {
-          path20 = Object.freeze(path20.concat(node2));
-          const ck = await visitAsync_("key", node2.key, visitor, path20);
+          path21 = Object.freeze(path21.concat(node2));
+          const ck = await visitAsync_("key", node2.key, visitor, path21);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node2.key = null;
-          const cv = await visitAsync_("value", node2.value, visitor, path20);
+          const cv = await visitAsync_("value", node2.value, visitor, path21);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -16069,23 +16069,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node2, visitor, path20) {
+    function callVisitor(key, node2, visitor, path21) {
       if (typeof visitor === "function")
-        return visitor(key, node2, path20);
+        return visitor(key, node2, path21);
       if (identity.isMap(node2))
-        return visitor.Map?.(key, node2, path20);
+        return visitor.Map?.(key, node2, path21);
       if (identity.isSeq(node2))
-        return visitor.Seq?.(key, node2, path20);
+        return visitor.Seq?.(key, node2, path21);
       if (identity.isPair(node2))
-        return visitor.Pair?.(key, node2, path20);
+        return visitor.Pair?.(key, node2, path21);
       if (identity.isScalar(node2))
-        return visitor.Scalar?.(key, node2, path20);
+        return visitor.Scalar?.(key, node2, path21);
       if (identity.isAlias(node2))
-        return visitor.Alias?.(key, node2, path20);
+        return visitor.Alias?.(key, node2, path21);
       return void 0;
     }
-    function replaceNode(key, path20, node2) {
-      const parent2 = path20[path20.length - 1];
+    function replaceNode(key, path21, node2) {
+      const parent2 = path21[path21.length - 1];
       if (identity.isCollection(parent2)) {
         parent2.items[key] = node2;
       } else if (identity.isPair(parent2)) {
@@ -16697,10 +16697,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node6 = require_Node();
-    function collectionFromPath(schema, path20, value) {
+    function collectionFromPath(schema, path21, value) {
       let v = value;
-      for (let i2 = path20.length - 1; i2 >= 0; --i2) {
-        const k = path20[i2];
+      for (let i2 = path21.length - 1; i2 >= 0; --i2) {
+        const k = path21[i2];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -16719,7 +16719,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path20) => path20 == null || typeof path20 === "object" && !!path20[Symbol.iterator]().next().done;
+    var isEmptyPath = (path21) => path21 == null || typeof path21 === "object" && !!path21[Symbol.iterator]().next().done;
     var Collection = class extends Node6.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -16749,11 +16749,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path20, value) {
-        if (isEmptyPath(path20))
+      addIn(path21, value) {
+        if (isEmptyPath(path21))
           this.add(value);
         else {
-          const [key, ...rest] = path20;
+          const [key, ...rest] = path21;
           const node2 = this.get(key, true);
           if (identity.isCollection(node2))
             node2.addIn(rest, value);
@@ -16767,8 +16767,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path20) {
-        const [key, ...rest] = path20;
+      deleteIn(path21) {
+        const [key, ...rest] = path21;
         if (rest.length === 0)
           return this.delete(key);
         const node2 = this.get(key, true);
@@ -16782,8 +16782,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path20, keepScalar) {
-        const [key, ...rest] = path20;
+      getIn(path21, keepScalar) {
+        const [key, ...rest] = path21;
         const node2 = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node2) ? node2.value : node2;
@@ -16801,8 +16801,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path20) {
-        const [key, ...rest] = path20;
+      hasIn(path21) {
+        const [key, ...rest] = path21;
         if (rest.length === 0)
           return this.has(key);
         const node2 = this.get(key, true);
@@ -16812,8 +16812,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path20, value) {
-        const [key, ...rest] = path20;
+      setIn(path21, value) {
+        const [key, ...rest] = path21;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -19328,9 +19328,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path20, value) {
+      addIn(path21, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path20, value);
+          this.contents.addIn(path21, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -19405,14 +19405,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path20) {
-        if (Collection.isEmptyPath(path20)) {
+      deleteIn(path21) {
+        if (Collection.isEmptyPath(path21)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path20) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path21) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -19427,10 +19427,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path20, keepScalar) {
-        if (Collection.isEmptyPath(path20))
+      getIn(path21, keepScalar) {
+        if (Collection.isEmptyPath(path21))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path20, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path21, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -19441,10 +19441,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path20) {
-        if (Collection.isEmptyPath(path20))
+      hasIn(path21) {
+        if (Collection.isEmptyPath(path21))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path20) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path21) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -19461,13 +19461,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path20, value) {
-        if (Collection.isEmptyPath(path20)) {
+      setIn(path21, value) {
+        if (Collection.isEmptyPath(path21)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path20), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path21), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path20, value);
+          this.contents.setIn(path21, value);
         }
       }
       /**
@@ -21428,9 +21428,9 @@ var require_cst_visit = __commonJS({
     visit2.BREAK = BREAK;
     visit2.SKIP = SKIP;
     visit2.REMOVE = REMOVE;
-    visit2.itemAtPath = (cst, path20) => {
+    visit2.itemAtPath = (cst, path21) => {
       let item = cst;
-      for (const [field, index] of path20) {
+      for (const [field, index] of path21) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -21439,23 +21439,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit2.parentCollection = (cst, path20) => {
-      const parent2 = visit2.itemAtPath(cst, path20.slice(0, -1));
-      const field = path20[path20.length - 1][0];
+    visit2.parentCollection = (cst, path21) => {
+      const parent2 = visit2.itemAtPath(cst, path21.slice(0, -1));
+      const field = path21[path21.length - 1][0];
       const coll = parent2?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path20, item, visitor) {
-      let ctrl = visitor(item, path20);
+    function _visit(path21, item, visitor) {
+      let ctrl = visitor(item, path21);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i2 = 0; i2 < token.items.length; ++i2) {
-            const ci = _visit(Object.freeze(path20.concat([[field, i2]])), token.items[i2], visitor);
+            const ci = _visit(Object.freeze(path21.concat([[field, i2]])), token.items[i2], visitor);
             if (typeof ci === "number")
               i2 = ci - 1;
             else if (ci === BREAK)
@@ -21466,10 +21466,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path20);
+            ctrl = ctrl(item, path21);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path20) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path21) : ctrl;
     }
     exports.visit = visit2;
   }
@@ -22204,15 +22204,15 @@ var require_parser = __commonJS({
     var node_process = __require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list, type) {
-      for (let i2 = 0; i2 < list.length; ++i2)
-        if (list[i2].type === type)
+    function includesToken(list2, type) {
+      for (let i2 = 0; i2 < list2.length; ++i2)
+        if (list2[i2].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list) {
-      for (let i2 = 0; i2 < list.length; ++i2) {
-        switch (list[i2].type) {
+    function findNonEmptyIndex(list2) {
+      for (let i2 = 0; i2 < list2.length; ++i2) {
+        switch (list2[i2].type) {
           case "space":
           case "comment":
           case "newline":
@@ -22771,14 +22771,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs24 = this.flowScalar(this.type);
+              const fs25 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map2.items.push({ start, key: fs24, sep: [] });
+                map2.items.push({ start, key: fs25, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs24);
+                this.stack.push(fs25);
               } else {
-                Object.assign(it, { key: fs24, sep: [] });
+                Object.assign(it, { key: fs25, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -22906,13 +22906,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs24 = this.flowScalar(this.type);
+              const fs25 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs24, sep: [] });
+                fc.items.push({ start: [], key: fs25, sep: [] });
               else if (it.sep)
-                this.stack.push(fs24);
+                this.stack.push(fs25);
               else
-                Object.assign(it, { key: fs24, sep: [] });
+                Object.assign(it, { key: fs25, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -23221,8 +23221,8 @@ var require_dist2 = __commonJS({
 });
 
 // apps/service/mcp.js
-import fs23 from "node:fs";
-import path19 from "node:path";
+import fs24 from "node:fs";
+import path20 from "node:path";
 
 // node_modules/@modelcontextprotocol/server/dist/chunk-DW13PfO2.mjs
 var __create2 = Object.create;
@@ -24085,10 +24085,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path20) {
-  if (!path20)
+function getElementAtPath(obj, path21) {
+  if (!path21)
     return obj;
-  return path20.reduce((acc, key) => acc?.[key], obj);
+  return path21.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -24428,11 +24428,11 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path20, issues) {
+function prefixIssues(path21, issues) {
   return issues.map((iss) => {
     var _a4;
     (_a4 = iss).path ?? (_a4.path = []);
-    iss.path.unshift(path20);
+    iss.path.unshift(path21);
     return iss;
   });
 }
@@ -24894,16 +24894,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path20 = []) => {
+  const processError = (error63, path21 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path20, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path21, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path20, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path21, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path20, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path21, ...issue2.path]);
       } else {
-        const fullpath = [...path20, ...issue2.path];
+        const fullpath = [...path21, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -24942,17 +24942,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path20 = []) => {
+  const processError = (error63, path21 = []) => {
     var _a4;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path20, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path21, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path20, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path21, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path20, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path21, ...issue2.path]);
       } else {
-        const fullpath = [...path20, ...issue2.path];
+        const fullpath = [...path21, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -24991,8 +24991,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path20 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path20) {
+  const path21 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path21) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -39473,8 +39473,8 @@ var contributors = {
 function aggregateChecks(schema) {
   const agg = {};
   const def = schema._zod.def;
-  const list = schema._zod.traits.has("$ZodCheck") ? [schema, ...def.checks ?? []] : def.checks ?? [];
-  for (const ch of list)
+  const list2 = schema._zod.traits.has("$ZodCheck") ? [schema, ...def.checks ?? []] : def.checks ?? [];
+  for (const ch of list2)
     contributors[ch._zod.def.check]?.(agg, ch._zod.def);
   const bag = schema._zod.bag;
   if (bag.minimum !== void 0)
@@ -42130,13 +42130,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path20 = ref.slice(1).split("/").filter(Boolean);
-  if (path20.length === 0) {
+  const path21 = ref.slice(1).split("/").filter(Boolean);
+  if (path21.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path20[0] === defsKey) {
-    const key = path20[1] === void 0 ? void 0 : decodeJSONPointerSegment(path20[1]);
+  if (path21[0] === defsKey) {
+    const key = path21[1] === void 0 ? void 0 : decodeJSONPointerSegment(path21[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -47558,9 +47558,9 @@ var rev2026Codec = {
     });
     const parsed = buildSchemas2026().RequestMetaEnvelopeSchema.safeParse(meta3);
     if (!parsed.success) for (const issue2 of parsed.error.issues) {
-      const path20 = issue2.path.map(String);
-      const key = path20.length > 0 ? path20.join(".") : "_meta";
-      if (path20.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
+      const path21 = issue2.path.map(String);
+      const key = path21.length > 0 ? path21.join(".") : "_meta";
+      if (path21.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing")) continue;
       issues.push({
         key,
         problem: issue2.message
@@ -47810,17 +47810,17 @@ function scanXMcpHeaderDeclarations(inputSchema) {
   const declarations = [];
   const seenLower = /* @__PURE__ */ new Map();
   let numberFault;
-  const visit2 = (node2, path20, reachable) => {
+  const visit2 = (node2, path21, reachable) => {
     if (node2 === null || typeof node2 !== "object") return void 0;
     const schema = node2;
     if (X_MCP_HEADER_KEY in schema) {
-      if (!reachable || path20.length === 0) return `${pathName(path20)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
+      if (!reachable || path21.length === 0) return `${pathName(path21)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
       const raw2 = schema[X_MCP_HEADER_KEY];
-      if (typeof raw2 !== "string" || raw2.length === 0) return `${pathName(path20)}: x-mcp-header MUST be a non-empty string`;
-      if (!RFC9110_TOKEN.test(raw2)) return `${pathName(path20)}: x-mcp-header '${raw2}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
+      if (typeof raw2 !== "string" || raw2.length === 0) return `${pathName(path21)}: x-mcp-header MUST be a non-empty string`;
+      if (!RFC9110_TOKEN.test(raw2)) return `${pathName(path21)}: x-mcp-header '${raw2}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
       const type = typeof schema.type === "string" ? schema.type : void 0;
       if (type === void 0 || !PERMITTED_X_MCP_HEADER_TYPES.has(type)) {
-        const fault$1 = `${pathName(path20)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
+        const fault$1 = `${pathName(path21)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
         if (type !== "number") return fault$1;
         numberFault ??= fault$1;
       }
@@ -47829,14 +47829,14 @@ function scanXMcpHeaderDeclarations(inputSchema) {
       if (prior !== void 0) return `x-mcp-header '${raw2}' is not case-insensitively unique (also declared as '${prior}')`;
       seenLower.set(lower, raw2);
       declarations.push({
-        path: path20,
+        path: path21,
         headerName: raw2,
         type
       });
     }
     const properties = schema.properties;
     if (properties !== null && typeof properties === "object") for (const [key, child] of Object.entries(properties)) {
-      const fault$1 = visit2(child, [...path20, key], reachable);
+      const fault$1 = visit2(child, [...path21, key], reachable);
       if (fault$1 !== void 0) return fault$1;
     }
     for (const k of NON_REACHABLE_SUBSCHEMA_KEYWORDS) {
@@ -47844,7 +47844,7 @@ function scanXMcpHeaderDeclarations(inputSchema) {
       if (sub2 === void 0) continue;
       const branches = Array.isArray(sub2) ? sub2 : sub2 !== null && typeof sub2 === "object" && OBJECT_VALUED_SUBSCHEMA_KEYWORDS.has(k) ? Object.values(sub2) : [sub2];
       for (const branch of branches) {
-        const fault$1 = visit2(branch, [...path20, `<${k}>`], false);
+        const fault$1 = visit2(branch, [...path21, `<${k}>`], false);
         if (fault$1 !== void 0) return fault$1;
       }
     }
@@ -47889,8 +47889,8 @@ var OBJECT_VALUED_SUBSCHEMA_KEYWORDS = /* @__PURE__ */ new Set([
   "$defs",
   "definitions"
 ]);
-function pathName(path20) {
-  return path20.length === 0 ? "<root>" : path20.join(".");
+function pathName(path21) {
+  return path21.length === 0 ? "<root>" : path21.join(".");
 }
 var HEADER_MISMATCH_ERROR_CODE = -32020;
 var LADDER_ERROR_HTTP_STATUS = {
@@ -52880,8 +52880,8 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     for (let i2 = 0; i2 < str.length; i2++) if (str[i2] === token) ind++;
     return ind;
   }
-  function removeDotSegments(path20) {
-    let input2 = path20;
+  function removeDotSegments(path21) {
+    let input2 = path21;
     const output2 = [];
     let nextSlash = -1;
     let len2 = 0;
@@ -52948,9 +52948,9 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     }
     return output2.join("");
   }
-  function removeDotSegmentsRelative(path20) {
-    if (path20 === "" || path20[0] === "/") return removeDotSegments(path20);
-    const segments = path20.split("/");
+  function removeDotSegmentsRelative(path21) {
+    if (path21 === "" || path21[0] === "/") return removeDotSegments(path21);
+    const segments = path21.split("/");
     const last = segments.length - 1;
     const output2 = [];
     let trailingDirectory = false;
@@ -53238,8 +53238,8 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     }
     if (wsComponent.resourceName) {
       const queryIndex = wsComponent.resourceName.indexOf("?");
-      const path20 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-      wsComponent.path = path20 && path20 !== "/" ? path20 : void 0;
+      const path21 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+      wsComponent.path = path21 && path21 !== "/" ? path21 : void 0;
       wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
       wsComponent.resourceName = void 0;
     }
@@ -57362,11 +57362,11 @@ var require_dist = /* @__PURE__ */ __commonJSMin(((exports, module) => {
     if (!f) throw new Error(`Unknown format "${name}"`);
     return f;
   };
-  function addFormats2(ajv2, list, fs24, exportName) {
+  function addFormats2(ajv2, list2, fs25, exportName) {
     var _a4;
     var _b2;
     (_a4 = (_b2 = ajv2.opts.code).formats) !== null && _a4 !== void 0 || (_b2.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`);
-    for (const f of list) ajv2.addFormat(f, fs24[f]);
+    for (const f of list2) ajv2.addFormat(f, fs25[f]);
   }
   module.exports = exports = formatsPlugin;
   Object.defineProperty(exports, "__esModule", { value: true });
@@ -59634,7 +59634,7 @@ function toError(value) {
 // package.json
 var package_default = {
   name: "wishplay",
-  version: "0.3.1",
+  version: "0.3.2",
   description: "Open-source HTML game platform: agents make the games, GitHub hosts them.",
   license: "MIT",
   repository: {
@@ -60611,10 +60611,10 @@ var NULL_DOMAIN = "https://null.example";
 var HTTPUtils = class {
   static DEFAULT_INIT = {};
   static PROTOCOL_REGEXP = /^[a-zA-Z]+:\/\//;
-  static dirname(path20) {
-    const index = path20.lastIndexOf("/");
+  static dirname(path21) {
+    const index = path21.lastIndexOf("/");
     if (index === -1) return "./";
-    return path20.substring(0, index + 1);
+    return path21.substring(0, index + 1);
   }
   /**
   * Extracts the basename from a URL, e.g. "folder/model.glb" -> "model".
@@ -60630,10 +60630,10 @@ var HTTPUtils = class {
   static extension(uri) {
     return FileUtils.extension(new URL(uri, NULL_DOMAIN).pathname);
   }
-  static resolve(base, path20) {
-    if (!this.isRelativePath(path20)) return path20;
+  static resolve(base, path21) {
+    if (!this.isRelativePath(path21)) return path21;
     const stack = base.split("/");
-    const parts = path20.split("/");
+    const parts = path21.split("/");
     stack.pop();
     for (let i2 = 0; i2 < parts.length; i2++) {
       if (parts[i2] === ".") continue;
@@ -60646,15 +60646,15 @@ var HTTPUtils = class {
   * Returns true for URLs containing a protocol, and false for both
   * absolute and relative paths.
   */
-  static isAbsoluteURL(path20) {
-    return this.PROTOCOL_REGEXP.test(path20);
+  static isAbsoluteURL(path21) {
+    return this.PROTOCOL_REGEXP.test(path21);
   }
   /**
   * Returns true for paths that are declared relative to some unknown base
   * path. For example, "foo/bar/" is relative both "/foo/bar/" is not.
   */
-  static isRelativePath(path20) {
-    return !/^(?:[a-zA-Z]+:)?\//.test(path20);
+  static isRelativePath(path21) {
+    return !/^(?:[a-zA-Z]+:)?\//.test(path21);
   }
 };
 function isObject2(o) {
@@ -64804,9 +64804,9 @@ var NodeIO = class extends PlatformIO {
   }
   async init() {
     if (this._init) return this._init;
-    return Promise.all([import("node:fs"), import("node:path")]).then(([fs24, path20]) => {
-      this._fs = fs24.promises;
-      this._path = path20;
+    return Promise.all([import("node:fs"), import("node:path")]).then(([fs25, path21]) => {
+      this._fs = fs25.promises;
+      this._path = path21;
     });
   }
   setAllowNetwork(allow) {
@@ -64832,9 +64832,9 @@ var NodeIO = class extends PlatformIO {
         return this._fs.readFile(uri, "utf8");
     }
   }
-  resolve(base, path20) {
-    if (HTTPUtils.isAbsoluteURL(base) || HTTPUtils.isAbsoluteURL(path20)) return HTTPUtils.resolve(base, path20);
-    return this._path.resolve(base, decodeURIComponent(path20));
+  resolve(base, path21) {
+    if (HTTPUtils.isAbsoluteURL(base) || HTTPUtils.isAbsoluteURL(path21)) return HTTPUtils.resolve(base, path21);
+    return this._path.resolve(base, decodeURIComponent(path21));
   }
   dirname(uri) {
     if (HTTPUtils.isAbsoluteURL(uri)) return HTTPUtils.dirname(uri);
@@ -64858,19 +64858,19 @@ var NodeIO = class extends PlatformIO {
       format: "GLTF",
       basename: FileUtils.basename(uri)
     });
-    const { _fs: fs24, _path: path20 } = this;
-    const dir = path20.dirname(uri);
+    const { _fs: fs25, _path: path21 } = this;
+    const dir = path21.dirname(uri);
     const jsonContent = JSON.stringify(json3, null, 2);
-    await fs24.writeFile(uri, jsonContent);
+    await fs25.writeFile(uri, jsonContent);
     this.lastWriteBytes += jsonContent.length;
     for (const batch of listBatches(Object.keys(resources), 10)) await Promise.all(batch.map(async (resourceURI) => {
       if (HTTPUtils.isAbsoluteURL(resourceURI)) {
         if (HTTPUtils.extension(resourceURI) === "bin") throw new Error(`Cannot write buffer to path "${resourceURI}".`);
         return;
       }
-      const resourcePath = path20.join(dir, decodeURIComponent(resourceURI));
-      await fs24.mkdir(path20.dirname(resourcePath), { recursive: true });
-      await fs24.writeFile(resourcePath, resources[resourceURI]);
+      const resourcePath = path21.join(dir, decodeURIComponent(resourceURI));
+      await fs25.mkdir(path21.dirname(resourcePath), { recursive: true });
+      await fs25.writeFile(resourcePath, resources[resourceURI]);
       this.lastWriteBytes += resources[resourceURI].byteLength;
     }));
   }
@@ -74621,8 +74621,8 @@ async function inspectPage(context2, page) {
     return evaluate(`(${script2})(...${JSON.stringify(args)})`, executionContextId);
   }
   async function findEngine() {
-    for (const { name, version: path20, banner, prefix: prefix2 = "" } of engines) {
-      const version2 = (path20 && await evaluate(`try { ${path20} } catch {}`)) ?? (banner && printed.map((line) => line.match(banner)?.[1]).find(Boolean));
+    for (const { name, version: path21, banner, prefix: prefix2 = "" } of engines) {
+      const version2 = (path21 && await evaluate(`try { ${path21} } catch {}`)) ?? (banner && printed.map((line) => line.match(banner)?.[1]).find(Boolean));
       if (/^\d[\w.-]{0,40}$/.test(version2)) return { name, version: prefix2 + version2 };
     }
     return null;
@@ -75137,17 +75137,17 @@ function assetAuthor(gameDir) {
 function upsertCredit(gameDir, relFile, entry2) {
   const creditsFile = path.join(path.resolve(gameDir), "credits.json");
   if (!fs3.statSync(creditsFile, { throwIfNoEntry: false })?.isFile()) return false;
-  let list;
+  let list2;
   try {
-    list = JSON.parse(fs3.readFileSync(creditsFile, "utf8"));
+    list2 = JSON.parse(fs3.readFileSync(creditsFile, "utf8"));
   } catch {
     return false;
   }
-  if (!Array.isArray(list)) return false;
+  if (!Array.isArray(list2)) return false;
   const record2 = { files: [relFile], ...entry2 };
   let replaced = false;
   const next = [];
-  for (const item of list) {
+  for (const item of list2) {
     if (item && Array.isArray(item.files) && item.files.includes(relFile)) {
       const rest = item.files.filter((f) => f !== relFile);
       if (rest.length) {
@@ -75889,9 +75889,9 @@ async function resizeTexturesInDoc(doc, maxTextureSize) {
   const { browser, page } = await openBrowser(async (b) => ({ browser: b, page: await b.newPage() }));
   let resized;
   try {
-    resized = await page.evaluate(async (list) => {
+    resized = await page.evaluate(async (list2) => {
       const results = [];
-      for (const item of list) {
+      for (const item of list2) {
         const img = new Image();
         img.src = item.dataUrl;
         await img.decode();
@@ -78679,8 +78679,8 @@ async function makeContactSheet(shots, outFile, { maxWidth = 1310, maxCellWidth 
 }
 
 // packages/checks/index.js
-import fs9 from "node:fs";
-import path7 from "node:path";
+import fs10 from "node:fs";
+import path8 from "node:path";
 
 // packages/formats/index.js
 var import_ajv2 = __toESM(require_ajv2(), 1);
@@ -79182,9 +79182,84 @@ function findCommands(texts) {
   return [...quotes].map((quote) => `页面写着“${quote}”，像是让人把命令复制到电脑里运行，请删掉`);
 }
 
-// packages/checks/secrets.js
+// packages/checks/libraries.js
 import fs8 from "node:fs";
 import path6 from "node:path";
+var restricted = [
+  { name: "Prosperity", terms: "商业使用只能试用 30 天", pattern: /\bProsperity (?:Public )?License\b|prosperitylicense\.com/i },
+  { name: "PolyForm", terms: "限制商业使用或使用范围", pattern: /\bPolyForm [\w ]{0,40}License\b|polyformproject\.org\/licenses/i },
+  { name: "Business Source License", terms: "到期以前限制正式使用", pattern: /\bBusiness Source License\b/i },
+  { name: "Commons Clause", terms: "不允许拿去卖", pattern: /\bCommons Clause\b/i },
+  { name: "Server Side Public License", terms: "不是 OSI 认可的开源许可证", pattern: /\bServer Side Public License\b/i },
+  { name: "GSAP Standard License", terms: "不是开源许可证，限制用在可视化动画工具里", pattern: /(?:gsap|greensock)\.com\/standard-license/i }
+];
+var isCode = (name) => /\.(?:[cm]?[jt]s|wasm|glsl|vert|frag|wgsl)$/i.test(name);
+var isLicense = (name) => /^(?:(?:un)?licen[cs]e|copying)(?:[.-].*)?$|\.licen[cs]e(?:\.(?:md|txt))?$/i.test(path6.posix.basename(name));
+var isVendor = (name) => /(?:^|\/)vendor\//.test(name);
+var list = (names) => `${names.slice(0, 3).join("、")}${names.length > 3 ? ` 等 ${names.length} 个文件` : ""}`;
+var meets = (license2, accept) => license2.replace(/[()]/g, " ").split(/\s+OR\s+/i).some((part) => part.split(/\s+AND\s+/i).every((id) => accept(id.trim())));
+var headBytes = 64e3;
+function readHead(file2) {
+  const head = Buffer.alloc(headBytes);
+  const handle = fs8.openSync(file2);
+  try {
+    return head.toString("utf8", 0, fs8.readSync(handle, head));
+  } finally {
+    fs8.closeSync(handle);
+  }
+}
+function findRestricted(files) {
+  const found = /* @__PURE__ */ new Map();
+  for (const [name, file2] of files) {
+    if (!isCode(name) && !isLicense(name)) continue;
+    const head = readHead(file2);
+    for (const kind of restricted) if (kind.pattern.test(head)) found.set(kind, [...found.get(kind) ?? [], name]);
+  }
+  return [...found].map(([{ name, terms }, names]) => `${list(names)} 提到了 ${name}，${terms}。先看许可证原文，确认游戏能不能带着它公开，不行就换一个库`);
+}
+function readCredits(file2) {
+  if (fs8.statSync(file2).size > 1e6) return null;
+  try {
+    const credits = JSON.parse(fs8.readFileSync(file2, "utf8"));
+    return Array.isArray(credits) ? credits.filter((credit) => credit && typeof credit === "object") : null;
+  } catch {
+    return null;
+  }
+}
+var listedFiles = ({ files, file: file2 }) => [files, file2].flat().filter((name) => typeof name === "string").map((name) => name.normalize("NFC"));
+function reviewCredits(credits, names) {
+  const notes = [];
+  const covered = /* @__PURE__ */ new Set();
+  for (const credit of credits) {
+    const listed = listedFiles(credit);
+    const mine = names.filter((name) => listed.some((item) => item.endsWith("/") ? name.startsWith(item) : name === item));
+    for (const name of mine) covered.add(name);
+    const title = [credit.name, listed[0]].find((text) => typeof text === "string" && text.trim()) ?? "有一项";
+    const license2 = typeof credit.license === "string" ? credit.license.trim() : "";
+    const code = mine.some((name) => isVendor(name) || isCode(name));
+    if (!license2) notes.push(`credits.json 里的 ${title} 没有写许可证`);
+    else if (!meets(license2, code ? isOpenSource : allowsRemix)) {
+      notes.push(`credits.json 里的 ${title} 写的许可证是 ${license2}，${code ? "不是 OSI 认可的开源许可证" : "不允许别人修改后再发布"}，或不在 SPDX 清单里。先看许可证原文，再决定能不能用`);
+    }
+  }
+  const unlisted = names.filter((name) => isVendor(name) && !isLicense(name) && !covered.has(name));
+  if (unlisted.length) notes.push(`${list(unlisted)} 没有写进 credits.json，请补上作者、许可证和来源`);
+  return notes;
+}
+function reviewLibraries(files) {
+  const names = [...files.keys()];
+  const notes = findRestricted(files);
+  if (files.has("credits.json")) {
+    const credits = readCredits(files.get("credits.json"));
+    return [...notes, ...credits ? reviewCredits(credits, names) : ["credits.json 读不出来，没法核对第三方库和素材的许可证"]];
+  }
+  const vendor = names.filter((name) => isVendor(name) && !isLicense(name));
+  return vendor.length ? [...notes, `${list(vendor)} 像是第三方库，但没有 credits.json，请写明每个库的作者、许可证和来源`] : notes;
+}
+
+// packages/checks/secrets.js
+import fs9 from "node:fs";
+import path7 from "node:path";
 
 // node_modules/@secretlint/core/module/helper/keyword-guard.js
 var ASCII_SIZE = 128;
@@ -84555,11 +84630,11 @@ var config2 = {
 };
 function isBinary(file2) {
   const head = Buffer.alloc(8e3);
-  const handle = fs8.openSync(file2);
+  const handle = fs9.openSync(file2);
   try {
-    return head.subarray(0, fs8.readSync(handle, head)).includes(0);
+    return head.subarray(0, fs9.readSync(handle, head)).includes(0);
   } finally {
-    fs8.closeSync(handle);
+    fs9.closeSync(handle);
   }
 }
 async function findSecrets(files) {
@@ -84567,7 +84642,7 @@ async function findSecrets(files) {
   for (const [name, file2] of files) {
     if (isBinary(file2)) continue;
     const { messages: messages41 } = await lintSource({
-      source: { filePath: name, content: fs8.readFileSync(file2, "utf8"), contentType: "text", ext: path6.extname(name) },
+      source: { filePath: name, content: fs9.readFileSync(file2, "utf8"), contentType: "text", ext: path7.extname(name) },
       options: { config: config2, maskSecrets: true }
     });
     for (const { ruleId, loc } of messages41) problems.push(`${name} 第 ${loc.start.line} 行像是密钥（${ruleId}），请删掉，并到对应的平台作废它`);
@@ -84577,11 +84652,11 @@ async function findSecrets(files) {
 
 // packages/checks/index.js
 function listFiles(dir, skip, prefix2 = "", files = /* @__PURE__ */ new Map()) {
-  for (const item of fs9.readdirSync(path7.join(dir, prefix2), { withFileTypes: true })) {
+  for (const item of fs10.readdirSync(path8.join(dir, prefix2), { withFileTypes: true })) {
     if (skip(item.name)) continue;
     const name = prefix2 + item.name;
     if (item.isDirectory()) listFiles(dir, skip, `${name}/`, files);
-    else if (item.isFile()) files.set(name.normalize("NFC"), path7.join(dir, name));
+    else if (item.isFile()) files.set(name.normalize("NFC"), path8.join(dir, name));
   }
   return files;
 }
@@ -84592,13 +84667,13 @@ function whyMissing(files, name) {
   return /(^|\/)(node_modules\/|\.)/.test(name) ? "，node_modules 和点开头的文件不会发布，请换个位置" : "";
 }
 function manifest(context2) {
-  const file2 = path7.join(context2.dir, "game.json");
-  const info = fs9.lstatSync(file2, { throwIfNoEntry: false });
+  const file2 = path8.join(context2.dir, "game.json");
+  const info = fs10.lstatSync(file2, { throwIfNoEntry: false });
   if (!info) return ["目录里没有 game.json"];
   if (!info.isFile() || info.size > 1e5) return ["game.json 必须是普通文件，不能超过 100 KB"];
   let game;
   try {
-    game = JSON.parse(fs9.readFileSync(file2, "utf8"));
+    game = JSON.parse(fs10.readFileSync(file2, "utf8"));
   } catch (error62) {
     return [`game.json 读不出来：${error62.message}`];
   }
@@ -84609,7 +84684,7 @@ function manifest(context2) {
 }
 function entry({ dir, game, files }) {
   if (files.has(game.entry.normalize("NFC"))) return [];
-  const link = fs9.lstatSync(path7.join(dir, game.entry), { throwIfNoEntry: false })?.isSymbolicLink();
+  const link = fs10.lstatSync(path8.join(dir, game.entry), { throwIfNoEntry: false })?.isSymbolicLink();
   return [link ? `入口页面 ${game.entry} 是符号链接，请换成普通文件` : `找不到入口页面 ${game.entry}${whyMissing(files, game.entry)}`];
 }
 function license({ dir, game }) {
@@ -84617,8 +84692,8 @@ function license({ dir, game }) {
   const { code, assets } = game.license;
   if (!isOpenSource(code)) problems.push(`代码许可证 ${code} 不是 OSI 认可的开源许可证`);
   if (!allowsRemix(assets)) problems.push(`素材许可证 ${assets} 不允许别人修改后再发布，或不在 SPDX 清单里`);
-  const file2 = fs9.readdirSync(dir, { withFileTypes: true }).find((item) => item.isFile() && /^((un)?licen[cs]e|copying)(\.(md|txt))?$/i.test(item.name));
-  const text = file2 && fs9.readFileSync(path7.join(dir, file2.name), "utf8").trim();
+  const file2 = fs10.readdirSync(dir, { withFileTypes: true }).find((item) => item.isFile() && /^((un)?licen[cs]e|copying)(\.(md|txt))?$/i.test(item.name));
+  const text = file2 && fs10.readFileSync(path8.join(dir, file2.name), "utf8").trim();
   if (!text) problems.push("缺少许可证全文，请放一个 LICENSE 文件");
   const unsigned = [];
   if (game.publishers.includes(placeholderAuthor)) unsigned.push("game.json 的 publishers");
@@ -84650,7 +84725,7 @@ async function commands(context2) {
 var checks = [
   { id: "manifest", title: "游戏名片格式正确", run: manifest },
   { id: "entry", title: "入口页面存在", needs: "manifest", run: entry },
-  { id: "license", title: "许可证允许别人修改和再发布", needs: "manifest", run: license },
+  { id: "license", title: "许可证允许别人修改和再发布", needs: "manifest", run: license, remind: ({ files }) => reviewLibraries(files) },
   { id: "portable", title: "换一个网址目录也能运行", needs: "entry", run: portable },
   { id: "first-frame", title: "10 秒内出画面", needs: "entry", run: firstFrame },
   { id: "runtime", title: "试玩时没有报错和缺失的文件", needs: "entry", run: runtime },
@@ -84663,22 +84738,25 @@ function tidy(problems, length3 = 300, most = 10) {
   return lines.length > most ? [...lines.slice(0, most), `另外还有 ${lines.length - most} 个`] : lines;
 }
 var playProblems = (files, played) => tidy([...failures(files, played), ...wrongPaths(played)]);
-async function runCheck({ needs, run }, context2, results) {
+async function runCheck({ needs, run, remind }, context2, results) {
   const blocker = results.find(({ id, status }) => id === needs && status !== "passed");
   if (blocker) return { status: "skipped", problems: [`先解决“${blocker.title}”这一项`] };
   try {
     const problems = tidy(await run(context2));
-    return { status: problems.length ? "failed" : "passed", problems };
+    const notes = tidy(remind?.(context2) ?? []);
+    return { status: problems.length ? "failed" : "passed", problems, ...notes.length && { notes } };
   } catch (error62) {
     if (!(error62 instanceof NotChecked)) throw error62;
     return { status: "skipped", problems: tidy([error62.message]) };
   }
 }
+var listNotes = (results) => results.flatMap(({ notes = [] }) => notes);
 function summarize(results) {
   const count = (status) => results.filter((r) => r.status === status).length;
   if (count("failed")) return "没有通过，请先处理标出来的问题。";
   if (count("skipped")) return `有 ${count("skipped")} 项没有检查，还不能算通过。`;
-  return `${results.length} 项检查全部通过。`;
+  const notes = listNotes(results).length;
+  return `${results.length} 项检查全部通过${notes ? `，另有 ${notes} 条提醒` : ""}。`;
 }
 async function runChecks(context2, skip = []) {
   const results = [];
@@ -84699,8 +84777,8 @@ function listProblems(results) {
   return (failed.length ? failed : results).flatMap(({ title, problems }) => problems.map((problem) => `${title}：${problem}`));
 }
 async function checkGame(directory, { cover = false } = {}) {
-  const dir = path7.resolve(directory);
-  if (!fs9.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${dir}`);
+  const dir = path8.resolve(directory);
+  if (!fs10.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${dir}`);
   const context2 = { dir, files: publicFiles(dir), options: { cover } };
   const report = await runChecks(context2);
   return cover ? { ...report, cover: (await context2.play)?.cover ?? null } : report;
@@ -84711,7 +84789,7 @@ async function checkPackage(dir, game, options2) {
   const { traits, used, errors, missing, external, cover } = await context2.play ?? {};
   if (!traits) return { report, game: context2.game };
   const { firstFrameMs, ...rest } = traits;
-  const unpackedBytes = [...context2.files.values()].reduce((sum2, file2) => sum2 + fs9.statSync(file2).size, 0);
+  const unpackedBytes = [...context2.files.values()].reduce((sum2, file2) => sum2 + fs10.statSync(file2).size, 0);
   return {
     report,
     game: context2.game,
@@ -84723,20 +84801,20 @@ async function checkPackage(dir, game, options2) {
 var marks = { passed: "✓", failed: "✗", skipped: "-" };
 var describeReport = ({ dir, summary, results }) => [
   `检查目录：${dir}`,
-  ...results.flatMap(({ status, title, problems }) => [`${marks[status]} ${title}${status === "skipped" ? "（没有检查）" : ""}`, ...problems.map((p) => `    ${p}`)]),
+  ...results.flatMap(({ status, title, problems, notes = [] }) => [`${marks[status]} ${title}${status === "skipped" ? "（没有检查）" : ""}`, ...problems.map((p) => `    ${p}`), ...notes.map((note) => `    提醒：${note}`)]),
   summary
 ].join("\n");
 
 // packages/console/index.js
 import { randomBytes as randomBytes2 } from "node:crypto";
-import fs22 from "node:fs";
-import path18 from "node:path";
+import fs23 from "node:fs";
+import path19 from "node:path";
 
 // packages/projects/index.js
 import { createHash } from "node:crypto";
 import { once as once2 } from "node:events";
-import fs10 from "node:fs";
-import path8 from "node:path";
+import fs11 from "node:fs";
+import path9 from "node:path";
 import { setTimeout as sleep3 } from "node:timers/promises";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
@@ -84932,8 +85010,8 @@ var validateRequestTarget = (target) => {
   const query = target.indexOf("?");
   const backslash = target.indexOf("\\");
   if (backslash !== -1 && (query === -1 || backslash < query)) throw new RequestError("Backslash in request path");
-  const path20 = query === -1 ? target : target.slice(0, query);
-  if (path20.includes("%") && reEncodedDotSegment.test(path20)) throw new RequestError("Encoded dot segment in request path");
+  const path21 = query === -1 ? target : target.slice(0, query);
+  if (path21.includes("%") && reEncodedDotSegment.test(path21)) throw new RequestError("Encoded dot segment in request path");
 };
 var buildUrl = (scheme, host, incomingUrl) => {
   const url2 = `${scheme}://${host}${incomingUrl}`;
@@ -86202,10 +86280,10 @@ var ENCODINGS = {
   gzip: ".gz"
 };
 var ENCODINGS_ORDERED_KEYS = Object.keys(ENCODINGS);
-var getStats = (path20) => {
+var getStats = (path21) => {
   let stats;
   try {
-    stats = statSync(path20);
+    stats = statSync(path21);
   } catch {
   }
   return stats;
@@ -86285,29 +86363,29 @@ var serveStatic = (options2 = { root: "" }) => {
         }
       }
     }
-    let path20 = join2(root || (optionPath ? "" : "."), filename);
-    let stats = getStats(path20);
+    let path21 = join2(root || (optionPath ? "" : "."), filename);
+    let stats = getStats(path21);
     if (stats && stats.isDirectory()) {
       const indexFile = options2.index ?? "index.html";
-      path20 = join2(path20, indexFile);
-      stats = getStats(path20);
+      path21 = join2(path21, indexFile);
+      stats = getStats(path21);
     }
     if (!stats) {
-      await options2.onNotFound?.(path20, c);
+      await options2.onNotFound?.(path21, c);
       return next();
     }
-    const mimeType = getMimeType(path20);
+    const mimeType = getMimeType(path21);
     c.header("Content-Type", mimeType || "application/octet-stream");
     if (options2.precompressed && (!mimeType || mimeType === "application/octet-stream" || COMPRESSIBLE_CONTENT_TYPE_REGEX.test(mimeType))) {
       const acceptEncodingSet = new Set(c.req.header("Accept-Encoding")?.split(",").map((encoding) => encoding.trim()));
       for (const encoding of ENCODINGS_ORDERED_KEYS) {
         if (!acceptEncodingSet.has(encoding)) continue;
-        const precompressedStats = getStats(path20 + ENCODINGS[encoding]);
+        const precompressedStats = getStats(path21 + ENCODINGS[encoding]);
         if (precompressedStats) {
           c.header("Content-Encoding", encoding);
           c.header("Vary", "Accept-Encoding", { append: true });
           stats = precompressedStats;
-          path20 = path20 + ENCODINGS[encoding];
+          path21 = path21 + ENCODINGS[encoding];
           break;
         }
       }
@@ -86318,14 +86396,14 @@ var serveStatic = (options2 = { root: "" }) => {
     if (c.req.method === "HEAD") {
       c.header("Content-Length", size.toString());
       c.status(200);
-      await options2.onFound?.(path20, c);
+      await options2.onFound?.(path21, c);
       return c.body(null);
     } else if (!range) {
       c.header("Content-Length", size.toString());
       c.status(200);
-      await options2.onFound?.(path20, c);
+      await options2.onFound?.(path21, c);
       if (size === 0) return c.body(null);
-      return c.body(createStreamBody(createReadStream(path20, { end: size - 1 })));
+      return c.body(createStreamBody(createReadStream(path21, { end: size - 1 })));
     } else {
       c.header("Accept-Ranges", "bytes");
       const resolvedRange = resolveByteRange(parseByteRange(range) ?? {
@@ -86335,7 +86413,7 @@ var serveStatic = (options2 = { root: "" }) => {
       if (!resolvedRange) {
         c.header("Content-Range", `bytes */${size}`);
         c.status(416);
-        await options2.onFound?.(path20, c);
+        await options2.onFound?.(path21, c);
         return c.body(null);
       } else {
         const { start, end } = resolvedRange;
@@ -86343,8 +86421,8 @@ var serveStatic = (options2 = { root: "" }) => {
         c.header("Content-Length", chunkSize.toString());
         c.header("Content-Range", `bytes ${start}-${end}/${size}`);
         c.status(206);
-        await options2.onFound?.(path20, c);
-        return c.body(createStreamBody(createReadStream(path20, {
+        await options2.onFound?.(path21, c);
+        return c.body(createStreamBody(createReadStream(path21, {
           start,
           end
         })));
@@ -86454,26 +86532,26 @@ var throwNestingLimitExceeded = () => {
 };
 
 // node_modules/hono/dist/utils/url.js
-var splitPath = (path20) => {
-  const paths = path20.split("/");
+var splitPath = (path21) => {
+  const paths = path21.split("/");
   if (paths[0] === "") paths.shift();
   return paths;
 };
 var splitRoutingPath = (routePath2) => {
-  const { groups, path: path20 } = extractGroupsFromPath(routePath2);
-  const paths = splitPath(path20);
+  const { groups, path: path21 } = extractGroupsFromPath(routePath2);
+  const paths = splitPath(path21);
   return replaceGroupMarks(paths, groups);
 };
-var extractGroupsFromPath = (path20) => {
+var extractGroupsFromPath = (path21) => {
   const groups = [];
-  path20 = path20.replace(/\{[^}]+\}/g, (match2, index) => {
+  path21 = path21.replace(/\{[^}]+\}/g, (match2, index) => {
     const mark = `@${index}`;
     groups.push([mark, match2]);
     return mark;
   });
   return {
     groups,
-    path: path20
+    path: path21
   };
 };
 var replaceGroupMarks = (paths, groups) => {
@@ -86540,12 +86618,12 @@ var getPath = (request) => {
       const queryIndex = url2.indexOf("?", i2);
       const hashIndex = url2.indexOf("#", i2);
       const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
-      const path20 = url2.slice(start, end);
-      const decoded = tryDecode2(path20, decodeURIWithPreservedPercent);
-      if (/%(?![0-9A-Fa-f]{2})/.test(path20)) {
+      const path21 = url2.slice(start, end);
+      const decoded = tryDecode2(path21, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path21)) {
         const rewritten = new URL("http://localhost");
         rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
-        if (tryDecode2(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode2(path20.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+        if (tryDecode2(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode2(path21.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
       }
       return decoded;
     } else if (charCode === 63 || charCode === 35) break;
@@ -86560,9 +86638,9 @@ var mergePath = (base, sub2, ...rest) => {
   if (rest.length) sub2 = mergePath(sub2, ...rest);
   return `${base?.[0] === "/" ? "" : "/"}${base}${sub2 === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub2?.[0] === "/" ? sub2.slice(1) : sub2}`}`;
 };
-var checkOptionalParameter = (path20) => {
-  if (path20.charCodeAt(path20.length - 1) !== 63 || !path20.includes(":")) return null;
-  const segments = path20.split("/");
+var checkOptionalParameter = (path21) => {
+  if (path21.charCodeAt(path21.length - 1) !== 63 || !path21.includes(":")) return null;
+  const segments = path21.split("/");
   const results = [];
   let basePath = "";
   segments.forEach((segment) => {
@@ -86673,9 +86751,9 @@ var HonoRequest = class {
   */
   path;
   bodyCache = {};
-  constructor(request, path20 = "/", matchResult = [[]]) {
+  constructor(request, path21 = "/", matchResult = [[]]) {
     this.raw = request;
-    this.path = path20;
+    this.path = path21;
     this.#matchResult = matchResult;
   }
   param(key) {
@@ -87370,14 +87448,14 @@ var UnsupportedPathError = class extends Error {
 var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
 
 // node_modules/hono/dist/utils/mount.js
-var countTrailingSlashes = (path20) => {
-  let index = path20.length;
-  while (index > 0 && path20.charCodeAt(index - 1) === 47) index--;
-  return path20.length - index;
+var countTrailingSlashes = (path21) => {
+  let index = path21.length;
+  while (index > 0 && path21.charCodeAt(index - 1) === 47) index--;
+  return path21.length - index;
 };
 var getPathPrefixLength = (c, pathPrefix, routePath2) => {
   if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
-  const path20 = c.req.path;
+  const path21 = c.req.path;
   const matchResult = c.req[GET_MATCH_RESULT];
   const paramNames = /* @__PURE__ */ new Set();
   let length3 = 0;
@@ -87393,8 +87471,8 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
       const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern2[1]]] : matchResult[0][c.req.routeIndex][1][pattern2[1]];
       length3 += value.length + 1;
     } else if (pattern2 || part.endsWith("*")) {
-      const end = path20.indexOf("/", length3 + 1);
-      length3 = end === -1 ? path20.length : end;
+      const end = path21.indexOf("/", length3 + 1);
+      length3 = end === -1 ? path21.length : end;
     } else length3 += part.length + 1;
   }
   return length3;
@@ -87402,23 +87480,23 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
 var createMountedRequest = (c, pathPrefix, routePath2) => {
   if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
   const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
-  const path20 = c.req.path.slice(prefixLength) || "/";
-  if (prefixLength > c.req.path.length || path20[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path20)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const path21 = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path21[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path21)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawUrl = c.req.raw.url;
   if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawPathEnd = rawUrl.search(/[?#]/);
   const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
   if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
   const url2 = new URL(rawUrl);
-  url2.pathname = path20.replace(/[\\\t\n\r]/g, encodeURIComponent);
-  if (path20.includes("%")) {
+  url2.pathname = path21.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path21.includes("%")) {
     let decoded;
     try {
-      decoded = decodeURI(path20);
+      decoded = decodeURI(path21);
     } catch {
     }
     if (decoded === void 0) {
-      if (tryDecode2(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path20) throw new HTTPException(400, { message: "Invalid mounted path" });
+      if (tryDecode2(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path21) throw new HTTPException(400, { message: "Invalid mounted path" });
     }
   }
   return new Request(url2, c.req.raw);
@@ -87464,8 +87542,8 @@ var Hono = class Hono2 {
         return this;
       };
     });
-    this.on = (method, path20, ...handlers) => {
-      for (const p of [path20].flat()) {
+    this.on = (method, path21, ...handlers) => {
+      for (const p of [path21].flat()) {
         this.#path = p;
         for (const m of [method].flat()) {
           const methodName = m.toUpperCase();
@@ -87519,8 +87597,8 @@ var Hono = class Hono2 {
   * app.route("/api", app2) // GET /api/user
   * ```
   */
-  route(path20, app) {
-    const subApp = this.basePath(path20);
+  route(path21, app) {
+    const subApp = this.basePath(path21);
     app.routes.map((r) => {
       let handler;
       if (app.errorHandler === errorHandler) handler = r.handler;
@@ -87545,9 +87623,9 @@ var Hono = class Hono2 {
   * const api = new Hono().basePath('/api')
   * ```
   */
-  basePath(path20) {
+  basePath(path21) {
     const subApp = this.#clone();
-    subApp._basePath = mergePath(this._basePath, path20);
+    subApp._basePath = mergePath(this._basePath, path21);
     return subApp;
   }
   /**
@@ -87625,7 +87703,7 @@ var Hono = class Hono2 {
   * })
   * ```
   */
-  mount(path20, applicationHandler, options2) {
+  mount(path21, applicationHandler, options2) {
     let replaceRequest;
     let optionHandler;
     if (options2) {
@@ -87656,18 +87734,18 @@ var Hono = class Hono2 {
       if (res) return res;
       await next();
     };
-    this.#addRoute("ALL", /(?:^|\/)\*$/.test(path20) ? path20 : mergePath(path20, "*"), handler);
+    this.#addRoute("ALL", /(?:^|\/)\*$/.test(path21) ? path21 : mergePath(path21, "*"), handler);
     return this;
   }
-  #addRoute(method, path20, handler, baseRoutePath) {
-    path20 = mergePath(this._basePath, path20);
+  #addRoute(method, path21, handler, baseRoutePath) {
+    path21 = mergePath(this._basePath, path21);
     const r = {
       basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
-      path: path20,
+      path: path21,
       method,
       handler
     };
-    this.router.add(method, path20, [handler, r]);
+    this.router.add(method, path21, [handler, r]);
     this.routes.push(r);
   }
   #handleError(err2, c) {
@@ -87682,10 +87760,10 @@ var Hono = class Hono2 {
       });
       return headRes;
     })();
-    const path20 = this.getPath(request, { env });
-    const matchResult = this.router.match(method, path20);
+    const path21 = this.getPath(request, { env });
+    const matchResult = this.router.match(method, path21);
     const c = new Context(request, {
-      path: path20,
+      path: path21,
       matchResult,
       env,
       executionCtx,
@@ -87773,19 +87851,19 @@ var createNullObject = () => /* @__PURE__ */ Object.create(null);
 
 // node_modules/hono/dist/router/reg-exp-router/matcher.js
 var emptyParam = [];
-function match(method, path20) {
+function match(method, path21) {
   const matchers = this.buildAllMatchers();
-  const match2 = ((method2, path21) => {
+  const match2 = ((method2, path22) => {
     const matcher = matchers[method2] || matchers["ALL"];
-    const staticMatch = matcher[2][path21];
+    const staticMatch = matcher[2][path22];
     if (staticMatch) return staticMatch;
-    const match3 = path21.match(matcher[0]);
+    const match3 = path22.match(matcher[0]);
     if (!match3) return [[], emptyParam];
     const index = match3.indexOf("", 1);
     return [matcher[1][index], match3];
   });
   this.match = match2;
-  return match2(method, path20);
+  return match2(method, path21);
 }
 
 // node_modules/hono/dist/router/reg-exp-router/node.js
@@ -87878,11 +87956,11 @@ var Trie = class {
   #root = new Node2();
   #index = 0;
   paths = createNullObject();
-  insert(path20, isStatic) {
+  insert(path21, isStatic) {
     const keys = [];
     if (isStatic) {
-      this.#root.insert(path20.split(""), -1, [], this.#context, keys);
-      this.paths[path20] = [
+      this.#root.insert(path21.split(""), -1, [], this.#context, keys);
+      this.paths[path21] = [
         -1,
         [],
         keys
@@ -87891,7 +87969,7 @@ var Trie = class {
     }
     const paramAssoc = [];
     const groups = [];
-    let markedPath = path20;
+    let markedPath = path21;
     for (let i2 = 0; ; ) {
       let replaced = false;
       markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
@@ -87912,7 +87990,7 @@ var Trie = class {
       }
     }
     this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
-    this.paths[path20] = [
+    this.paths[path21] = [
       this.#index++,
       paramAssoc,
       keys
@@ -87965,14 +88043,14 @@ var RegExpRouter = class {
     this.#handlers = { ["ALL"]: [] };
     this.#tries = { ["ALL"]: new Trie() };
   }
-  #insertPath(method, path20) {
+  #insertPath(method, path21) {
     try {
-      this.#tries[method].insert(path20, !/\*|\/:/.test(path20));
+      this.#tries[method].insert(path21, !/\*|\/:/.test(path21));
     } catch (e) {
-      throw e === PATH_ERROR ? new UnsupportedPathError(path20) : e;
+      throw e === PATH_ERROR ? new UnsupportedPathError(path21) : e;
     }
   }
-  add(method, path20, handler) {
+  add(method, path21, handler) {
     const handlers = this.#handlers;
     if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     const tries = this.#tries;
@@ -87981,12 +88059,12 @@ var RegExpRouter = class {
       handlers[method] = [...handlers["ALL"]];
       for (const p in tries["ALL"].paths) this.#insertPath(method, p);
     }
-    if (path20 === "/*") path20 = "*";
+    if (path21 === "/*") path21 = "*";
     const methods = method === "ALL" ? Object.keys(handlers) : [method];
-    const paths = checkOptionalParameter(path20) || [path20];
-    for (const path21 of paths) for (const m of methods) {
-      if (!tries[m].paths[path21]) this.#insertPath(m, path21);
-      handlers[m].push([handler, path21]);
+    const paths = checkOptionalParameter(path21) || [path21];
+    for (const path22 of paths) for (const m of methods) {
+      if (!tries[m].paths[path22]) this.#insertPath(m, path22);
+      handlers[m].push([handler, path22]);
     }
   }
   match = match;
@@ -88011,14 +88089,14 @@ var RegExpRouter = class {
       }, createNullObject())];
     });
     const wildcards = Object.keys(own2).filter((p) => endsWithWildcard(trie.paths[p][2]));
-    for (const path20 in trie.paths) {
-      const [index, , keys] = trie.paths[path20];
-      const indexes = [...own2[path20]];
-      for (const p of wildcards) if (p !== path20 && covers(trie.paths[p][2], keys)) indexes.push(...own2[p]);
+    for (const path21 in trie.paths) {
+      const [index, , keys] = trie.paths[path21];
+      const indexes = [...own2[path21]];
+      for (const p of wildcards) if (p !== path21 && covers(trie.paths[p][2], keys)) indexes.push(...own2[p]);
       const data = indexes.sort((a, b) => a - b).map((i2) => entries[i2]);
       if (index === -1) {
         const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
-        staticMap[path20] = [data, last === -1 ? emptyParam : path20.match(regexp).slice(0, last + 1)];
+        staticMap[path21] = [data, last === -1 ? emptyParam : path21.match(regexp).slice(0, last + 1)];
       } else handlerData[index] = data;
     }
     return [
@@ -88037,15 +88115,15 @@ var SmartRouter = class {
   constructor(init) {
     this.#routers = init.routers;
   }
-  add(method, path20, handler) {
+  add(method, path21, handler) {
     if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     this.#routes.push([
       method,
-      path20,
+      path21,
       handler
     ]);
   }
-  match(method, path20) {
+  match(method, path21) {
     if (!this.#routes) throw new Error("Fatal error");
     const routers = this.#routers;
     const routes = this.#routes;
@@ -88056,7 +88134,7 @@ var SmartRouter = class {
       const router = routers[i2];
       try {
         for (let i3 = 0, len3 = routes.length; i3 < len3; i3++) router.add(...routes[i3]);
-        res = router.match(method, path20);
+        res = router.match(method, path21);
       } catch (e) {
         if (e instanceof UnsupportedPathError) continue;
         throw e;
@@ -88085,9 +88163,9 @@ var Node4 = class Node5 {
   #patterns = [];
   #pattern;
   #params = emptyParams;
-  insert(method, path20, handler) {
+  insert(method, path21, handler) {
     let curNode = this;
-    const parts = splitRoutingPath(path20);
+    const parts = splitRoutingPath(path21);
     const possibleKeys = /* @__PURE__ */ new Set();
     let i2 = 0;
     for (const p of parts) {
@@ -88125,11 +88203,11 @@ var Node4 = class Node5 {
       }
     }
   }
-  search(method, path20) {
+  search(method, path21) {
     const handlerSets = [];
     this.#params = emptyParams;
     let curNodes = [this];
-    const parts = splitPath(path20);
+    const parts = splitPath(path21);
     const curNodesQueue = [];
     const len2 = parts.length;
     let partOffsets = null;
@@ -88165,13 +88243,13 @@ var Node4 = class Node5 {
           if (matcher !== true) {
             if (!partOffsets) {
               partOffsets = [];
-              let offset = path20[0] === "/" ? 1 : 0;
+              let offset = path21[0] === "/" ? 1 : 0;
               for (let p = 0; p < len2; p++) {
                 partOffsets[p] = offset;
                 offset += parts[p].length + 1;
               }
             }
-            const restPathString = path20.slice(partOffsets[i2]);
+            const restPathString = path21.slice(partOffsets[i2]);
             const m = matcher.exec(restPathString);
             if (m) {
               if (!Object.hasOwn(params, name)) params[name] = m[0];
@@ -88212,11 +88290,11 @@ var Node4 = class Node5 {
 var TrieRouter = class {
   name = "TrieRouter";
   #node = new Node4();
-  add(method, path20, handler) {
-    for (const result of checkOptionalParameter(path20) || [path20]) this.#node.insert(method, result, handler);
+  add(method, path21, handler) {
+    for (const result of checkOptionalParameter(path21) || [path21]) this.#node.insert(method, result, handler);
   }
-  match(method, path20) {
-    return this.#node.search(method, path20);
+  match(method, path21) {
+    return this.#node.search(method, path21);
   }
 };
 
@@ -88263,18 +88341,18 @@ var withIdea = (design, idea, blank) => design.replace(/^# .*\n/, (heading) => [
 function createGame(directory, { template = "2d", title, author = placeholderAuthor, idea }) {
   if (!Object.hasOwn(templates, template)) throw Error(`没有这个模板：${template}。可以选 ${Object.keys(templates).join("、")}`);
   const wish = tidyIdea(idea);
-  const files = publicFiles(path8.join(shelf, template));
-  const game = JSON.parse(fs10.readFileSync(files.get("game.json"), "utf8"));
+  const files = publicFiles(path9.join(shelf, template));
+  const game = JSON.parse(fs11.readFileSync(files.get("game.json"), "utf8"));
   const oldTitle = game.title.zh;
   const newTitle = title.trim();
   game.title = { [new RegExp("\\p{Script=Han}", "u").test(newTitle) ? "zh" : "en"]: newTitle };
   game.publishers = [author];
   const problems = gameProblems(game);
   if (problems.length) throw Error(problems.join("\n"));
-  const dir = path8.resolve(directory);
-  const info = fs10.statSync(dir, { throwIfNoEntry: false });
+  const dir = path9.resolve(directory);
+  const info = fs11.statSync(dir, { throwIfNoEntry: false });
   if (info && !info.isDirectory()) throw Error(`这里已经有一个同名的文件：${dir}`);
-  if (info && fs10.readdirSync(dir).length) throw Error(`目录里已经有东西了，请换一个新目录：${dir}`);
+  if (info && fs11.readdirSync(dir).length) throw Error(`目录里已经有东西了，请换一个新目录：${dir}`);
   const rename = (text) => text.replaceAll(oldTitle, () => newTitle);
   const edits = {
     "game.json": () => `${JSON.stringify(game, null, 2)}
@@ -88286,33 +88364,33 @@ function createGame(directory, { template = "2d", title, author = placeholderAut
     ...wish && { "design.md": (text) => withIdea(text, wish, template === "blank") }
   };
   for (const [name, file2] of files) {
-    const target = path8.join(dir, name);
-    const content = fs10.readFileSync(file2);
-    fs10.mkdirSync(path8.dirname(target), { recursive: true });
-    fs10.writeFileSync(target, edits[name]?.(content.toString()) ?? content);
+    const target = path9.join(dir, name);
+    const content = fs11.readFileSync(file2);
+    fs11.mkdirSync(path9.dirname(target), { recursive: true });
+    fs11.writeFileSync(target, edits[name]?.(content.toString()) ?? content);
   }
   return dir;
 }
 function entryPage(files) {
   try {
-    return JSON.parse(fs10.readFileSync(files.get("game.json"), "utf8")).entry.normalize("NFC");
+    return JSON.parse(fs11.readFileSync(files.get("game.json"), "utf8")).entry.normalize("NFC");
   } catch {
     return "index.html";
   }
 }
 function findGame(directory) {
-  const dir = path8.resolve(directory);
-  if (!fs10.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${dir}`);
+  const dir = path9.resolve(directory);
+  if (!fs11.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${dir}`);
   const files = publicFiles(dir);
   const entry2 = entryPage(files);
-  if (!files.has(entry2)) throw Error(`找不到入口页面：${path8.join(dir, entry2)}`);
+  if (!files.has(entry2)) throw Error(`找不到入口页面：${path9.join(dir, entry2)}`);
   return { dir, files, entry: entry2 };
 }
 function fingerprint(dir) {
   try {
     const hash3 = createHash("sha256");
     for (const [name, file2] of publicFiles(dir)) {
-      const { size, mtimeMs } = fs10.statSync(file2);
+      const { size, mtimeMs } = fs11.statSync(file2);
       hash3.update(`${name}
 ${size} ${mtimeMs}
 `);
@@ -88353,7 +88431,7 @@ async function previewGame(directory, { port = 0 } = {}) {
     const type = getMimeType(file2);
     if (!type?.startsWith("text/html") || !/^(document|iframe)$/.test(c.req.header("sec-fetch-dest"))) return serveStatic({ path: file2 })(c, next);
     const since = fingerprint(dir);
-    return c.body(Buffer.concat([fs10.readFileSync(file2), Buffer.from(`
+    return c.body(Buffer.concat([fs11.readFileSync(file2), Buffer.from(`
 <script type="module" async src="/.wishplay/reload.js?since=${since}"></script>
 `)]), 200, { "content-type": type });
   });
@@ -88372,9 +88450,9 @@ async function previewGame(directory, { port = 0 } = {}) {
 }
 
 // packages/projects/playtest.js
-import fs11 from "node:fs";
+import fs12 from "node:fs";
 import os3 from "node:os";
-import path9 from "node:path";
+import path10 from "node:path";
 import { setTimeout as sleep4 } from "node:timers/promises";
 var defaultPlan = "tests/playtest.json";
 var mostLines = 20;
@@ -89062,12 +89140,12 @@ async function playRun({ files, entry: entry2 }, { name, screen: screen2 = "comp
   };
 }
 function readPlan(files, planFile = defaultPlan) {
-  const file2 = planFile === defaultPlan ? files.get(planFile) : path9.resolve(planFile);
+  const file2 = planFile === defaultPlan ? files.get(planFile) : path10.resolve(planFile);
   if (!file2) return ["computer", "phone"].map((screen2) => ({ name: "打开看看", screen: screen2, steps: [] }));
   let plan;
   try {
-    if (fs11.statSync(file2).size > 1e5) throw Error("不能超过 100 KB");
-    plan = JSON.parse(fs11.readFileSync(file2, "utf8"));
+    if (fs12.statSync(file2).size > 1e5) throw Error("不能超过 100 KB");
+    plan = JSON.parse(fs12.readFileSync(file2, "utf8"));
   } catch (error62) {
     throw Error(`${planFile} 读不出来：${error62.message}`);
   }
@@ -89079,8 +89157,8 @@ async function playtest(directory, { screen: screen2, steps: steps2, planFile, o
 } } = {}) {
   const { dir, ...game } = findGame(directory);
   const runs = steps2 ? [{ name: "试玩", screen: screen2, steps: steps2 }] : readPlan(game.files, planFile);
-  const shotsDir = out ? path9.resolve(out) : fs11.mkdtempSync(path9.join(os3.tmpdir(), "wishplay-playtest-"));
-  fs11.mkdirSync(shotsDir, { recursive: true });
+  const shotsDir = out ? path10.resolve(out) : fs12.mkdtempSync(path10.join(os3.tmpdir(), "wishplay-playtest-"));
+  fs12.mkdirSync(shotsDir, { recursive: true });
   const end = performance.now() + seconds * 1e3;
   const clock = {
     left: () => signal?.aborted ? 0 : end - performance.now(),
@@ -89094,8 +89172,8 @@ async function playtest(directory, { screen: screen2, steps: steps2, planFile, o
     const picture = await taking;
     if (!picture) return null;
     count += 1;
-    const file2 = path9.join(shotsDir, `${String(count).padStart(2, "0")}.jpg`);
-    fs11.writeFileSync(file2, picture);
+    const file2 = path10.join(shotsDir, `${String(count).padStart(2, "0")}.jpg`);
+    fs12.writeFileSync(file2, picture);
     return file2;
   }
   const results = [];
@@ -89107,7 +89185,7 @@ async function playtest(directory, { screen: screen2, steps: steps2, planFile, o
   const hasBurst = runs.some(({ steps: steps3 }) => steps3.some(({ burst }) => Boolean(burst)));
   let sheet = null;
   if ((contactSheet || hasBurst) && allShots.length >= 2) {
-    sheet = await atMost(2e4, makeContactSheet(allShots, path9.join(shotsDir, "sheet.jpg")).catch(() => null));
+    sheet = await atMost(2e4, makeContactSheet(allShots, path10.join(shotsDir, "sheet.jpg")).catch(() => null));
   }
   return { dir, ok: results.every(({ ok }) => ok), shotsDir, ...sheet && { sheet }, runs: results };
 }
@@ -89135,7 +89213,7 @@ function describePlaytest({ ok, shotsDir, sheet, runs }) {
       ...console2.map((line) => `    控制台 ${line}`),
       ...state === null ? [] : [`    最后的状态：${tidy([JSON.stringify(state, shorten)], 2e3)}`]
     ]),
-    ...shots.length ? [`截图在 ${shotsDir}`, ...shots.map(({ name, file: file2 }) => `    ${path9.basename(file2)} ${name}`)] : [],
+    ...shots.length ? [`截图在 ${shotsDir}`, ...shots.map(({ name, file: file2 }) => `    ${path10.basename(file2)} ${name}`)] : [],
     ...sheet ? [`拼图在 ${sheet}`] : [],
     ok ? "玩完了，没有发现问题。" : "有问题，看上面标出来的地方。"
   ].map((line) => line.replace(new RegExp("\\p{C}+", "gu"), " ")).join("\n");
@@ -89144,21 +89222,21 @@ function describePlaytest({ ok, shotsDir, sheet, runs }) {
 // packages/projects/publish.js
 import { execFile } from "node:child_process";
 import { createHash as createHash3 } from "node:crypto";
-import fs15 from "node:fs";
+import fs16 from "node:fs";
 import os5 from "node:os";
-import path12 from "node:path";
+import path13 from "node:path";
 import { promisify } from "node:util";
 
 // packages/registry/entry.js
 import { hash as hash2 } from "node:crypto";
-import fs14 from "node:fs";
+import fs15 from "node:fs";
 import os4 from "node:os";
-import path11 from "node:path";
+import path12 from "node:path";
 
 // packages/registry/github.js
 import { execFileSync } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
-import fs12 from "node:fs/promises";
+import fs13 from "node:fs/promises";
 import { setTimeout as sleep5 } from "node:timers/promises";
 var api = "https://api.github.com";
 function localToken() {
@@ -89188,9 +89266,9 @@ function explain2({ headers, status, statusText }, message) {
   return `GitHub 返回 ${status}：${message ?? statusText}`;
 }
 function createGitHub({ token, fetch: fetch2 = globalThis.fetch } = {}) {
-  async function call(method, path20, body) {
-    const url2 = api + path20;
-    if (new URL(url2).href !== url2) throw Error(`不能用的 GitHub 地址：${path20}`);
+  async function call(method, path21, body) {
+    const url2 = api + path21;
+    if (new URL(url2).href !== url2) throw Error(`不能用的 GitHub 地址：${path21}`);
     const response = await patiently(fetch2, url2, {
       method,
       headers: {
@@ -89209,8 +89287,8 @@ function createGitHub({ token, fetch: fetch2 = globalThis.fetch } = {}) {
   return {
     // 登录的账号，没有登录时是 null
     me: async () => token ? call("GET", "/user") : null,
-    get: (path20) => call("GET", path20),
-    put: (path20, body) => call("PUT", path20, body),
+    get: (path21) => call("GET", path21),
+    put: (path21, body) => call("PUT", path21, body),
     // 下载公开文件，边下边算校验值。不写 file 就只算不存。跳转到别处或没有这个文件时返回 null
     async download(url2, { file: file2, limit, redirect: redirect2 = "follow" }) {
       const response = await patiently(fetch2, url2, { method: "GET", redirect: redirect2, signal: AbortSignal.timeout(6e5) });
@@ -89221,7 +89299,7 @@ function createGitHub({ token, fetch: fetch2 = globalThis.fetch } = {}) {
       }
       const hash3 = createHash2("sha256");
       let bytes = 0;
-      const output2 = file2 && await fs12.open(file2, "w");
+      const output2 = file2 && await fs13.open(file2, "w");
       try {
         for await (const chunk2 of response.body) {
           bytes += chunk2.length;
@@ -89239,8 +89317,8 @@ function createGitHub({ token, fetch: fetch2 = globalThis.fetch } = {}) {
 
 // packages/registry/unpack.js
 var import_yauzl = __toESM(require_yauzl(), 1);
-import fs13 from "node:fs";
-import path10 from "node:path";
+import fs14 from "node:fs";
+import path11 from "node:path";
 import { pipeline as pipeline2 } from "node:stream/promises";
 var limits = { packed: 2e8, unpacked: 5e8, files: 1e4 };
 var isLink = ({ externalFileAttributes }) => (externalFileAttributes >>> 16 & 61440) === 40960;
@@ -89258,9 +89336,9 @@ async function unpack(file2, dir) {
     names.add(plain);
     bytes += entry2.uncompressedSize;
     if (bytes > limits.unpacked) throw Error(`压缩包解开后超过 ${limits.unpacked / 1e6} MB`);
-    const target = path10.join(dir, name);
-    fs13.mkdirSync(path10.dirname(target), { recursive: true });
-    await pipeline2(await zip.openReadStreamPromise(entry2), fs13.createWriteStream(target, { flags: "wx" }));
+    const target = path11.join(dir, name);
+    fs14.mkdirSync(path11.dirname(target), { recursive: true });
+    await pipeline2(await zip.openReadStreamPromise(entry2), fs14.createWriteStream(target, { flags: "wx" }));
   }
 }
 
@@ -89323,7 +89401,7 @@ async function download(github, repo, wanted, file2, indexed) {
   };
 }
 function onlyFolder(dir) {
-  const items = fs14.readdirSync(dir, { withFileTypes: true }).filter(({ name }) => name !== "__MACOSX" && name !== ".DS_Store");
+  const items = fs15.readdirSync(dir, { withFileTypes: true }).filter(({ name }) => name !== "__MACOSX" && name !== ".DS_Store");
   return items.length === 1 && items[0].isDirectory() ? items[0].name : "";
 }
 function siteUrl(id) {
@@ -89338,7 +89416,7 @@ async function matchWeb(github, site, prefix2, entry2, used) {
   if (!opened) return null;
   const isSame = async (name, file2) => {
     if (!name.startsWith(prefix2)) return false;
-    const local = fs14.readFileSync(file2);
+    const local = fs15.readFileSync(file2);
     return (await read2(name, local.length))?.sha256 === hash2("sha256", local);
   };
   const queue = [...used];
@@ -89370,11 +89448,11 @@ var playsOnPhone = ({ authored, measured }) => authored.devices?.includes("phone
 var family = (license2) => license2?.replace(/-(only|or-later)$/, "");
 var introduce = ({ title, summary, tags = [], devices, assetsLicense }, confirmedByAuthor) => ({ title, summary, tags, ...devices && { devices }, ...assetsLicense && { assetsLicense }, confirmedByAuthor });
 async function buildEntry(draft, github, options2) {
-  const workDir = fs14.mkdtempSync(path11.join(os4.tmpdir(), "wishplay-"));
+  const workDir = fs15.mkdtempSync(path12.join(os4.tmpdir(), "wishplay-"));
   try {
     return await build2(draft, github, workDir, options2);
   } finally {
-    fs14.rmSync(workDir, { recursive: true, force: true, maxRetries: 3 });
+    fs15.rmSync(workDir, { recursive: true, force: true, maxRetries: 3 });
   }
 }
 async function build2(draft, github, workDir, options2) {
@@ -89403,24 +89481,24 @@ async function build2(draft, github, workDir, options2) {
       }
     }
   }
-  const archive = path11.join(workDir, "download");
+  const archive = path12.join(workDir, "download");
   const release = await download(github, repo, wanted, archive, !listed);
-  const unpacked = path11.join(workDir, "package");
+  const unpacked = path12.join(workDir, "package");
   if (isHtmlAsset(release.asset)) {
     if (wanted.entry && wanted.entry !== "index.html") throw Error("单文件 HTML 的入口固定为 index.html");
-    fs14.mkdirSync(unpacked);
-    fs14.renameSync(archive, path11.join(unpacked, "index.html"));
+    fs15.mkdirSync(unpacked);
+    fs15.renameSync(archive, path12.join(unpacked, "index.html"));
   } else {
     await unpack(archive, unpacked).catch((error62) => {
       throw Error(`解压失败：${error62.message}`);
     });
   }
-  const root = release.asset ? unpacked : path11.join(unpacked, onlyFolder(unpacked));
-  const folder = listed && !fs14.existsSync(path11.join(root, "game.json")) ? onlyFolder(root) : "";
-  const detectedEntry = wanted.entry ?? (fs14.existsSync(path11.join(root, "index.html")) ? "index.html" : fs14.existsSync(path11.join(root, "docs", "index.html")) ? "docs/index.html" : "index.html");
+  const root = release.asset ? unpacked : path12.join(unpacked, onlyFolder(unpacked));
+  const folder = listed && !fs15.existsSync(path12.join(root, "game.json")) ? onlyFolder(root) : "";
+  const detectedEntry = wanted.entry ?? (fs15.existsSync(path12.join(root, "index.html")) ? "index.html" : fs15.existsSync(path12.join(root, "docs", "index.html")) ? "docs/index.html" : "index.html");
   const fixed = listed ? void 0 : { entry: detectedEntry };
   const screen2 = isHtmlAsset(release.asset) ? { ...options2, slowGraphics: true } : options2;
-  const { report, game, used, measured, cover } = await checkPackage(path11.join(root, folder), fixed, screen2);
+  const { report, game, used, measured, cover } = await checkPackage(path12.join(root, folder), fixed, screen2);
   const problems = listProblems(report.results.filter(({ id, status: status2 }) => id !== "network" && !(options2?.allowLateFrame && id === "first-frame" && status2 === "skipped")));
   const licenseFile = await github.get(`/repos/${repo.full_name}/license?ref=${release.commit}`);
   let detected = licenseFile?.license?.spdx_id;
@@ -89453,7 +89531,7 @@ async function build2(draft, github, workDir, options2) {
     id: repo.full_name,
     status,
     repo: { url: `https://github.com/${repo.full_name}`, repositoryId: repo.id, license: license2, forkOf: repo.parent?.full_name ?? null },
-    release: { ...release, entry: path11.posix.join(folder, game.entry) },
+    release: { ...release, entry: path12.posix.join(folder, game.entry) },
     ...web && { web },
     measured: { checkedAt: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), ...measured },
     authored: introduce(listed ? { ...game, assetsLicense: game.license.assets } : draft.authored ?? {}, listed)
@@ -89520,10 +89598,10 @@ async function createRepo(dir, id, branch, me) {
       throw Error(error62.code === "ENOENT" ? "电脑上没有 git，请先安装" : `git 没有成功：${(error62.stderr || error62.message).trim()}`);
     }
   }
-  fs15.mkdirSync(path12.join(dir, "info"), { recursive: true });
-  fs15.writeFileSync(path12.join(dir, "info/attributes"), "* -text -filter -ident -working-tree-encoding\n");
+  fs16.mkdirSync(path13.join(dir, "info"), { recursive: true });
+  fs16.writeFileSync(path13.join(dir, "info/attributes"), "* -text -filter -ident -working-tree-encoding\n");
   await git("init", "-q", "--bare", "--template=", "--object-format=sha1", "-b", branch);
-  fs15.appendFileSync(path12.join(dir, "config"), `[remote "origin"]
+  fs16.appendFileSync(path13.join(dir, "config"), `[remote "origin"]
 	url = https://github.com/${id}.git
 [credential "https://github.com"]
 	helper =
@@ -89544,14 +89622,14 @@ async function dropIgnored(git, dir, files) {
   return dropped;
 }
 function pack(files, archive) {
-  const sizes = [...files].map(([name, file2]) => [name, fs15.statSync(file2).size]);
+  const sizes = [...files].map(([name, file2]) => [name, fs16.statSync(file2).size]);
   const large = sizes.filter(([, size]) => size > largestFile);
   if (large.length) throw Error(`GitHub 不收超过 ${megabytes(largestFile)} 的文件：${large.map(([name]) => oneLine(name)).join("、")}`);
   const bytes = sizes.reduce((sum2, [, size]) => sum2 + size, 0);
   if (bytes > limits.unpacked) throw Error(`游戏一共 ${megabytes(bytes)}，最多 ${megabytes(limits.unpacked)}`);
-  const data = zipSync(Object.fromEntries([...files].map(([name, file2]) => [name, fs15.readFileSync(file2)])), { mtime: new Date(1980, 0, 1) });
+  const data = zipSync(Object.fromEntries([...files].map(([name, file2]) => [name, fs16.readFileSync(file2)])), { mtime: new Date(1980, 0, 1) });
   if (data.length > limits.packed) throw Error(`打包后有 ${megabytes(data.length)}，最多 ${megabytes(limits.packed)}`);
-  fs15.writeFileSync(archive, data);
+  fs16.writeFileSync(archive, data);
   return bytes;
 }
 async function checkContent(content, me, ignored) {
@@ -89560,7 +89638,7 @@ async function checkContent(content, me, ignored) {
   if (game && !game.publishers.some((name) => sameName(name, me.login))) problems.push(`登录的账号 ${me.login} 不在 game.json 的 publishers 里，发布以后没法登记`);
   if (problems.length && ignored.length) problems.push(`.gitignore 排除的没有放进发布包：${ignored.join("、")}`);
   if (problems.length) throw Error(["还不能发布：", ...problems].join("\n- "));
-  return { game, cover };
+  return { game, cover, notes: listNotes(report.results) };
 }
 async function fetchOnline(git, wanted) {
   const refs = (await git("ls-remote", "origin", ...wanted)).split("\n").filter(Boolean).map((line) => line.split("	")[1]);
@@ -89607,14 +89685,14 @@ async function commitContent(git, mainContent, webContent, folder, { repo, id, b
 var openSite = ({ id, site }) => `gh api --method POST repos/${id}/pages -f build_type=legacy -f "source[branch]=${site}"`;
 function copyFilesTo(files, dest) {
   for (const [name, file2] of files) {
-    const target = path12.join(dest, name);
-    fs15.mkdirSync(path12.dirname(target), { recursive: true });
-    fs15.copyFileSync(file2, target);
+    const target = path13.join(dest, name);
+    fs16.mkdirSync(path13.dirname(target), { recursive: true });
+    fs16.copyFileSync(file2, target);
   }
 }
 function collectDistFiles(dir, dist) {
-  const distDir = path12.resolve(dir, dist);
-  if (!fs15.statSync(distDir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到构建产物目录：${distDir}`);
+  const distDir = path13.resolve(dir, dist);
+  if (!fs16.statSync(distDir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到构建产物目录：${distDir}`);
   const files = publicFiles(distDir);
   const srcFiles = publicFiles(dir);
   if (!files.has("game.json") && srcFiles.has("game.json")) files.set("game.json", srcFiles.get("game.json"));
@@ -89625,7 +89703,7 @@ function collectDistFiles(dir, dist) {
   }
   let entry2;
   try {
-    entry2 = JSON.parse(fs15.readFileSync(files.get("game.json"), "utf8")).entry;
+    entry2 = JSON.parse(fs16.readFileSync(files.get("game.json"), "utf8")).entry;
   } catch {
   }
   if (!entry2 || !files.has(entry2.normalize("NFC"))) {
@@ -89635,7 +89713,7 @@ function collectDistFiles(dir, dist) {
 }
 async function prepareRelease(hub, { dir, files, entry: entry2 }, tag, out, dist) {
   const { me, repo, id, branch, site } = hub;
-  const cwd = path12.join(out, "repo.git");
+  const cwd = path13.join(out, "repo.git");
   const git = await createRepo(cwd, id, branch, me);
   const ignored = await dropIgnored(git, dir, files);
   let packageFiles = files;
@@ -89651,24 +89729,24 @@ async function prepareRelease(hub, { dir, files, entry: entry2 }, tag, out, dist
     throw Error(`入口页面 ${entry2} 被 .gitignore 排除了，放不进发布包`);
   }
   const archive = `${id.split("/")[1]}-${tag}.zip`;
-  const bytes = pack(packageFiles, path12.join(out, archive));
-  const content = path12.join(out, "package");
-  await unpack(path12.join(out, archive), content);
-  const { dir: folder, base: page } = path12.posix.parse(packageEntry);
-  fs15.writeFileSync(path12.join(content, folder, ".nojekyll"), "");
+  const bytes = pack(packageFiles, path13.join(out, archive));
+  const content = path13.join(out, "package");
+  await unpack(path13.join(out, archive), content);
+  const { dir: folder, base: page } = path13.posix.parse(packageEntry);
+  fs16.writeFileSync(path13.join(content, folder, ".nojekyll"), "");
   let mainContent = content;
   if (distDir) {
-    mainContent = path12.join(out, "source");
-    fs15.mkdirSync(mainContent, { recursive: true });
+    mainContent = path13.join(out, "source");
+    fs16.mkdirSync(mainContent, { recursive: true });
     copyFilesTo(files, mainContent);
   }
   const { isUpdate, changes, replacesSite, pushes } = await commitContent(git, mainContent, content, folder, hub, tag);
-  const { game, cover } = await checkContent(content, me, ignored);
+  const { game, cover, notes: reminders } = await checkContent(content, me, ignored);
   const url2 = site && siteUrl(id) + (page === "index.html" ? "" : encodeURIComponent(page));
-  const coverFile = path12.join(out, "cover.webp");
-  if (cover) fs15.writeFileSync(coverFile, cover);
+  const coverFile = path13.join(out, "cover.webp");
+  if (cover) fs16.writeFileSync(coverFile, cover);
   const notes = [`**${everyLanguage(game.title)}**`, ...Object.values(game.summary), url2, cover && `![](https://github.com/${id}/releases/download/${tag}/cover.webp)`];
-  fs15.writeFileSync(path12.join(out, "notes.md"), `${notes.filter(Boolean).join("\n\n")}
+  fs16.writeFileSync(path13.join(out, "notes.md"), `${notes.filter(Boolean).join("\n\n")}
 `);
   const lines = changes.map(({ kind, name }) => `  ${isUpdate ? `${kind} ` : ""}${name}`);
   return {
@@ -89680,6 +89758,7 @@ async function prepareRelease(hub, { dir, files, entry: entry2 }, tag, out, dist
       `游戏：${everyLanguage(game.title)}。${everyLanguage(game.summary)}`,
       cover ? `封面：${coverFile} ，是打开游戏、点一下、按几个键以后自动截的。想换，就改开局那一屏` : "封面：没有截到，不附",
       `许可证：代码 ${game.license.code}，素材 ${game.license.assets}。公开以后，别人可以照它使用、修改和再发布，收不回来`,
+      ...reminders.map((note) => `提醒：${note}`),
       `版本：${tag}。发布以后标签和附件都不能改，就算删掉，这个版本号也不能再用`,
       url2 ? `网页版：${url2} ，谁都能打开玩${replacesSite ? "，会换掉那里现在的内容" : ""}` : `网页版：${repo?.has_pages ? "不管它，仓库现在的设置不变" : "不开，别人只能下载到本机玩"}`,
       ...distDir ? [`构建产物：${distDir}（发布包和网页版来自这里，主分支保留源码）`] : [],
@@ -89713,7 +89792,7 @@ async function prepareEntry(hub, github, tag, out) {
   const fork = isOwner ? null : await github.get(`/repos/${me.login}/${name}`);
   if (fork && !sameName(fork.parent?.full_name, registry2)) throw Error(`${me.login} 下面已经有一个不相干的 ${name}，先给它改名，才能 fork 登记库`);
   const branch = `game-${entry2.repo.repositoryId}`;
-  const cwd = path12.join(out, "registry.git");
+  const cwd = path13.join(out, "registry.git");
   const git = await createRepo(cwd, `${me.login}/${name}`, branch, me);
   await git("fetch", "-q", "--no-tags", `https://github.com/${registry2}.git`, "+refs/heads/main:refs/online/main");
   const file2 = entryPath(id);
@@ -89721,8 +89800,8 @@ async function prepareEntry(hub, github, tag, out) {
   if (old?.status === "blocked") throw Error(`登记库已经下架了 ${id}，要先和维护者联系`);
   const lasting = ({ measured, ...rest }) => JSON.stringify(rest);
   if (old && lasting(old) === lasting(entry2)) return { heading: `${id} ${tag} 已经登记好了：${siteUrl(registry2)}${gameFolder(id)}`, confirm: [], commands: [] };
-  const entryFile = path12.join(out, "entry.json");
-  fs15.writeFileSync(entryFile, formatEntry(entry2));
+  const entryFile = path13.join(out, "entry.json");
+  fs16.writeFileSync(entryFile, formatEntry(entry2));
   await git("read-tree", "refs/online/main");
   await git("update-index", "--add", "--cacheinfo", `100644,${await git("hash-object", "-w", "--no-filters", entryFile)},${file2}`);
   await git("update-ref", `refs/heads/${branch}`, await commit(git, await git("write-tree"), "refs/online/main", `Register ${id} ${tag}`));
@@ -89748,26 +89827,26 @@ async function prepareEntry(hub, github, tag, out) {
 }
 function remove(dir) {
   try {
-    fs15.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    fs16.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   } catch {
   }
 }
 async function preparePublish(directory, { repo, tag, web = true, dist }, github) {
   if (!isRepoId(repo)) throw Error("仓库要写成 作者/仓库名，例如 lamp/lamp-keeper");
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error("版本号要写成 v1.0.0 这样");
-  const game = dist ? { dir: path12.resolve(directory), files: publicFiles(path12.resolve(directory)), entry: "index.html" } : findGame(directory);
-  if (dist && !fs15.statSync(game.dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${game.dir}`);
+  const game = dist ? { dir: path13.resolve(directory), files: publicFiles(path13.resolve(directory)), entry: "index.html" } : findGame(directory);
+  if (dist && !fs16.statSync(game.dir, { throwIfNoEntry: false })?.isDirectory()) throw Error(`找不到游戏目录：${game.dir}`);
   const hub = await lookUp(github, repo, tag, web);
   const temp = os5.tmpdir();
   const prefix2 = `wishplay-publish-${createHash3("sha256").update(hub.id.toLowerCase()).digest("hex").slice(0, 12)}-`;
-  const out = fs15.mkdtempSync(path12.join(temp, prefix2));
+  const out = fs16.mkdtempSync(path13.join(temp, prefix2));
   let plan;
   try {
     plan = hub.released ? await prepareEntry(hub, github, tag, out) : await prepareRelease(hub, game, tag, out, dist);
   } finally {
     if (!plan?.commands.length) remove(out);
   }
-  for (const name of fs15.readdirSync(temp)) if (name.startsWith(prefix2) && path12.join(temp, name) !== out) remove(path12.join(temp, name));
+  for (const name of fs16.readdirSync(temp)) if (name.startsWith(prefix2) && path13.join(temp, name) !== out) remove(path13.join(temp, name));
   return plan;
 }
 var describePublish = ({ heading, confirm, cwd, commands: commands2, next }) => [
@@ -89782,26 +89861,26 @@ var describePublish = ({ heading, confirm, cwd, commands: commands2, next }) => 
 ].join("\n");
 
 // packages/registry/library.js
-import fs17 from "node:fs";
-import path14 from "node:path";
+import fs18 from "node:fs";
+import path15 from "node:path";
 
 // packages/registry/refresh.js
-import fs16 from "node:fs";
-import path13 from "node:path";
+import fs17 from "node:fs";
+import path14 from "node:path";
 function listEntries(dir, results = []) {
-  if (!fs16.existsSync(dir)) return results;
-  for (const item of fs16.readdirSync(dir, { withFileTypes: true })) {
-    const full = path13.join(dir, item.name);
+  if (!fs17.existsSync(dir)) return results;
+  for (const item of fs17.readdirSync(dir, { withFileTypes: true })) {
+    const full = path14.join(dir, item.name);
     if (item.isDirectory()) listEntries(full, results);
     else if (item.isFile() && item.name.endsWith(".json")) results.push(full);
   }
   return results;
 }
 function readRegistryEntries(registryDir) {
-  const gamesDir = path13.join(path13.resolve(registryDir), "games");
+  const gamesDir = path14.join(path14.resolve(registryDir), "games");
   return listEntries(gamesDir).sort().map((file2) => {
     try {
-      return { file: file2, entry: JSON.parse(fs16.readFileSync(file2, "utf8")) };
+      return { file: file2, entry: JSON.parse(fs17.readFileSync(file2, "utf8")) };
     } catch {
       return null;
     }
@@ -89809,13 +89888,13 @@ function readRegistryEntries(registryDir) {
 }
 function readBlockedIds(registryDir) {
   const ids = /* @__PURE__ */ new Set();
-  const root = path13.resolve(registryDir);
-  const listFile = path13.join(root, "blocked.json");
-  if (fs16.existsSync(listFile)) {
+  const root = path14.resolve(registryDir);
+  const listFile = path14.join(root, "blocked.json");
+  if (fs17.existsSync(listFile)) {
     try {
-      const parsed = JSON.parse(fs16.readFileSync(listFile, "utf8"));
-      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.blocked) ? parsed.blocked : [];
-      for (const item of list) {
+      const parsed = JSON.parse(fs17.readFileSync(listFile, "utf8"));
+      const list2 = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.blocked) ? parsed.blocked : [];
+      for (const item of list2) {
         const id = typeof item === "number" ? item : item?.repositoryId;
         if (Number.isInteger(id)) ids.add(id);
       }
@@ -89840,11 +89919,11 @@ async function loadLibrary({ source = defaultIndexUrl, fetch: fetch2 = globalThi
     if (!games2) throw Error(`资源库索引格式不对：${source}`);
     return { games: games2.filter((g) => g?.status === "listed" || g?.status === "indexed"), blockedIds: /* @__PURE__ */ new Set() };
   }
-  const target = path14.resolve(source);
-  const stat = fs17.statSync(target, { throwIfNoEntry: false });
+  const target = path15.resolve(source);
+  const stat = fs18.statSync(target, { throwIfNoEntry: false });
   if (!stat) throw Error(`找不到资源库：${target}`);
   if (stat.isFile()) {
-    const data = JSON.parse(fs17.readFileSync(target, "utf8"));
+    const data = JSON.parse(fs18.readFileSync(target, "utf8"));
     const games2 = Array.isArray(data) ? data : Array.isArray(data?.games) ? data.games : [];
     return { games: games2.filter((g) => g?.status === "listed" || g?.status === "indexed"), blockedIds: /* @__PURE__ */ new Set() };
   }
@@ -89926,8 +90005,8 @@ function prepareFork(games, { id, dir, blockedIds = /* @__PURE__ */ new Set() } 
   if (game.status === "blocked" || blockedIds.has(game.repo?.repositoryId)) {
     throw Error(`${game.id} 已下架，不能 fork`);
   }
-  const target = path14.resolve(dir ?? game.id.split("/")[1]);
-  if (fs17.existsSync(target) && fs17.readdirSync(target).length > 0) {
+  const target = path15.resolve(dir ?? game.id.split("/")[1]);
+  if (fs18.existsSync(target) && fs18.readdirSync(target).length > 0) {
     throw Error(`目录里已经有东西了，不会改动它：${target}`);
   }
   const repoUrl = `https://github.com/${game.id}.git`;
@@ -89984,9 +90063,9 @@ function describeFork(plan) {
 
 // packages/upstreams/index.js
 var import_yaml = __toESM(require_dist2(), 1);
-import fs18 from "node:fs";
+import fs19 from "node:fs";
 function readUpstreams(file2 = new URL("../../upstreams.yaml", import.meta.url)) {
-  const data = (0, import_yaml.parse)(fs18.readFileSync(file2, "utf8"));
+  const data = (0, import_yaml.parse)(fs19.readFileSync(file2, "utf8"));
   const problems = upstreamsProblems(data);
   if (problems.length) throw Error(`上游登记文件有问题：
 ${problems.join("\n")}`);
@@ -89995,26 +90074,26 @@ ${problems.join("\n")}`);
 var versionLabel = ({ datasource, version: version2, commit: commit2 }) => datasource === "git-tags" ? version2 : `${version2} @ ${commit2.slice(0, 10)}`;
 
 // packages/console/cache.js
-import fs20 from "node:fs";
-import path16 from "node:path";
+import fs21 from "node:fs";
+import path17 from "node:path";
 
 // packages/console/store.js
 import { createHash as createHash4 } from "node:crypto";
-import fs19 from "node:fs";
+import fs20 from "node:fs";
 import os6 from "node:os";
-import path15 from "node:path";
+import path16 from "node:path";
 var STORE_SCHEMA = 1;
 var REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 function wishplayHome(override) {
-  if (override) return path15.resolve(override);
-  if (process.env.WISHPLAY_HOME) return path15.resolve(process.env.WISHPLAY_HOME);
+  if (override) return path16.resolve(override);
+  if (process.env.WISHPLAY_HOME) return path16.resolve(process.env.WISHPLAY_HOME);
   if (process.platform === "win32" && process.env.LOCALAPPDATA) {
-    return path15.join(process.env.LOCALAPPDATA, "wishplay");
+    return path16.join(process.env.LOCALAPPDATA, "wishplay");
   }
-  return path15.join(os6.homedir(), ".wishplay");
+  return path16.join(os6.homedir(), ".wishplay");
 }
-var storePath = (home) => path15.join(wishplayHome(home), "console.json");
-var normalizeDir = (dir) => path15.resolve(dir);
+var storePath = (home) => path16.join(wishplayHome(home), "console.json");
+var normalizeDir = (dir) => path16.resolve(dir);
 function dirKey(dir) {
   const resolved = normalizeDir(dir);
   return process.platform === "win32" ? resolved.toLowerCase() : resolved;
@@ -90038,12 +90117,12 @@ function emptyStore() {
   };
 }
 function fallbackProjectsRoot(home) {
-  if (home || process.env.WISHPLAY_HOME) return path15.join(wishplayHome(home), "games");
-  return path15.join(os6.homedir(), "Wishplay");
+  if (home || process.env.WISHPLAY_HOME) return path16.join(wishplayHome(home), "games");
+  return path16.join(os6.homedir(), "Wishplay");
 }
 function defaultProjectsRoot(home) {
   const configured = readStore(home).settings?.defaultRoot;
-  if (configured && path15.isAbsolute(configured)) return normalizeDir(configured);
+  if (configured && path16.isAbsolute(configured)) return normalizeDir(configured);
   return fallbackProjectsRoot(home);
 }
 function slugifyDirName(title, fallback = "my-game") {
@@ -90052,18 +90131,18 @@ function slugifyDirName(title, fallback = "my-game") {
 }
 function resolveNewProjectDir({ dir, title, home } = {}) {
   if (typeof dir === "string" && dir.trim()) {
-    if (!path15.isAbsolute(dir)) throw Error("请填写新游戏目录的完整路径");
+    if (!path16.isAbsolute(dir)) throw Error("请填写新游戏目录的完整路径");
     return normalizeDir(dir);
   }
   const root = defaultProjectsRoot(home);
   const base = slugifyDirName(title);
-  let candidate = path15.join(root, base);
+  let candidate = path16.join(root, base);
   for (let n = 2; n <= 99; n += 1) {
-    const stat = fs19.statSync(candidate, { throwIfNoEntry: false });
-    if (!stat || stat.isDirectory() && fs19.readdirSync(candidate).length === 0) return candidate;
-    candidate = path15.join(root, `${base}-${n}`);
+    const stat = fs20.statSync(candidate, { throwIfNoEntry: false });
+    if (!stat || stat.isDirectory() && fs20.readdirSync(candidate).length === 0) return candidate;
+    candidate = path16.join(root, `${base}-${n}`);
   }
-  return path15.join(root, `${base}-${Date.now()}`);
+  return path16.join(root, `${base}-${Date.now()}`);
 }
 function updateSettings(patch = {}, home) {
   const store = readStore(home);
@@ -90071,7 +90150,7 @@ function updateSettings(patch = {}, home) {
     const val = patch.defaultRoot;
     if (val === null || val === "") {
       store.settings.defaultRoot = null;
-    } else if (typeof val === "string" && path15.isAbsolute(val.trim())) {
+    } else if (typeof val === "string" && path16.isAbsolute(val.trim())) {
       store.settings.defaultRoot = normalizeDir(val.trim());
     } else {
       throw Error("默认作品目录必须填写完整路径");
@@ -90089,7 +90168,7 @@ function updateSettings(patch = {}, home) {
   };
 }
 function sanitizeProject(item) {
-  if (!item || typeof item !== "object" || typeof item.dir !== "string" || !path15.isAbsolute(item.dir)) return null;
+  if (!item || typeof item !== "object" || typeof item.dir !== "string" || !path16.isAbsolute(item.dir)) return null;
   const dir = normalizeDir(item.dir);
   return {
     id: typeof item.id === "string" && item.id ? item.id : projectIdForDir(dir),
@@ -90107,7 +90186,7 @@ function sanitizeProject(item) {
 function readStore(home) {
   const file2 = storePath(home);
   try {
-    const raw2 = JSON.parse(fs19.readFileSync(file2, "utf8"));
+    const raw2 = JSON.parse(fs20.readFileSync(file2, "utf8"));
     if (!raw2 || typeof raw2 !== "object") return emptyStore();
     const seen = /* @__PURE__ */ new Set();
     const projects = [];
@@ -90119,12 +90198,12 @@ function readStore(home) {
       seen.add(key);
       projects.push(clean2);
     }
-    const dismissedDirs = Array.isArray(raw2.dismissedDirs) ? [...new Set(raw2.dismissedDirs.filter((d) => typeof d === "string" && path15.isAbsolute(d)).map(normalizeDir))] : [];
+    const dismissedDirs = Array.isArray(raw2.dismissedDirs) ? [...new Set(raw2.dismissedDirs.filter((d) => typeof d === "string" && path16.isAbsolute(d)).map(normalizeDir))] : [];
     return {
       schema: STORE_SCHEMA,
       settings: {
         librarySource: typeof raw2.settings?.librarySource === "string" ? raw2.settings.librarySource : null,
-        defaultRoot: typeof raw2.settings?.defaultRoot === "string" && path15.isAbsolute(raw2.settings.defaultRoot) ? normalizeDir(raw2.settings.defaultRoot) : null
+        defaultRoot: typeof raw2.settings?.defaultRoot === "string" && path16.isAbsolute(raw2.settings.defaultRoot) ? normalizeDir(raw2.settings.defaultRoot) : null
       },
       dismissedDirs,
       projects
@@ -90135,15 +90214,15 @@ function readStore(home) {
 }
 function writeStore(store, home) {
   const file2 = storePath(home);
-  fs19.mkdirSync(path15.dirname(file2), { recursive: true });
+  fs20.mkdirSync(path16.dirname(file2), { recursive: true });
   const temp = `${file2}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-  fs19.writeFileSync(temp, `${JSON.stringify({ ...store, schema: STORE_SCHEMA }, null, 2)}
+  fs20.writeFileSync(temp, `${JSON.stringify({ ...store, schema: STORE_SCHEMA }, null, 2)}
 `, "utf8");
-  fs19.renameSync(temp, file2);
+  fs20.renameSync(temp, file2);
   return store;
 }
 function upsertProject(patch, home) {
-  if (!patch || typeof patch.dir !== "string" || !path15.isAbsolute(patch.dir)) {
+  if (!patch || typeof patch.dir !== "string" || !path16.isAbsolute(patch.dir)) {
     throw Error("请填写游戏目录的完整路径");
   }
   const dir = normalizeDir(patch.dir);
@@ -90196,15 +90275,15 @@ function bindProjectRepo(id, repo, home) {
 }
 function isInsideDir(base, target) {
   if (!base) return false;
-  const rel = path15.relative(path15.resolve(base), target);
-  return rel === "" || !rel.startsWith("..") && !path15.isAbsolute(rel);
+  const rel = path16.relative(path16.resolve(base), target);
+  return rel === "" || !rel.startsWith("..") && !path16.isAbsolute(rel);
 }
 function isTestOrTempPath(dir) {
-  const target = path15.resolve(dir);
-  const posix = target.split(path15.sep).join("/");
+  const target = path16.resolve(dir);
+  const posix = target.split(path16.sep).join("/");
   const tmpRoots = [os6.tmpdir()];
   try {
-    tmpRoots.push(fs19.realpathSync(os6.tmpdir()));
+    tmpRoots.push(fs20.realpathSync(os6.tmpdir()));
   } catch {
   }
   if (tmpRoots.some((root) => isInsideDir(root, target))) return true;
@@ -90217,7 +90296,7 @@ function isTestOrTempPath(dir) {
 function pruneMissingProjects(home) {
   const store = readStore(home);
   const before = store.projects.length;
-  store.projects = store.projects.filter((item) => fs19.lstatSync(item.dir, { throwIfNoEntry: false })?.isDirectory());
+  store.projects = store.projects.filter((item) => fs20.lstatSync(item.dir, { throwIfNoEntry: false })?.isDirectory());
   const removed = before - store.projects.length;
   if (removed > 0) writeStore(store, home);
   return { removed, store };
@@ -90238,18 +90317,18 @@ var MAX_COVER_FILES = 200;
 var MAX_COVER_BYTES = 50 * 1024 * 1024;
 var MAX_SINGLE_COVER_BYTES = 2 * 1024 * 1024;
 var COMMIT_RE = /^[0-9a-f]{40}$/;
-var cacheDir = (home) => path16.join(wishplayHome(home), "cache");
-var libraryCachePath = (home) => path16.join(cacheDir(home), "library.json");
-var coversCacheDir = (home) => path16.join(cacheDir(home), "covers");
+var cacheDir = (home) => path17.join(wishplayHome(home), "cache");
+var libraryCachePath = (home) => path17.join(cacheDir(home), "library.json");
+var coversCacheDir = (home) => path17.join(cacheDir(home), "covers");
 function writeAtomic(file2, content) {
-  fs20.mkdirSync(path16.dirname(file2), { recursive: true });
+  fs21.mkdirSync(path17.dirname(file2), { recursive: true });
   const temp = `${file2}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-  fs20.writeFileSync(temp, content);
-  fs20.renameSync(temp, file2);
+  fs21.writeFileSync(temp, content);
+  fs21.renameSync(temp, file2);
 }
 function readLibraryCache(home) {
   try {
-    const data = JSON.parse(fs20.readFileSync(libraryCachePath(home), "utf8"));
+    const data = JSON.parse(fs21.readFileSync(libraryCachePath(home), "utf8"));
     if (!data || !Array.isArray(data.games)) return null;
     return data;
   } catch {
@@ -90328,10 +90407,10 @@ function sniffImageType(buffer) {
 }
 function trimCoverCache(home, { maxFiles = MAX_COVER_FILES, maxBytes = MAX_COVER_BYTES } = {}) {
   const dir = coversCacheDir(home);
-  if (!fs20.existsSync(dir)) return;
-  const entries = fs20.readdirSync(dir).filter((name) => /^[0-9a-f]{40}\.webp$/.test(name)).map((name) => {
-    const file2 = path16.join(dir, name);
-    const stat = fs20.statSync(file2, { throwIfNoEntry: false });
+  if (!fs21.existsSync(dir)) return;
+  const entries = fs21.readdirSync(dir).filter((name) => /^[0-9a-f]{40}\.webp$/.test(name)).map((name) => {
+    const file2 = path17.join(dir, name);
+    const stat = fs21.statSync(file2, { throwIfNoEntry: false });
     return stat?.isFile() ? { file: file2, size: stat.size, mtimeMs: stat.mtimeMs } : null;
   }).filter(Boolean).sort((a, b) => b.mtimeMs - a.mtimeMs);
   let totalBytes = entries.reduce((sum2, item) => sum2 + item.size, 0);
@@ -90339,7 +90418,7 @@ function trimCoverCache(home, { maxFiles = MAX_COVER_FILES, maxBytes = MAX_COVER
     const oldest = entries.pop();
     if (!oldest) break;
     totalBytes -= oldest.size;
-    fs20.rmSync(oldest.file, { force: true });
+    fs21.rmSync(oldest.file, { force: true });
   }
 }
 function deriveBaseUrl(source) {
@@ -90350,12 +90429,12 @@ function deriveBaseUrl(source) {
 }
 async function getCachedCover({ home, commit: commit2, games = [], source = defaultIndexUrl, fetch: fetch2 = globalThis.fetch } = {}) {
   if (typeof commit2 !== "string" || !COMMIT_RE.test(commit2)) return null;
-  const file2 = path16.join(coversCacheDir(home), `${commit2}.webp`);
-  if (fs20.existsSync(file2)) {
+  const file2 = path17.join(coversCacheDir(home), `${commit2}.webp`);
+  if (fs21.existsSync(file2)) {
     try {
       const now = /* @__PURE__ */ new Date();
-      fs20.utimesSync(file2, now, now);
-      const buffer = fs20.readFileSync(file2);
+      fs21.utimesSync(file2, now, now);
+      const buffer = fs21.readFileSync(file2);
       const type = sniffImageType(buffer);
       if (type) return { buffer, type };
     } catch {
@@ -90364,13 +90443,13 @@ async function getCachedCover({ home, commit: commit2, games = [], source = defa
   const game = games.find((item) => item.release?.commit === commit2);
   if (!game) return null;
   if (typeof source === "string" && !/^https?:\/\//i.test(source)) {
-    const base = fs20.statSync(source, { throwIfNoEntry: false })?.isFile() ? path16.dirname(source) : source;
+    const base = fs21.statSync(source, { throwIfNoEntry: false })?.isFile() ? path17.dirname(source) : source;
     for (const candidate of [
-      path16.join(base, gameFolder(game.id), "cover.webp"),
-      path16.join(base, "covers", `${commit2}.webp`)
+      path17.join(base, gameFolder(game.id), "cover.webp"),
+      path17.join(base, "covers", `${commit2}.webp`)
     ]) {
-      if (fs20.existsSync(candidate)) {
-        const buffer = fs20.readFileSync(candidate);
+      if (fs21.existsSync(candidate)) {
+        const buffer = fs21.readFileSync(candidate);
         const type = sniffImageType(buffer);
         if (type) return { buffer, type };
       }
@@ -90398,25 +90477,25 @@ async function getCachedCover({ home, commit: commit2, games = [], source = defa
 
 // packages/console/inspect.js
 import { createHash as createHash5 } from "node:crypto";
-import fs21 from "node:fs";
-import path17 from "node:path";
+import fs22 from "node:fs";
+import path18 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 var templatesRoot = fileURLToPath3(new URL("../../templates/", import.meta.url));
 var SHARED_FILES = ["src/boot.js", "src/shell.js", "src/style.css", "src/theme.css"];
 var GITHUB_URL_RE = /^(?:https?:\/\/|ssh:\/\/git@|git@)github\.com[:/]([A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/i;
 var SHA_RE = /^[0-9a-f]{40}$/i;
 function sha256File(file2) {
-  return createHash5("sha256").update(fs21.readFileSync(file2)).digest("hex");
+  return createHash5("sha256").update(fs22.readFileSync(file2)).digest("hex");
 }
 function readStaticGitInfo(dir) {
-  const gitDir = path17.join(dir, ".git");
-  const stat = fs21.lstatSync(gitDir, { throwIfNoEntry: false });
+  const gitDir = path18.join(dir, ".git");
+  const stat = fs22.lstatSync(gitDir, { throwIfNoEntry: false });
   if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) return { remoteRepo: null, headCommit: null };
   let remoteRepo = null;
   try {
-    const configPath = path17.join(gitDir, "config");
-    if (fs21.lstatSync(configPath, { throwIfNoEntry: false })?.isFile()) {
-      const text = fs21.readFileSync(configPath, "utf8");
+    const configPath = path18.join(gitDir, "config");
+    if (fs22.lstatSync(configPath, { throwIfNoEntry: false })?.isFile()) {
+      const text = fs22.readFileSync(configPath, "utf8");
       let inOrigin = false;
       for (const rawLine of text.split(/\r?\n/)) {
         const line = rawLine.trim();
@@ -90438,22 +90517,22 @@ function readStaticGitInfo(dir) {
   }
   let headCommit = null;
   try {
-    const headPath = path17.join(gitDir, "HEAD");
-    if (fs21.lstatSync(headPath, { throwIfNoEntry: false })?.isFile()) {
-      const head = fs21.readFileSync(headPath, "utf8").trim();
+    const headPath = path18.join(gitDir, "HEAD");
+    if (fs22.lstatSync(headPath, { throwIfNoEntry: false })?.isFile()) {
+      const head = fs22.readFileSync(headPath, "utf8").trim();
       if (SHA_RE.test(head)) {
         headCommit = head.toLowerCase();
       } else if (head.startsWith("ref:")) {
         const ref = head.slice(4).trim();
         if (/^refs\/[A-Za-z0-9._/-]+$/.test(ref) && !ref.includes("..")) {
-          const refFile = path17.join(gitDir, ...ref.split("/"));
-          if (fs21.lstatSync(refFile, { throwIfNoEntry: false })?.isFile()) {
-            const val = fs21.readFileSync(refFile, "utf8").trim();
+          const refFile = path18.join(gitDir, ...ref.split("/"));
+          if (fs22.lstatSync(refFile, { throwIfNoEntry: false })?.isFile()) {
+            const val = fs22.readFileSync(refFile, "utf8").trim();
             if (SHA_RE.test(val)) headCommit = val.toLowerCase();
           } else {
-            const packed = path17.join(gitDir, "packed-refs");
-            if (fs21.lstatSync(packed, { throwIfNoEntry: false })?.isFile()) {
-              for (const line of fs21.readFileSync(packed, "utf8").split(/\r?\n/)) {
+            const packed = path18.join(gitDir, "packed-refs");
+            if (fs22.lstatSync(packed, { throwIfNoEntry: false })?.isFile()) {
+              for (const line of fs22.readFileSync(packed, "utf8").split(/\r?\n/)) {
                 const parts = line.trim().split(/\s+/);
                 if (parts.length === 2 && parts[1] === ref && SHA_RE.test(parts[0])) {
                   headCommit = parts[0].toLowerCase();
@@ -90471,19 +90550,19 @@ function readStaticGitInfo(dir) {
 }
 function checkTemplateDrift(dir, templateName) {
   const key = templateName && Object.hasOwn(templates, templateName) ? templateName : "2d";
-  const tplDir = path17.join(templatesRoot, key);
-  if (!fs21.existsSync(tplDir)) return [];
+  const tplDir = path18.join(templatesRoot, key);
+  if (!fs22.existsSync(tplDir)) return [];
   const candidates = [...SHARED_FILES];
-  const vendorDir = path17.join(tplDir, "vendor");
-  if (fs21.existsSync(vendorDir)) {
+  const vendorDir = path18.join(tplDir, "vendor");
+  if (fs22.existsSync(vendorDir)) {
     for (const [rel] of publicFiles(vendorDir)) candidates.push(`vendor/${rel}`);
   }
   const drifted = [];
   for (const rel of candidates) {
-    const projectFile = path17.join(dir, ...rel.split("/"));
-    const templateFile = path17.join(tplDir, ...rel.split("/"));
-    const pStat = fs21.lstatSync(projectFile, { throwIfNoEntry: false });
-    const tStat = fs21.lstatSync(templateFile, { throwIfNoEntry: false });
+    const projectFile = path18.join(dir, ...rel.split("/"));
+    const templateFile = path18.join(tplDir, ...rel.split("/"));
+    const pStat = fs22.lstatSync(projectFile, { throwIfNoEntry: false });
+    const tStat = fs22.lstatSync(templateFile, { throwIfNoEntry: false });
     if (!pStat?.isFile() || pStat.isSymbolicLink() || !tStat?.isFile()) continue;
     try {
       if (sha256File(projectFile) !== sha256File(templateFile)) drifted.push(rel);
@@ -90493,21 +90572,21 @@ function checkTemplateDrift(dir, templateName) {
   return drifted;
 }
 function scanGameDirectories(rootDir, { maxDepth = 2, maxResults = 50 } = {}) {
-  const resolved = path17.resolve(rootDir);
-  const stat = fs21.lstatSync(resolved, { throwIfNoEntry: false });
+  const resolved = path18.resolve(rootDir);
+  const stat = fs22.lstatSync(resolved, { throwIfNoEntry: false });
   if (!stat?.isDirectory() || stat.isSymbolicLink()) throw Error(`找不到目录：${resolved}`);
   const found = [];
   const skip = /* @__PURE__ */ new Set(["node_modules", "dist", "build", "coverage"]);
   function walk(current, depth) {
     if (found.length >= maxResults) return;
-    if (fs21.lstatSync(path17.join(current, "game.json"), { throwIfNoEntry: false })?.isFile()) {
+    if (fs22.lstatSync(path18.join(current, "game.json"), { throwIfNoEntry: false })?.isFile()) {
       found.push(current);
       return;
     }
     if (depth >= maxDepth) return;
     let entries;
     try {
-      entries = fs21.readdirSync(current, { withFileTypes: true });
+      entries = fs22.readdirSync(current, { withFileTypes: true });
     } catch {
       return;
     }
@@ -90515,20 +90594,20 @@ function scanGameDirectories(rootDir, { maxDepth = 2, maxResults = 50 } = {}) {
       if (found.length >= maxResults) break;
       if (!entry2.isDirectory() || entry2.isSymbolicLink()) continue;
       if (entry2.name.startsWith(".") || skip.has(entry2.name)) continue;
-      walk(path17.join(current, entry2.name), depth + 1);
+      walk(path18.join(current, entry2.name), depth + 1);
     }
   }
   walk(resolved, 0);
   return found.sort();
 }
 function inspectProjectDir(dir, { templateName } = {}) {
-  const resolved = path17.resolve(dir);
-  const stat = fs21.lstatSync(resolved, { throwIfNoEntry: false });
+  const resolved = path18.resolve(dir);
+  const stat = fs22.lstatSync(resolved, { throwIfNoEntry: false });
   if (!stat?.isDirectory() || stat.isSymbolicLink()) {
     return {
       exists: false,
       dir: resolved,
-      name: path17.basename(resolved),
+      name: path18.basename(resolved),
       game: null,
       gameError: null,
       fileCount: 0,
@@ -90542,10 +90621,10 @@ function inspectProjectDir(dir, { templateName } = {}) {
   }
   let game = null;
   let gameError = null;
-  const gameFile = path17.join(resolved, "game.json");
-  if (fs21.lstatSync(gameFile, { throwIfNoEntry: false })?.isFile()) {
+  const gameFile = path18.join(resolved, "game.json");
+  if (fs22.lstatSync(gameFile, { throwIfNoEntry: false })?.isFile()) {
     try {
-      game = JSON.parse(fs21.readFileSync(gameFile, "utf8"));
+      game = JSON.parse(fs22.readFileSync(gameFile, "utf8"));
     } catch {
       gameError = "game.json 不是有效的 JSON";
     }
@@ -90560,7 +90639,7 @@ function inspectProjectDir(dir, { templateName } = {}) {
     hasPlaytest = files.has("tests/playtest.json");
     hasCredits = files.has("credits.json");
     for (const file2 of files.values()) {
-      const mtimeMs = fs21.statSync(file2, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+      const mtimeMs = fs22.statSync(file2, { throwIfNoEntry: false })?.mtimeMs ?? 0;
       if (!latestMtimeMs || mtimeMs > latestMtimeMs) latestMtimeMs = mtimeMs;
     }
   } catch {
@@ -90570,7 +90649,7 @@ function inspectProjectDir(dir, { templateName } = {}) {
   return {
     exists: true,
     dir: resolved,
-    name: path17.basename(resolved),
+    name: path18.basename(resolved),
     game,
     gameError,
     fileCount,
@@ -90759,7 +90838,7 @@ function newGamePrompt({ idea, template, title, author, dir }) {
   const wish = tidyIdea(idea);
   if (!wish) throw Error("请先写下你想做什么游戏");
   if (template && !Object.hasOwn(templates, template)) throw Error(`没有这个模板：${template}`);
-  if (dir && !path18.isAbsolute(dir)) throw Error("请填写新游戏目录的完整路径");
+  if (dir && !path19.isAbsolute(dir)) throw Error("请填写新游戏目录的完整路径");
   const oneLine3 = (text) => typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
   let start = "先照创意定玩法，再决定从哪里开始：有玩法和操作都接近的模板就用它，没有就用空白起点 blank。不要为了套模板改掉创意。";
   if (template === "blank") start = "从空白起点开始，template 传 blank，玩法和画面照创意从零做。";
@@ -90791,7 +90870,7 @@ function buildAgentPrompt({ dir, intent = "edit", forkId, forkCommit, forkLicens
     const targetNote = dir ? ` 到本地目录 ${dir}` : "";
     return `请用如意 Wishplay 的 library_search 为我准备开源游戏 ${forkId}${commitNote}${licenseNote} 的克隆改版计划${targetNote}，列出命令和许可证提醒，等我确认后再执行。`;
   }
-  if (!dir || !path18.isAbsolute(dir)) throw Error("请提供游戏目录的完整路径");
+  if (!dir || !path19.isAbsolute(dir)) throw Error("请提供游戏目录的完整路径");
   if (intent === "fix-check") {
     return `请打开本地游戏目录 ${dir}，先运行 publish_check 看有哪些问题，帮我逐项修复后再用 playtest 复测。`;
   }
@@ -90817,7 +90896,7 @@ function createConsoleController({ home, librarySource, fetch: fetch2 = globalTh
   }
   function syncDefaultRootProjects(store) {
     const root = defaultProjectsRoot(home);
-    if (!fs22.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return store;
+    if (!fs23.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return store;
     const known2 = new Set(store.projects.map((p) => dirKey(p.dir)));
     const dismissed = new Set((store.dismissedDirs ?? []).map(dirKey));
     let current = store;
@@ -90863,7 +90942,7 @@ function createConsoleController({ home, librarySource, fetch: fetch2 = globalTh
       const item = media.get(id);
       if (!item) return null;
       try {
-        const buffer = Buffer.isBuffer(item.dataOrFile) ? item.dataOrFile : fs22.readFileSync(item.dataOrFile);
+        const buffer = Buffer.isBuffer(item.dataOrFile) ? item.dataOrFile : fs23.readFileSync(item.dataOrFile);
         return { buffer, type: item.type };
       } catch {
         return null;
@@ -90908,9 +90987,9 @@ function createConsoleController({ home, librarySource, fetch: fetch2 = globalTh
       return { projects: snap.projects };
     },
     async addProject({ dir, scan = "auto" } = {}) {
-      if (typeof dir !== "string" || !path18.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
-      const resolved = path18.resolve(dir);
-      if (!fs22.statSync(resolved, { throwIfNoEntry: false })?.isDirectory()) {
+      if (typeof dir !== "string" || !path19.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
+      const resolved = path19.resolve(dir);
+      if (!fs23.statSync(resolved, { throwIfNoEntry: false })?.isDirectory()) {
         throw Error(`找不到目录：${resolved}`);
       }
       let targets;
@@ -90920,7 +90999,7 @@ function createConsoleController({ home, librarySource, fetch: fetch2 = globalTh
         usedScan = true;
         if (!targets.length) throw Error(`在这个目录下没有找到包含 game.json 的游戏目录：${resolved}`);
       } else if (scan === "auto") {
-        const hasGameJson = fs22.lstatSync(path18.join(resolved, "game.json"), { throwIfNoEntry: false })?.isFile();
+        const hasGameJson = fs23.lstatSync(path19.join(resolved, "game.json"), { throwIfNoEntry: false })?.isFile();
         if (hasGameJson) {
           targets = [resolved];
         } else {
@@ -91002,7 +91081,7 @@ function createConsoleController({ home, librarySource, fetch: fetch2 = globalTh
     },
     async prepareFork({ id, dir } = {}) {
       if (typeof id !== "string" || !id.trim()) throw Error("请指定要改版的游戏仓库，写成 作者/仓库名");
-      if (typeof dir !== "string" || !path18.isAbsolute(dir)) throw Error("请填写克隆目标目录的完整路径");
+      if (typeof dir !== "string" || !path19.isAbsolute(dir)) throw Error("请填写克隆目标目录的完整路径");
       const snap = await loadSnapshot({ refresh: false });
       const plan = prepareFork(snap.rawGames, { id: id.trim(), dir, blockedIds: snap.blockedIds });
       return {
@@ -91011,7 +91090,7 @@ function createConsoleController({ home, librarySource, fetch: fetch2 = globalTh
       };
     },
     async runCheck({ dir, cover = false } = {}) {
-      if (typeof dir !== "string" || !path18.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
+      if (typeof dir !== "string" || !path19.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
       const { cover: coverBuf, ...report } = await checkGame(dir, { cover: Boolean(cover) });
       const passed = report.results.filter((r) => r.status === "passed").length;
       const failed = report.results.filter((r) => r.status === "failed").length;
@@ -91032,7 +91111,7 @@ function createConsoleController({ home, librarySource, fetch: fetch2 = globalTh
       return { ...report, ...coverMediaId && { coverMediaId } };
     },
     async runPlaytest({ dir, checkLayout = true, contactSheet = false, checkFps = false, noText = false } = {}) {
-      if (typeof dir !== "string" || !path18.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
+      if (typeof dir !== "string" || !path19.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
       const report = await playtest(dir, { checkLayout: Boolean(checkLayout), contactSheet: Boolean(contactSheet), checkFps: Boolean(checkFps), noText: Boolean(noText), seconds: 120 });
       const shots = report.runs.flatMap(({ shots: shots2 }) => shots2).map(({ name, file: file2 }) => ({
         name,
@@ -91058,7 +91137,7 @@ function createConsoleController({ home, librarySource, fetch: fetch2 = globalTh
       };
     },
     async runPublishPreview({ dir, repo, tag, web = true, dist } = {}) {
-      if (typeof dir !== "string" || !path18.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
+      if (typeof dir !== "string" || !path19.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
       const client = github ?? createGitHub({ token: localToken() });
       const plan = await preparePublish(dir, { repo, tag, web: Boolean(web), ...dist && { dist } }, client);
       const coverMediaId = plan.cover ? registerMedia(plan.cover, "image/webp") : null;
@@ -91083,8 +91162,8 @@ function createConsoleController({ home, librarySource, fetch: fetch2 = globalTh
       };
     },
     async startPreview({ dir } = {}) {
-      if (typeof dir !== "string" || !path18.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
-      const key = path18.resolve(dir);
+      if (typeof dir !== "string" || !path19.isAbsolute(dir)) throw Error("请填写游戏目录的完整路径");
+      const key = path19.resolve(dir);
       findGame(key);
       let site = previews.get(key);
       if (!site) {
@@ -91127,7 +91206,7 @@ async function reportWhile({ mcpReq: { _meta, notify } }, work) {
 }
 function createServer2(pictures) {
   const server = new McpServer({ name: "wishplay", title: "如意 Wishplay", version: package_default.version }, { instructions });
-  const fullPath = external_exports.string().refine(path19.isAbsolute, "请传完整路径");
+  const fullPath = external_exports.string().refine(path20.isAbsolute, "请传完整路径");
   const gameDir = fullPath.describe("游戏目录的完整路径");
   const previews = /* @__PURE__ */ new Map();
   server.server.onclose = async () => {
@@ -91163,7 +91242,7 @@ function createServer2(pictures) {
     inputSchema: external_exports.object({ dir: gameDir }),
     annotations: { readOnlyHint: true, openWorldHint: false }
   }, async ({ dir }) => {
-    const key = path19.resolve(dir);
+    const key = path20.resolve(dir);
     let site = previews.get(key);
     if (!site) {
       site = previewGame(key);
@@ -91203,7 +91282,7 @@ function createServer2(pictures) {
       return {
         content: [
           { type: "text", text: summaryText },
-          { type: "image", data: fs23.readFileSync(report.sheet, "base64"), mimeType: "image/jpeg" }
+          { type: "image", data: fs24.readFileSync(report.sheet, "base64"), mimeType: "image/jpeg" }
         ]
       };
     }
@@ -91212,7 +91291,7 @@ function createServer2(pictures) {
     return {
       content: [
         { type: "text", text: summaryText + note },
-        ...shots.slice(-pictures).map(({ file: file2 }) => ({ type: "image", data: fs23.readFileSync(file2, "base64"), mimeType: "image/jpeg" }))
+        ...shots.slice(-pictures).map(({ file: file2 }) => ({ type: "image", data: fs24.readFileSync(file2, "base64"), mimeType: "image/jpeg" }))
       ]
     };
   });
@@ -91258,8 +91337,8 @@ function createServer2(pictures) {
     return {
       content: [
         { type: "text", text: describeSpriteInspect(res) },
-        ...res.previewFile ? [{ type: "image", data: fs23.readFileSync(res.previewFile, "base64"), mimeType: "image/png" }] : [],
-        { type: "image", data: fs23.readFileSync(res.outFile, "base64"), mimeType: "image/png" }
+        ...res.previewFile ? [{ type: "image", data: fs24.readFileSync(res.previewFile, "base64"), mimeType: "image/png" }] : [],
+        { type: "image", data: fs24.readFileSync(res.outFile, "base64"), mimeType: "image/png" }
       ]
     };
   });
@@ -91284,7 +91363,7 @@ function createServer2(pictures) {
           type: "text",
           text: `已绘制像素图：${res.rel}（${res.width}×${res.height}，${res.frames} 帧，单帧 ${res.frameWidth}×${res.frameHeight}，${res.bytes} 字节）${res.creditUpdated ? "，已同步登记到 credits.json" : ""}`
         },
-        { type: "image", data: fs23.readFileSync(res.file, "base64"), mimeType: "image/png" }
+        { type: "image", data: fs24.readFileSync(res.file, "base64"), mimeType: "image/png" }
       ]
     };
   });
@@ -91319,7 +91398,7 @@ function createServer2(pictures) {
     return {
       content: [
         { type: "text", text: describeSpriteClean(res) },
-        { type: "image", data: fs23.readFileSync(res.fullOut, "base64"), mimeType: "image/png" }
+        { type: "image", data: fs24.readFileSync(res.fullOut, "base64"), mimeType: "image/png" }
       ]
     };
   });
@@ -91357,8 +91436,8 @@ function createServer2(pictures) {
     return {
       content: [
         { type: "text", text: describeModelInspect(res) },
-        ...res.render?.sheet ? [{ type: "image", data: fs23.readFileSync(res.render.sheet, "base64"), mimeType: "image/png" }] : [],
-        ...res.card?.file ? [{ type: "image", data: fs23.readFileSync(res.card.file, "base64"), mimeType: "image/png" }] : []
+        ...res.render?.sheet ? [{ type: "image", data: fs24.readFileSync(res.render.sheet, "base64"), mimeType: "image/png" }] : [],
+        ...res.card?.file ? [{ type: "image", data: fs24.readFileSync(res.card.file, "base64"), mimeType: "image/png" }] : []
       ]
     };
   });
@@ -91387,7 +91466,7 @@ function createServer2(pictures) {
   });
   server.registerTool("publish_check", {
     title: "发布前检查",
-    description: "检查一个本地 HTML 游戏目录能不能发布。目录里要有 game.json、入口页面和许可证文件。会在断网的浏览器里打开游戏，点一下画面、按几个键，看有没有画面、报错、缺失的文件和外部请求，有没有让人复制命令去运行。还会找有没有夹带密钥，一般要几秒。电脑上要装 Chrome 或 Edge。结果里标为 skipped 的没有检查，不能当成通过。",
+    description: "检查一个本地 HTML 游戏目录能不能发布。目录里要有 game.json、入口页面和许可证文件。会在断网的浏览器里打开游戏，点一下画面、按几个键，看有没有画面、报错、缺失的文件和外部请求，有没有让人复制命令去运行。还会找有没有夹带密钥，一般要几秒。电脑上要装 Chrome 或 Edge。结果里标为 skipped 的没有检查，不能当成通过。notes 是提醒，例如第三方库的许可证限制商用、没写来源，不影响通过，但要告诉作者。",
     inputSchema: external_exports.object({
       dir: gameDir,
       cover: external_exports.boolean().default(false).describe("写 true 就顺便带回发布时会用的封面，多花几秒。封面是打开游戏、点一下、按几个键以后自动截的，想换就改开局那一屏")
@@ -91458,7 +91537,7 @@ function createServer2(pictures) {
   }, async ({ query, device, onlineOnly, limit, source, forkId, dir }) => {
     const { games, blockedIds } = await loadLibrary({ ...source && { source } });
     const found = searchLibrary(games, { query: query ?? (forkId ?? ""), device, onlineOnly, limit });
-    const forkDir = dir || (forkId ? path19.join(defaultProjectsRoot(), forkId.split("/")[1] || "game") : void 0);
+    const forkDir = dir || (forkId ? path20.join(defaultProjectsRoot(), forkId.split("/")[1] || "game") : void 0);
     const forkPlan = forkId ? prepareFork(games, { id: forkId, dir: forkDir, blockedIds }) : null;
     return { content: [{ type: "text", text: describeSearch(found, forkPlan) }] };
   });

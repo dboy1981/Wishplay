@@ -47,7 +47,7 @@ description: Check any HTML5 web game (no-build or Vite/bundled) and prepare it 
   wishplay check <构建产物目录>
   ```
 
-全部 9 项检查通过（且无 `skipped` 项）再继续。
+全部 9 项检查通过（且无 `skipped` 项）再继续。结果里的“提醒”不影响通过，例如第三方库的许可证限制商用、没有写来源；逐条告诉作者，由作者决定。
 
 ## 3. 准备发布与登记（必须先经作者确认）
 

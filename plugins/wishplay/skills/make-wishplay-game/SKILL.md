@@ -70,13 +70,14 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 
 - `tests/playtest.json` 跟着新玩法改过，键盘和触屏各有一段，都玩到有进展。
 - 键盘和触屏各从头玩到尾一次。可以照 `AGENTS.md` 里的写法，用会自己玩的脚本来做。
+- 有冲刺、车、球或子弹的，用最高速度把每种障碍各撞 10 次，没有穿过，也没有弹飞（做法见 `feel-and-camera.md`）。
 - 做过对照试玩与核心机制反证，确认不是挂机或乱按也能赢，且核心机制确实影响胜负或成绩。
 - 偏画面交互的游戏用 `playtest` 的 `noText: true` 看过无字截图，不看文字也能辨认主角、目标、危险与反馈；文字冒险等不适用的类型如实说明。
 - 手机竖着、横着，以及 `phone-small`（320 像素宽）都看过截图，文字和按钮不重叠、不出界。
 - 适合手机玩、又在 Mac 上做的，用 `playtest` 的 `safari: true` 再玩一遍触屏那段，看 iPhone 上的断句和排版。没有装 Safari 内核时，把安装命令告诉用户，由用户决定；没试就如实说。
 - 做过一轮画面和手感打磨：关键操作有明确的视觉和声音反馈，主次清楚，连拍能看清特效且帧率平稳。
 - `game.json`、`README.md`、`design.md` 和页面上的名字、数字、操作说明都和游戏一致。
-- `publish_check` 全部通过。传 `cover` 可以先看看发布时会用的封面，不好看就改开局那一屏。
+- `publish_check` 全部通过，它的提醒（例如第三方库的许可证）都看过，并告诉了用户。传 `cover` 可以先看看发布时会用的封面，不好看就改开局那一屏。
 
 没有做到或没有检查的，如实告诉用户，不要说成已经通过。
 
@@ -86,10 +87,11 @@ description: Make a small HTML5 web game from an idea, or change, play and fix a
 
 | 什么时候读 | 手册 | 里面有什么 |
 | --- | --- | --- |
-| 动作/跳跃/追逐玩法，或反馈“跳着别扭、没打击感、镜头晃” | [feel-and-camera.md](references/feel-and-camera.md) | 物理步长、起跳容错与阻尼起步值、打击感三拍、镜头防晃与排查表 |
+| 动作/跳跃/追逐玩法，或反馈“跳着别扭、没打击感、镜头晃” | [feel-and-camera.md](references/feel-and-camera.md) | 物理步长、起跳容错与阻尼起步值、打击感三拍、镜头防晃、高速碰撞防穿模验收与排查表 |
 | 多关卡/多波次/成长数值，或做玩法反证与防卡死 | [level-and-balance.md](references/level-and-balance.md) | 角色尺度与余量、无字教学节奏、防死局、离线批量模拟范式 |
 | 定视觉方向、做像素/3D 素材，或改几轮后画风散掉 | [art-consistency.md](references/art-consistency.md) | 六项视觉规范、三层主次对比、素材工具闭环与无字/封面核对 |
 | 设计 HUD/面板、接键盘和触屏，或 `checkLayout` 报出界重叠 | [ui-and-controls.md](references/ui-and-controls.md) | 双端输入合并、防浏览器抢手势、安全区与 320px 窄屏适配 |
+| 要加物理、后处理、联机等第三方库，或用户点名要用某个库 | [libraries.md](references/libraries.md) | 选库五项核对、按需求推荐、放进游戏的步骤、Rapier 写法和踩过的坑 |
 
 ## 8. 发布
 
