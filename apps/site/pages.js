@@ -111,7 +111,7 @@ function facts(game) {
     measured.saves && ['存档', '会在浏览器里保存数据', '机器实测'],
     ['画面', [renders[measured.render], measured.engine && `${measured.engine.name} ${measured.engine.version}`].filter(Boolean).join('，'), '机器实测'],
     ['大小', size(measured.unpackedBytes), '机器实测'],
-    ['检查', `${measured.checkedAt} 断网试玩了几秒，没有报错${visited.length ? `，会访问 ${visited.join('、')}` : '，也不访问别的网站'}`, '机器实测'],
+    ['检查', `${measured.checkedAt} 断网试玩了几秒，没有报错${visited.length ? `，会访问 ${visited.join('、')}` : '，试玩时没有访问别的网站'}`, '机器实测'],
     ['源码', link(source, id), 'GitHub'],
     ['版本', link(`${source}/tree/${release.commit}`, release.tag ?? release.commit.slice(0, 7)), 'GitHub'],
     ['许可证', assetsLicense ? `代码 ${repo.license}，素材 ${assetsLicense}` : repo.license, 'GitHub'],

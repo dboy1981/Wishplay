@@ -130,6 +130,18 @@ test('页面里的链接都有效，陌生人写的字不会变成代码，也�
   assert.doesNotMatch(fs.readFileSync(path.join(await build(t, context, null), 'index.html'), 'utf8'), /og:url|og:image/);
 });
 
+// 试玩只有几秒，没测到的不代表游戏一直不联网
+test('没测到外部请求时，只说试玩时没有访问；测到了就列出来', async t => {
+  const context = library(t);
+  context.add('a/quiet', entry => { entry.measured.externalRequests = []; });
+  context.add('a/online', entry => { entry.measured.externalRequests = ['stats.example']; });
+  const out = await build(t, context);
+  const read = name => fs.readFileSync(path.join(out, 'games/a', name, 'index.html'), 'utf8');
+  assert.match(read('quiet'), /断网试玩了几秒，没有报错，试玩时没有访问别的网站/);
+  assert.match(read('online'), /断网试玩了几秒，没有报错，会访问 stats\.example/);
+  assert.doesNotMatch(read('online'), /没有访问别的网站/);
+});
+
 test('只给还没有封面的游戏截图，截不到的说明原因', async t => {
   const hub = fakeGitHub(t);
   const github = createGitHub(hub);
