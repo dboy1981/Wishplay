@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { zipSync } from 'fflate';
-import { checkPackage, listProblems, publicFiles } from '../checks/index.js';
+import { checkPackage, listNotes, listProblems, publicFiles } from '../checks/index.js';
 import { entryPath, isRepoId } from '../formats/index.js';
 import { buildEntry, formatEntry, gameFolder, registry, siteUrl, whyNotOnline } from '../registry/entry.js';
 import { limits, unpack } from '../registry/unpack.js';
@@ -121,7 +121,7 @@ async function checkContent(content, me, ignored) {
   if (game && !game.publishers.some(name => sameName(name, me.login))) problems.push(`登录的账号 ${me.login} 不在 game.json 的 publishers 里，发布以后没法登记`);
   if (problems.length && ignored.length) problems.push(`.gitignore 排除的没有放进发布包：${ignored.join('、')}`);
   if (problems.length) throw Error(['还不能发布：', ...problems].join('\n- '));
-  return { game, cover };
+  return { game, cover, notes: listNotes(report.results) };
 }
 
 // 线上的分支和标签现在指向哪个提交，只拉取最新的内容。没有的不列
@@ -242,7 +242,7 @@ async function prepareRelease(hub, { dir, files, entry }, tag, out, dist) {
   }
   // 仓库名和版本号对不对很快就知道，先看这个，再打开浏览器检查
   const { isUpdate, changes, replacesSite, pushes } = await commitContent(git, mainContent, content, folder, hub, tag);
-  const { game, cover } = await checkContent(content, me, ignored);
+  const { game, cover, notes: reminders } = await checkContent(content, me, ignored);
 
   const url = site && siteUrl(id) + (page === 'index.html' ? '' : encodeURIComponent(page));
   const coverFile = path.join(out, 'cover.webp');
@@ -260,6 +260,7 @@ async function prepareRelease(hub, { dir, files, entry }, tag, out, dist) {
       `游戏：${everyLanguage(game.title)}。${everyLanguage(game.summary)}`,
       cover ? `封面：${coverFile} ，是打开游戏、点一下、按几个键以后自动截的。想换，就改开局那一屏` : '封面：没有截到，不附',
       `许可证：代码 ${game.license.code}，素材 ${game.license.assets}。公开以后，别人可以照它使用、修改和再发布，收不回来`,
+      ...reminders.map(note => `提醒：${note}`),
       `版本：${tag}。发布以后标签和附件都不能改，就算删掉，这个版本号也不能再用`,
       url ? `网页版：${url} ，谁都能打开玩${replacesSite ? '，会换掉那里现在的内容' : ''}` : `网页版：${repo?.has_pages ? '不管它，仓库现在的设置不变' : '不开，别人只能下载到本机玩'}`,
       ...distDir ? [`构建产物：${distDir}（发布包和网页版来自这里，主分支保留源码）`] : [],

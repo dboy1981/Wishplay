@@ -193,7 +193,7 @@ test('Cindy 插件的清单和后台一致，没有超出 Cindy 的限制', () =
   const manualText = read('manual/making-games/MANUAL.md');
   assert.match(manualText, /\n1\. [^\n]*project_create [^]*\n## 在 Cindy 里要注意\n/);
   const cindyRefs = [...manualText.matchAll(/references\/([a-z0-9-]+\.md)/g)].map(([, file]) => file).sort();
-  assert.deepEqual(cindyRefs, ['art-consistency.md', 'feel-and-camera.md', 'level-and-balance.md', 'ui-and-controls.md']);
+  assert.deepEqual(cindyRefs, ['art-consistency.md', 'feel-and-camera.md', 'level-and-balance.md', 'libraries.md', 'ui-and-controls.md']);
 
   const files = [...publicFiles(cindyDir).keys()].sort();
   for (const file of [
@@ -428,7 +428,7 @@ test('Claude Code 和 Codex 插件：照两家的清单都能启动，技能和�
     for (const [, tool] of text.matchAll(/`([a-z]+_[a-z]+)`/g)) assert.ok(toolNames.includes(tool), `${name} 写了没有的工具 ${tool}`);
     const refLinks = [...text.matchAll(/\(references\/([a-z0-9-]+\.md)\)/g)].map(([, file]) => file).sort();
     if (name === 'make-wishplay-game') {
-      assert.deepEqual(refLinks, ['art-consistency.md', 'feel-and-camera.md', 'level-and-balance.md', 'ui-and-controls.md']);
+      assert.deepEqual(refLinks, ['art-consistency.md', 'feel-and-camera.md', 'level-and-balance.md', 'libraries.md', 'ui-and-controls.md']);
       const refDir = path.join(skills, name, 'references');
       assert.deepEqual(fs.readdirSync(refDir).sort(), refLinks);
       for (const file of refLinks) {

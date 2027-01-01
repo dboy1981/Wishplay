@@ -716,9 +716,9 @@ export function mountConsole(bridge) {
         const { ok, summary, results } = cached.data;
         reportBox.append(
           el('p', { className: ok ? 'summary passed' : 'summary failed' }, summary),
-          el('ul', { className: 'report-list' }, ...results.map(({ title, status, problems }) => el('li', {},
+          el('ul', { className: 'report-list' }, ...results.map(({ title, status, problems, notes = [] }) => el('li', {},
             el('span', { className: `status ${status}` }, CHECK_LABELS[status] ?? status),
-            el('div', {}, title, ...problems.map(p => el('small', {}, p)))
+            el('div', {}, title, ...problems.map(p => el('small', {}, p)), ...notes.map(note => el('small', {}, `提醒：${note}`)))
           )))
         );
       } else if (project.lastCheck) {

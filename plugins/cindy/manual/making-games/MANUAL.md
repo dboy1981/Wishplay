@@ -15,7 +15,8 @@
 
 遇到对应场景或玩家反馈时，再按相对路径读同目录的参考手册，不必一次全读：
 
-- `references/feel-and-camera.md`：手感、物理步长、起跳容错、打击感三拍与镜头防晃
+- `references/feel-and-camera.md`：手感、物理步长、起跳容错、打击感三拍、镜头防晃与高速碰撞防穿模验收
 - `references/level-and-balance.md`：关卡节奏、无字教学、防死局与离线对照模拟
 - `references/art-consistency.md`：视觉规范、三层主次对比、素材校验与画风防跑偏
 - `references/ui-and-controls.md`：键盘与触屏输入统一、安全区、HUD 与 320px 窄屏适配
+- `references/libraries.md`：选用第三方库的核对项、按需求推荐、放进游戏的步骤与 Rapier 写法

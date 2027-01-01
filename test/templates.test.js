@@ -5,13 +5,14 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { checkGame, checkPackage, describeReport, publicFiles } from '../packages/checks/index.js';
 import { createGame, templates } from '../packages/projects/index.js';
 import { describePlaytest, playtest } from '../packages/projects/playtest.js';
 import { readUpstreams } from '../packages/upstreams/index.js';
 import { buildMap } from '../templates/2d/src/tiles.js';
 import { flag } from '../templates/3d/src/level.js';
-import { isOver } from '../templates/3d/src/player.js';
+import { isOver, rules } from '../templates/3d/src/player.js';
 import { Run } from '../templates/3d/src/run.js';
 import { Garden } from '../templates/puzzle/src/garden.js';
 import { chapters, levels } from '../templates/puzzle/src/levels.js';
@@ -22,6 +23,7 @@ import { towers as defenseTowers } from '../templates/defense/src/balance.js';
 import { run as simulate, ways } from '../templates/defense/tests/simulate.mjs';
 import { root, tempDir } from './helpers.js';
 
+const { speed } = rules; // 3D 模板里人跑多快
 const ids = Object.keys(templates);
 const files = Object.fromEntries(ids.map(id => [id, publicFiles(path.join(root, 'templates', id))]));
 const read = (id, name) => fs.readFileSync(files[id].get(name), 'utf8');
@@ -152,6 +154,16 @@ test('3D 关卡：从起点一路跳得到终点，12 枚金币都捡得到', ()
   assert.ok(reached.has(last), '到不了最后一块浮台');
   assert.ok(can(last, () => ({ x: flag[0], z: flag[2] }), run => run.state.won), '摸不到旗子');
   assert.deepEqual(coins.map((_, i) => [...reached].some(from => can(from, run => run.coins[i], run => run.coins[i].takenAt !== null))), Array(12).fill(true));
+});
+
+test('3D 碰撞：照手感手册的办法用最高速度撞砖块 10 次，一次都不穿；快得离谱时数得出来', async () => {
+  const manual = fs.readFileSync(path.join(root, 'skills/make-wishplay-game/references/feel-and-camera.md'), 'utf8');
+  const [, code] = manual.match(/```js\n([^]*?)```/);
+  const player = pathToFileURL(path.join(root, 'templates/3d/src/player.js')).href;
+  const { countThrough } = await import(`data:text/javascript,${encodeURIComponent(code.replace('../src/player.js', player))}`);
+  for (const frame of [1 / 60, 1 / 30, 0.1]) assert.equal(countThrough(speed, frame), 0, `一帧 ${frame} 秒`);
+  assert.equal(countThrough(400), 10);
+  assert.equal(rules.speed, speed);
 });
 
 test('解谜关卡：每一关都解得开，最少步数写对了，照着解法走真的过关', () => {

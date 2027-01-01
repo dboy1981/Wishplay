@@ -131,3 +131,55 @@ test('已经发布的包里，点开头的文件也要查；没有 game.json 时
 test('目录不存在时直接报错', async () => {
   await assert.rejects(checkGame(path.join(goodGame, 'nope')), /找不到游戏目录/);
 });
+
+test('第三方库和素材的许可证有疑问时只提醒，不影响通过', async t => {
+  // 认不出入口页面就不用打开浏览器，只看许可证这一项
+  const licenseOf = async dir => (await checkGame(dir)).results.find(({ id }) => id === 'license');
+  const dir = copyGame(t, game => { game.entry = 'nope.html'; });
+  const write = (name, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), typeof text === 'string' ? text : JSON.stringify(text));
+  };
+  assert.equal(Object.hasOwn(await licenseOf(dir), 'notes'), false);
+
+  write('vendor/three/three.js', '// MIT\n');
+  assert.deepEqual((await licenseOf(dir)).notes, ['vendor/three/three.js 像是第三方库，但没有 credits.json，请写明每个库的作者、许可证和来源']);
+
+  // 都写清楚了就没有提醒。双许可证有一个行就行，许可证文件不用另外写来源，允许改的非商用素材也可以
+  write('vendor/three/LICENSE', 'MIT License\n');
+  write('vendor/rapier.js', '// Apache\n');
+  write('assets/hero.png', 'png');
+  const good = [
+    { files: ['vendor/three/'], name: 'Three.js', license: 'MIT' },
+    { files: ['vendor/rapier.js'], name: 'Rapier', license: 'LicenseRef-Paid OR Apache-2.0' },
+    { files: ['assets/'], name: '主角', license: 'CC-BY-NC-4.0' }
+  ];
+  write('credits.json', good);
+  assert.equal((await licenseOf(dir)).notes, undefined);
+
+  // 库的许可证不开源、没写许可证、漏写来源，和没写在 credits.json 里、但文件开头露馅的
+  write('credits.json', [{ ...good[0], license: 'CC-BY-NC-4.0' }, { files: ['assets/'], name: '主角' }, null, 7]);
+  write('src/water.glsl', '/* Copyright (c) 2021 under Prosperity License - https://prosperitylicense.com/versions/3.0.0 */\n');
+  write('README.md', '没有用 Prosperity License 的库\n');
+  const result = await licenseOf(dir);
+  assert.equal(result.status, 'passed');
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual(result.notes, [
+    'src/water.glsl 提到了 Prosperity，商业使用只能试用 30 天。先看许可证原文，确认游戏能不能带着它公开，不行就换一个库',
+    'credits.json 里的 Three.js 写的许可证是 CC-BY-NC-4.0，不是 OSI 认可的开源许可证，或不在 SPDX 清单里。先看许可证原文，再决定能不能用',
+    'credits.json 里的 主角 没有写许可证',
+    'vendor/rapier.js 没有写进 credits.json，请补上作者、许可证和来源'
+  ]);
+
+  write('credits.json', '[坏的');
+  assert.ok((await licenseOf(dir)).notes.includes('credits.json 读不出来，没法核对第三方库和素材的许可证'));
+});
+
+test('有提醒时照样算通过，报告里写得出来', async t => {
+  const dir = copyGame(t);
+  fs.mkdirSync(path.join(dir, 'vendor'));
+  fs.writeFileSync(path.join(dir, 'vendor/gsap.js'), '/*! @license Subject to the terms at https://gsap.com/standard-license */\n');
+  const report = await checkGame(dir);
+  assert.equal(report.ok, true);
+  assert.match(describeReport(report), /✓ 许可证允许别人修改和再发布\n {4}提醒：vendor\/gsap\.js 提到了 GSAP Standard License[^]*9 项检查全部通过，另有 2 条提醒。$/);
+});

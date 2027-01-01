@@ -45,9 +45,48 @@
 | 跳起来老按空 / 慢半拍 | 是否缺离地宽限和提前缓存；动作键是否在 `keydown` 立即记录；物理是否受帧率拖慢 |
 | 角色发飘 / 落不准 | 下落重力是否太小；空中加速度是否过大；3D 是否少了脚下正投影落点圈 |
 | 没打击感 / 像纸片 | 是否只有扣血数字；补齐闪白、短停顿、击退、粒子和 `sound_make` 同步音效 |
+| 高速时穿墙、被弹飞 | 一步走的距离是否超过障碍厚度；会动的障碍是否开了连续碰撞；做一遍第 6 节的验收 |
 | 镜头晃晕 / 找不到人 | 起跳是否带动镜头上下晃；震动是否没上限；重生是否长距离拉镜；竖屏视野是否过窄 |
 
-## 6. 用如意验收
+## 6. 高速碰撞验收（防穿模）
+
+有冲刺、车、球、子弹，或者会被撞开的东西时要做。低速看着正常，不代表高速不穿。
+
+1. **先估算**：一步走的距离 = 最高速度 × 步长。手写碰撞时，它要小于最薄的障碍加上角色的粗细；超过了就把一步拆小、把障碍的碰撞做厚，或者算这一步扫过的整段路。
+2. **每种障碍撞 10 次**：速度用游戏里能到的最高值（算上冲刺、下坡和加速道具），角度和起点每次错开，固定的和会动的障碍都要撞。规则和渲染分开的，用 Node 脚本直接跑，几秒就完。
+3. **记三个数**：碰到几次、穿过几次、弹飞几次。碰到必须是 10 次，否则是没撞上，这一轮不算；穿过和弹飞都必须是 0。离开时比撞上时快一成以上，算弹飞。
+4. **故意弄坏一次**：把速度提到 10 倍，或关掉连续碰撞，确认脚本数得出穿过。数不出来，就是脚本有问题。
+5. **再试卡顿**：把一帧当成 0.1 秒再撞一遍。手机卡一下时最容易穿。
+6. **完整跑几十局**：左右乱推着走到终点，数掉出场外的次数。接缝、护栏顶和柱子边上的问题，单独撞一面墙试不出来。
+
+```js
+// 3D 模板的例子：撞一块砖。10 次里穿过去几次
+import { Player, rules } from '../src/player.js';
+const still = { x: 0, y: 0, z: 0 };
+const brick = { x: 0, y: 1, z: 0, w: 1, h: 1, d: 1, moved: still };
+const floor = { x: 0, y: 0, z: 0, w: 99, h: 1, d: 99, moved: still };
+export function countThrough(speed, frame = 0.1) {
+  const usual = rules.speed;
+  rules.speed = speed;
+  let through = 0;
+  for (let i = 0; i < 10; i += 1) {
+    const player = new Player({ x: (i - 4.5) * 0.08, y: 0, z: 3 + i * 0.137 });
+    Object.assign(player, { ground: floor, vz: -speed });
+    const parts = Math.ceil(frame * 120); // 和 main.js 一样，一帧分成几小步
+    for (let time = 0; time < 5 / speed + 0.2; time += frame) {
+      for (let part = 0; part < parts; part += 1) player.step(frame / parts, { x: 0, y: -1, jump: false }, [floor, brick]);
+    }
+    if (player.z < 0) through += 1;
+  }
+  rules.speed = usual;
+  return through;
+}
+```
+
+`countThrough(rules.speed)` 应该是 0，`countThrough(400)` 应该是 10。
+
+## 7. 用如意验收
 
 - 在 `playtest` 步骤里对起跳-滞空-落地或攻击-命中加 `burst` 连拍，打开拼图看清变形、闪白、粒子和落点是否清楚。
 - 改完特效后在电脑和手机屏各跑一次 `playtest` 并开启 `checkFps`，确认手感利落且没有明显掉帧。
+- 有高速碰撞的，报告里写上第 6 节的三个数。

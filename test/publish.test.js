@@ -158,3 +158,11 @@ test('搜库 → Fork → 改版 → 重新准备发布闭环', { timeout: 120_0
   const regPlan = await preparePublish(workDir, { repo: 'lamp/star-lamp-remix', tag: 'v1.0.0', web: true }, github);
   assert.match(describePublish(regPlan), /登记条目也备好了/);
 });
+
+test('第三方库的许可证有疑问时，备发布时提醒作者，但不拦着', { timeout: 60_000 }, async t => {
+  const { dir, prepare } = readyToPublish(t);
+  fs.mkdirSync(path.join(dir, 'vendor'));
+  fs.writeFileSync(path.join(dir, 'vendor/water.glsl'), '// Prosperity Public License 3.0.0\n');
+  fs.writeFileSync(path.join(dir, 'credits.json'), JSON.stringify([{ files: ['vendor/water.glsl'], name: '水面', license: 'Prosperity-3.0.0' }]));
+  assert.match(describePublish(await prepare()), /\n- 提醒：vendor\/water\.glsl 提到了 Prosperity，商业使用只能试用 30 天。[^\n]*\n- 提醒：credits\.json 里的 水面 写的许可证是 Prosperity-3\.0\.0，不是 OSI 认可的开源许可证/);
+});

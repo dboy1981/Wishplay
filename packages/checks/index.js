@@ -4,6 +4,7 @@ import path from 'node:path';
 import { gameProblems, placeholderAuthor, placeholderSummary } from '../formats/index.js';
 import { allowsRemix, isOpenSource } from '../formats/licenses.js';
 import { findCommands } from './commands.js';
+import { reviewLibraries } from './libraries.js';
 import { NotChecked, playGame } from './play.js';
 import { findSecrets } from './secrets.js';
 
@@ -98,7 +99,7 @@ async function commands(context) {
 const checks = [
   { id: 'manifest', title: '游戏名片格式正确', run: manifest },
   { id: 'entry', title: '入口页面存在', needs: 'manifest', run: entry },
-  { id: 'license', title: '许可证允许别人修改和再发布', needs: 'manifest', run: license },
+  { id: 'license', title: '许可证允许别人修改和再发布', needs: 'manifest', run: license, remind: ({ files }) => reviewLibraries(files) },
   { id: 'portable', title: '换一个网址目录也能运行', needs: 'entry', run: portable },
   { id: 'first-frame', title: '10 秒内出画面', needs: 'entry', run: firstFrame },
   { id: 'runtime', title: '试玩时没有报错和缺失的文件', needs: 'entry', run: runtime },
@@ -116,23 +117,29 @@ export function tidy(problems, length = 300, most = 10) {
 // 玩一遍出的问题，给自动试玩用
 export const playProblems = (files, played) => tidy([...failures(files, played), ...wrongPaths(played)]);
 
-async function runCheck({ needs, run }, context, results) {
+// remind 是要作者留意、但不影响通不通过的，写在 notes 里，没有就不写
+async function runCheck({ needs, run, remind }, context, results) {
   const blocker = results.find(({ id, status }) => id === needs && status !== 'passed');
   if (blocker) return { status: 'skipped', problems: [`先解决“${blocker.title}”这一项`] };
   try {
     const problems = tidy(await run(context));
-    return { status: problems.length ? 'failed' : 'passed', problems };
+    const notes = tidy(remind?.(context) ?? []);
+    return { status: problems.length ? 'failed' : 'passed', problems, ...notes.length && { notes } };
   } catch (error) {
     if (!(error instanceof NotChecked)) throw error;
     return { status: 'skipped', problems: tidy([error.message]) };
   }
 }
 
+// 要作者留意的，不算没通过
+export const listNotes = results => results.flatMap(({ notes = [] }) => notes);
+
 function summarize(results) {
   const count = status => results.filter(r => r.status === status).length;
   if (count('failed')) return '没有通过，请先处理标出来的问题。';
   if (count('skipped')) return `有 ${count('skipped')} 项没有检查，还不能算通过。`;
-  return `${results.length} 项检查全部通过。`;
+  const notes = listNotes(results).length;
+  return `${results.length} 项检查全部通过${notes ? `，另有 ${notes} 条提醒` : ''}。`;
 }
 
 async function runChecks(context, skip = []) {
@@ -187,6 +194,6 @@ const marks = { passed: '✓', failed: '✗', skipped: '-' };
 
 export const describeReport = ({ dir, summary, results }) => [
   `检查目录：${dir}`,
-  ...results.flatMap(({ status, title, problems }) => [`${marks[status]} ${title}${status === 'skipped' ? '（没有检查）' : ''}`, ...problems.map(p => `    ${p}`)]),
+  ...results.flatMap(({ status, title, problems, notes = [] }) => [`${marks[status]} ${title}${status === 'skipped' ? '（没有检查）' : ''}`, ...problems.map(p => `    ${p}`), ...notes.map(note => `    提醒：${note}`)]),
   summary
 ].join('\n');
